@@ -13,6 +13,8 @@ build/
 .coverage
 htmlcov/
 coverage.xml
+coverage.json
+junit.xml
 .benchmarks/
 
 # Virtual environments
@@ -33,6 +35,25 @@ Thumbs.db
 # Environment
 .env
 .env.*
+.dev.vars
+.dev.vars.*
 
 # Data (local downloads)
 data/
+# The shipped GAFF2 Lennard-Jones table is a package asset, not scratch data.
+!src/molhub/data/
+
+# Web app build inputs and outputs
+node_modules/
+apps/web/.generated/
+apps/web/dist/
+apps/web/.rsbuild/
+apps/web/.tanstack/
+apps/web/test-results/
+apps/web/playwright-report/
+apps/api/.wrangler/
+.registry-source/
+.docs-ts-*/
+site/
+
+.tox/
