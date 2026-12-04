@@ -8,7 +8,7 @@
     "exactOptionalPropertyTypes": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "types": ["@cloudflare/vitest-pool-workers/types"]
+    "types": ["node"]
   },
-  "include": ["src", "test", "worker-configuration.d.ts", "vitest.config.ts"]
+  "include": ["src", "test", "worker-configuration.d.ts", "rstest.config.ts"]
 }

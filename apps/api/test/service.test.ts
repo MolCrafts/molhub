@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@rstest/core";
 
 import type { Submission } from "../src/domain.js";
 import type { PublicationResult, PublishRequest, RegistryPublisher } from "../src/publisher.js";
