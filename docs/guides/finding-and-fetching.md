@@ -1,6 +1,6 @@
 # Finding and fetching
 
-Resolution and search are offline when using the bundled Python registry.
+Resolution and search are offline when using the built-in Python catalog.
 
 <!-- test: exec -->
 ```python

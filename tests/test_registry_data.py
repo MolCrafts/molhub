@@ -1,4 +1,4 @@
-"""The bundled registry must be loadable, schema-valid, and actually resolvable.
+"""The built-in catalog must be loadable, schema-valid, and actually resolvable.
 
 Everything here is offline. The one test that would touch Zenodo is marked
 ``network`` and deselected by default — CI must not go red because a data
@@ -24,7 +24,7 @@ GITHUB_RAW_HOST = "raw.githubusercontent.com"
 COMMIT_ID = re.compile(r"[0-9a-fA-F]{40}")
 
 
-def bundled_locators():
+def builtin_locators():
     """Yield ``(coordinate, role, locator)`` for every locator in the Python catalog."""
     for manifest in Registry.builtin():
         for role, artifact in manifest.artifacts.items():
@@ -32,7 +32,7 @@ def bundled_locators():
                 yield manifest.coordinate.canonical, role, locator
 
 
-class TestBundledRegistryIsUsable:
+class TestBuiltinCatalogIsUsable:
     def test_it_is_not_empty(self):
         assert len(Registry.builtin()) >= 1
 
@@ -150,7 +150,7 @@ class TestPolymerTgEntry:
 
 
 class TestTHEMolMbisEntry:
-    """The bundled MBIS manifest must name the columns a reader actually finds.
+    """The built-in MBIS manifest must name the columns a reader actually finds.
 
     ``targets.atom_level`` is not decoration: when a dataset class carries no
     ``TARGET_SCHEMA``, ``DatasetBuilder._target_schema``
@@ -215,7 +215,7 @@ class TestTHEMolMbisEntry:
     ) -> None:
         declared = frozenset(manifest.targets.atom_level)
         assert declared == self.ATOM_LEVEL, (
-            "the bundled MBIS manifest declares atom-level targets that are not "
+            "the built-in MBIS manifest declares atom-level targets that are not "
             f"the columns on a record — unexpected: {sorted(declared - self.ATOM_LEVEL)}, "
             f"missing: {sorted(self.ATOM_LEVEL - declared)}"
         )
@@ -248,7 +248,7 @@ class TestTHEMolMbisEntry:
         assert frozenset(manifest.targets.atom_level) == frozenset(
             THEMolMBIS.TARGET_SCHEMA.atom_level
         ), (
-            "the bundled manifest and THEMolMBIS.TARGET_SCHEMA disagree about the "
+            "the built-in manifest and THEMolMBIS.TARGET_SCHEMA disagree about the "
             f"atom-level targets — manifest: {sorted(manifest.targets.atom_level)}, "
             f"class: {sorted(THEMolMBIS.TARGET_SCHEMA.atom_level)}"
         )
@@ -259,7 +259,7 @@ class TestTHEMolMbisEntry:
 
 @pytest.mark.network
 class TestAgainstRealUpstream:
-    def test_fetching_the_bundled_dataset_verifies(self, tmp_path):
+    def test_fetching_the_builtin_dataset_verifies(self, tmp_path):
         """End-to-end against Zenodo: resolve, transfer, verify, cache.
 
         Run with ``pytest -m network``.
@@ -340,7 +340,7 @@ class TestLocatorsPinAVersion:
     def test_no_bare_figshare_article_id(self):
         offenders = [
             f"{coord} [{role}] {locator}"
-            for coord, role, locator in bundled_locators()
+            for coord, role, locator in builtin_locators()
             if locator.scheme == "figshare"
             and not any(p.startswith("v") and p[1:].isdigit() for p in locator.path.split("/"))
         ]
@@ -351,7 +351,7 @@ class TestLocatorsPinAVersion:
         word in review and by everything in meaning."""
         offenders = [
             f"{coord} [{role}] {locator}"
-            for coord, role, locator in bundled_locators()
+            for coord, role, locator in builtin_locators()
             if (ref := self._github_raw_ref(locator)) is not None and not COMMIT_ID.fullmatch(ref)
         ]
         assert offenders == [], (
@@ -388,13 +388,13 @@ class TestLocatorsPinAVersion:
 
         Held to the same standard as the GitHub guard above, and for the same
         reason: `@main` is not a pin, and a tag can be force-moved. Only a
-        commit id names bytes permanently. The bundled registry has no
+        commit id names bytes permanently. The built-in catalog has no
         HuggingFace locator yet — this exists so the first one cannot arrive
         unpinned.
         """
         offenders = [
             f"{coord} [{role}] {locator}"
-            for coord, role, locator in bundled_locators()
+            for coord, role, locator in builtin_locators()
             if (rev := self._hf_revision(locator)) is not None and not COMMIT_ID.fullmatch(rev)
         ]
         assert offenders == [], (
@@ -404,7 +404,7 @@ class TestLocatorsPinAVersion:
             f"commit history or `huggingface_hub.HfApi().repo_info(...)`. Unpinned: {offenders}"
         )
 
-    def test_every_bundled_manifest_records_a_doi(self):
+    def test_every_builtin_manifest_records_a_doi(self):
         missing = [
             manifest.coordinate.canonical for manifest in Registry.builtin() if manifest.doi is None
         ]
@@ -419,7 +419,7 @@ class TestLocatorsUseAKnownScheme:
     consults the driver table until :meth:`Drivers.for_scheme` runs inside a
     real fetch — so the first thing that notices is a user's download.
 
-    The check is scoped to the *bundled* registry against the *built-in* drivers,
+    The check is scoped to the *built-in* catalog against the *built-in* drivers,
     deliberately. Schemes are pluggable through the ``molhub.sources``
     entry-point group, so a scheme molhub has never heard of is perfectly legal
     in someone else's registry — rejecting unknown schemes at parse time would
@@ -427,15 +427,15 @@ class TestLocatorsUseAKnownScheme:
     what molhub ships, with nothing else installed.
     """
 
-    def test_every_bundled_locator_has_a_builtin_driver(self):
+    def test_every_catalog_locator_has_a_builtin_driver(self):
         known = set(Drivers.builtin().schemes())
         offenders = [
             f"{coord} [{role}] {locator}"
-            for coord, role, locator in bundled_locators()
+            for coord, role, locator in builtin_locators()
             if locator.scheme not in known
         ]
         assert offenders == [], (
-            f"Bundled locators must use a scheme one of molhub's own drivers claims "
+            f"Built-in catalog locators must use a scheme one of molhub's own drivers claims "
             f"({', '.join(sorted(known))}). These do not, which almost always means a "
             f"typo — nothing would notice until a user tried to fetch: {offenders}"
         )

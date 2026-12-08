@@ -94,23 +94,33 @@ class DatasetName:
         text: ``"namespace/name"``, or just ``"name"`` for the default
             namespace ``molcrafts`` — the same shorthand
             :meth:`Coordinate.parse` reads, minus the ``@version`` it requires.
+            A text that does carry ``@version`` is a coordinate and is read by
+            :meth:`Coordinate.parse` itself, the parser ``fetch`` and
+            ``resolve`` use; its version is then the revision.
         revision: The version to pin, when the caller knows it. ``None`` asks
-            the registry for the newest declared one.
+            the registry for the newest declared one, unless *text* names one.
 
     Raises:
-        InvalidCoordinate: If *text* is not a well-formed name, or carries an
-            ``@version`` — the version belongs in *revision*, so that one name
-            has one spelling.
+        InvalidCoordinate: If *text* is not a well-formed name or coordinate,
+            or names one version while *revision* names another.
     """
 
     def __init__(self, text: str, *, revision: str | None = None) -> None:
         candidate = text.strip()
         if "@" in candidate:
-            raise InvalidCoordinate(
-                f"Dataset name {text!r} carries an @version. The version is the revision= "
-                "argument here, so that one artifact has one spelling on this path; pass "
-                "the name alone and the revision beside it."
-            )
+            coordinate = Coordinate.parse(candidate)
+            if revision is not None and revision != coordinate.version:
+                raise InvalidCoordinate(
+                    f"Dataset name {text!r} names version {coordinate.version!r} and "
+                    f"revision= names {revision!r}. They are the same field; give one "
+                    "of them, or the same value in both."
+                )
+            self._kind = coordinate.kind
+            self._namespace = coordinate.namespace
+            self._name = coordinate.name
+            self._namespaced = "/" in candidate
+            self._revision = coordinate.version
+            return
         kind, separator, rest = candidate.partition(":")
         if not separator:
             kind, rest = DEFAULT_KIND, candidate

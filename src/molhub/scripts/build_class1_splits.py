@@ -319,7 +319,7 @@ def main(
     Args:
         argv: Command-line arguments; ``None`` reads :data:`sys.argv`.
         registry: Where manifests come from; ``None`` loads the configured or
-            bundled registry.
+            built-in catalog.
         hub: Where index bytes come from; ``None`` constructs a
             :class:`~molhub.molhub.Molhub` whose cache is the selected home, so
             what this module probes and what the hub serves are one directory.

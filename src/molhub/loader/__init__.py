@@ -87,9 +87,11 @@ def load(
     """Open a named artifact as records. The whole thing, not one split.
 
     Args:
-        name: HuggingFace spelling, e.g. ``"themol/mbis"``.
-        revision: molhub ``@version``. ``None`` takes the newest declared, except
-            ``polymer-tg``, whose Zenodo revisions must be named.
+        name: HuggingFace spelling, e.g. ``"themol/mbis"``, or a coordinate,
+            e.g. ``"themol/mbis@1"``, as ``fetch`` and ``resolve`` read it.
+        revision: molhub ``@version``, when *name* does not carry one. ``None``
+            takes the newest declared, except ``polymer-tg``, whose Zenodo
+            revisions must be named.
         streaming: Walk published files one at a time instead of indexing.
         disk_budget: Bytes of fetched files a walk may keep on disk at once.
         registry: Where registry YAML comes from.

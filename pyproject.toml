@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "molhub"
 version = "0.1.0"
-description = "Molecular dataset hub — map/iter-style dataset protocols, built-in datasets, and uploaders for HuggingFace and Figshare"
+description = "Molecular dataset hub — map/iter-style dataset protocols, built-in datasets, and publishing through the HuggingFace and Figshare source drivers"
 readme = "README.md"
 license = "BSD-3-Clause"
 requires-python = ">=3.12"
