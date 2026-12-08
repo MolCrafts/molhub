@@ -21,7 +21,7 @@ jobs:
     permissions:
       contents: read
     name: test
-    uses: MolCrafts/molcrafts-ci/.github/workflows/context.yml@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+    uses: MolCrafts/molcrafts-ci/.github/workflows/context.yml@f545bed45f7b6314d81b926fdb7e819f040eeafd
 
   lint:
     if: needs.context.outputs.skip-pr != 'true'
@@ -31,12 +31,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molpy
           ref: sync/into-dev
           path: ../molpy
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molrec
           ref: dev
@@ -63,12 +63,12 @@ jobs:
         python-version: ${{ fromJSON(needs.context.outputs.tier == 'full' && '["3.12", "3.13", "3.14"]' || '["3.12"]') }}
     steps:
       - uses: actions/checkout@v4
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molpy
           ref: sync/into-dev
           path: ../molpy
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molrec
           ref: dev
@@ -79,7 +79,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --extra dev
       - run: uv run pytest --cov=src/molhub --cov-report=term-missing --cov-report=json:coverage.json --junitxml=junit.xml -v
-      - uses: MolCrafts/molcrafts-ci/actions/report@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+      - uses: MolCrafts/molcrafts-ci/actions/report@f545bed45f7b6314d81b926fdb7e819f040eeafd
         if: ${{ !cancelled() }}
         with:
           title: test / Python ${{ matrix.python-version }}
@@ -96,12 +96,12 @@ jobs:
     steps:
       - name: Check out MolHub
         uses: actions/checkout@v4
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molpy
           ref: sync/into-dev
           path: ../molpy
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molrec
           ref: dev
@@ -158,12 +158,12 @@ jobs:
     steps:
       - name: Check out MolHub
         uses: actions/checkout@v4
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molpy
           ref: sync/into-dev
           path: ../molpy
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molrec
           ref: dev
@@ -227,12 +227,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molpy
           ref: sync/into-dev
           path: ../molpy
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molrec
           ref: dev
@@ -261,7 +261,7 @@ jobs:
       contents: read
     steps:
     - uses: actions/checkout@v7
-    - uses: MolCrafts/molcrafts-ci/actions/check-workflows@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+    - uses: MolCrafts/molcrafts-ci/actions/check-workflows@f545bed45f7b6314d81b926fdb7e819f040eeafd
 
   result:
     name: test / result
