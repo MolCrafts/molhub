@@ -45,7 +45,7 @@ jobs:
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molpy
-          ref: sync/into-dev
+          ref: dev
           path: ../molpy
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
