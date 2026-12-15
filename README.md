@@ -3,55 +3,11 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/MolCrafts/molhub/test.yml?label=CI)](https://github.com/MolCrafts/molhub/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
 
-molhub is a dataset access layer for molecular science. It gives a dataset,
-model or plugin a stable coordinate, resolves that coordinate through a
-registry of manifests to the files published on Zenodo, Figshare, Hugging Face
-or a git host, fetches them into a local cache, and reads datasets as
-[molpy](https://github.com/MolCrafts/molpy) frames. It is written in Python
-and TypeScript and is used as a Python package with a `molhub` command, as a
-TypeScript SDK for the browser and Node.js, and through a web application and
-a submission API that run on Cloudflare.
+## Vision
 
-Published molecular datasets are spread over several hosting platforms, each
-with its own URLs, version scheme and checksums. A script that hard-codes a
-download URL changes meaning when upstream publishes a new version, and a
-truncated or placeholder response can be cached as if it were the file. molhub
-is built to give every artifact version one stable name and one way to obtain
-it: a coordinate such as `dataset:molcrafts/polymer-tg@v1` resolves through a
-YAML manifest to an ordered list of locators, each pinned to a version that
-the platform itself understands, so that adding an artifact is a manifest and
-not a release. molhub does not host the scientific payload; the bytes stay
-where their authors published them. On top of that, every dataset has the same
-interface, so downstream code is the same for QM9, revMD17, 3BPA or a local
-CSV file.
-
-molhub is under active development and has no tagged release. Public
-interfaces may change between minor versions.
-
-## Building molhub
-
-molhub is installed from a source checkout. The Python package needs Python
-3.12 or later and [uv](https://docs.astral.sh/uv/); the TypeScript SDK, the
-web application and the API need Node.js 22, or 24 or later, with npm.
-
-```bash
-git clone https://github.com/MolCrafts/molhub.git
-cd molhub
-uv sync --extra dev
-uv run pytest
-npm ci
-npm run check
-```
-
-`uv sync` installs the package `molhub` and its command into `.venv`; the
-extras `huggingface` and `prepare` add Hugging Face upload and PyTorch for a
-caller-supplied block writer. `npm run check` builds the SDK
-`@molcrafts/molhub` and lints, type-checks and tests every workspace. The web
-application reads a registry snapshot built from a
-[molhub-registry](https://github.com/MolCrafts/molhub-registry) checkout
-placed next to this repository, or from the file named by
-`MOLHUB_REGISTRY_JSON`. A `v*` tag publishes the Python package to PyPI and
-the SDK to npm through [`release.yml`](.github/workflows/release.yml).
+A dataset named in a paper should resolve to the same files when another group
+repeats the analysis. molhub gives each published version a stable name that
+researchers can use in scripts, notebooks and run records.
 
 ## Example
 
@@ -84,63 +40,43 @@ molhub fetch polymer-tg@v1 --into ./data
 molhub cache verify
 ```
 
-## Capabilities
+## From a coordinate to a dataset
 
-- Addressing
-  - Coordinates `kind:namespace/name@version` for the kinds `dataset`, `model`
-    and `plugin`
-  - Shorthand: `qm9@v2` for `dataset:molcrafts/qm9@v2`
-  - A version is mandatory; no coordinate resolves to "latest"
-- Registry
-  - Manifests: title, description, license, DOI, declared targets, and one
-    entry per file with role, format, media type, digest, size and ordered
-    locators
-  - Built-in catalog declared in the Python package
-  - A directory of YAML manifests, given as a path or through
-    `$MOLHUB_REGISTRY`
-  - A `registry.json` snapshot for the TypeScript SDK and the web application
-- Transport
-  - Source schemes: `https`, `zenodo`, `figshare`, `hf`, `molhub`
-  - Third-party drivers through the `molhub.sources` entry-point group
-  - Fetch contract: status check, stream to a temporary file, atomic rename
-  - Digest cross-check when the manifest records one: MD5, SHA-1, SHA-256,
-    SHA-512
-  - Cache keyed by coordinate and role under `$MOLHUB_HOME`, shared by the
-    Python and TypeScript clients
-  - Publishing through the Figshare and Hugging Face drivers
-- Datasets (`molhub.dataset`)
-  - Protocols: map-style `Dataset` and streaming `IterableDataset`; a record
-    is a sequence of molpy `Frame` objects
-  - Catalogued datasets: QM9, revMD17, 3BPA, OMol25, THEMol (MBIS, Hessian,
-    Hessian relaxation, torsion scan, torsion relaxation), PhAlkEthOH
-    MM-small, ZINC typing, LIQWAT, polymer glass-transition temperatures
-  - Container readers: CSV, HDF5, LMDB, ASE rows in LMDB, MolRec
-  - `InMemoryDataset`, `SubsetDataset`, and published split assignments
-    through `assignment`
-  - `load` by name, map-style or streaming under a disk budget
-  - `prepare`: sealed blocks through a caller-supplied writer
-- Command line
-  - `molhub`: `search`, `info`, `fetch`, `cache verify`, `cache status`,
-    `cache coverage`
-  - `molhub-js`, from the TypeScript SDK: `search`, `info`, `fetch`
-- TypeScript SDK (`@molcrafts/molhub`)
-  - Browser entry point: resolve and search
-  - Node.js entry point: resolve, search and fetch
-  - Core entry point: coordinates, manifests, registry types and the manifest
-    validator
-- Web application
-  - Registry search and versioned artifact pages
-  - Inspector: structures and trajectories rendered by MolVis, property maps
-    rendered by MolPlot
-  - Manifest submission form
-- Contract (`spec`)
-  - Schemas: manifest, registry, derived inspection
-  - Conformance vectors: coordinate, manifest, registry, digest, locator
-    fallback, cache layout
-  - Registry validation and snapshot generation in `packages/registry-tools`
+The registry maps a coordinate to a manifest with versioned file locations.
+Publishers keep the data at the original host. The manifest lets clients find
+a particular release and check the downloaded files before caching them.
 
-molhub never computes a digest of its own: a manifest carries the checksum
-the hosting platform publishes, and a file size where it publishes none.
+Dataset loaders turn those files into records built on
+[molpy](https://github.com/MolCrafts/molpy). The same access pattern works for
+the polymer data above and for a local dataset.
+
+molhub is under active development and has no tagged release. Public
+interfaces may change between minor versions.
+
+## Building molhub
+
+molhub is installed from a source checkout. The Python package needs Python
+3.12 or later and [uv](https://docs.astral.sh/uv/); the TypeScript SDK, the
+web application and the API need Node.js 22, or 24 or later, with npm.
+
+```bash
+git clone https://github.com/MolCrafts/molhub.git
+cd molhub
+uv sync --extra dev
+uv run pytest
+npm ci
+npm run check
+```
+
+`uv sync` installs the package `molhub` and its command into `.venv`; the
+extras `huggingface` and `prepare` add Hugging Face upload and PyTorch for a
+caller-supplied block writer. `npm run check` builds the SDK
+`@molcrafts/molhub` and lints, type-checks and tests every workspace. The web
+application reads a registry snapshot built from a
+[molhub-registry](https://github.com/MolCrafts/molhub-registry) checkout
+placed next to this repository, or from the file named by
+`MOLHUB_REGISTRY_JSON`. A `v*` tag publishes the Python package to PyPI and
+the SDK to npm through [`release.yml`](.github/workflows/release.yml).
 
 ## Services
 
@@ -218,3 +154,61 @@ through the website, as described in the
 ## License
 
 molhub is distributed under the [BSD 3-Clause License](LICENSE).
+
+## Capabilities
+
+- Addressing
+  - Coordinates `kind:namespace/name@version` for the kinds `dataset`, `model`
+    and `plugin`
+  - Shorthand: `qm9@v2` for `dataset:molcrafts/qm9@v2`
+  - A version is mandatory; no coordinate resolves to "latest"
+- Registry
+  - Manifests: title, description, license, DOI, declared targets, and one
+    entry per file with role, format, media type, digest, size and ordered
+    locators
+  - Built-in catalog declared in the Python package
+  - A directory of YAML manifests, given as a path or through
+    `$MOLHUB_REGISTRY`
+  - A `registry.json` snapshot for the TypeScript SDK and the web application
+- Transport
+  - Source schemes: `https`, `zenodo`, `figshare`, `hf`, `molhub`
+  - Third-party drivers through the `molhub.sources` entry-point group
+  - Fetch contract: status check, stream to a temporary file, atomic rename
+  - Digest cross-check when the manifest records one: MD5, SHA-1, SHA-256,
+    SHA-512
+  - Cache keyed by coordinate and role under `$MOLHUB_HOME`, shared by the
+    Python and TypeScript clients
+  - Publishing through the Figshare and Hugging Face drivers
+- Datasets (`molhub.dataset`)
+  - Protocols: map-style `Dataset` and streaming `IterableDataset`; a record
+    is a sequence of molpy `Frame` objects
+  - Catalogued datasets: QM9, revMD17, 3BPA, OMol25, THEMol (MBIS, Hessian,
+    Hessian relaxation, torsion scan, torsion relaxation), PhAlkEthOH
+    MM-small, ZINC typing, LIQWAT, polymer glass-transition temperatures
+  - Container readers: CSV, HDF5, LMDB, ASE rows in LMDB, MolRec
+  - `InMemoryDataset`, `SubsetDataset`, and published split assignments
+    through `assignment`
+  - `load` by name, map-style or streaming under a disk budget
+  - `prepare`: sealed blocks through a caller-supplied writer
+- Command line
+  - `molhub`: `search`, `info`, `fetch`, `cache verify`, `cache status`,
+    `cache coverage`
+  - `molhub-js`, from the TypeScript SDK: `search`, `info`, `fetch`
+- TypeScript SDK (`@molcrafts/molhub`)
+  - Browser entry point: resolve and search
+  - Node.js entry point: resolve, search and fetch
+  - Core entry point: coordinates, manifests, registry types and the manifest
+    validator
+- Web application
+  - Registry search and versioned artifact pages
+  - Inspector: structures and trajectories rendered by MolVis, property maps
+    rendered by MolPlot
+  - Manifest submission form
+- Contract (`spec`)
+  - Schemas: manifest, registry, derived inspection
+  - Conformance vectors: coordinate, manifest, registry, digest, locator
+    fallback, cache layout
+  - Registry validation and snapshot generation in `packages/registry-tools`
+
+molhub never computes a digest of its own: a manifest carries the checksum
+the hosting platform publishes, and a file size where it publishes none.
