@@ -43,8 +43,15 @@ class TestBundledRegistryIsUsable:
     def test_snapshot_lists_every_catalog_entry(self):
         registry = Registry.builtin()
         document = snapshot()
-        assert document["schema_version"] == 1
+        assert set(document) == {"entries"}
         assert len(document["entries"]) == len(registry)
+
+    def test_snapshot_conforms_to_the_shared_registry_schema(self):
+        import jsonschema
+
+        path = Path(__file__).resolve().parents[1] / "spec" / "registry.schema.yaml"
+        schema = yaml.safe_load(path.read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator(schema).validate(snapshot())
 
     def test_artifacts_api_returns_the_python_catalog(self):
         import molhub
