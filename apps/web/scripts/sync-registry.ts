@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { type MolhubRegistry, Registry } from "@molcrafts/molhub/core";
 
 const webRoot = path.resolve(import.meta.dirname, "..");
 const repoRoot = path.resolve(webRoot, "../..");
@@ -35,21 +36,9 @@ if (result.status !== 0) {
   );
 }
 
-const raw = result.stdout;
-const snapshot: unknown = JSON.parse(raw);
-if (!isRegistrySnapshot(snapshot)) {
-  throw new Error(
-    "Python Registry.builtin().snapshot() is not a supported MolHub registry snapshot (expected schema_version 1 and an entries array).",
-  );
-}
+const snapshot = new Registry(JSON.parse(result.stdout) as MolhubRegistry);
 
 await mkdir(destinationDirectory, { recursive: true });
-await writeFile(destination, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
+await writeFile(destination, `${JSON.stringify({ entries: snapshot.entries }, null, 2)}\n`, "utf8");
 
 console.log(`Synced ${snapshot.entries.length} registry entries from molhub.Registry.builtin().`);
-
-function isRegistrySnapshot(value: unknown): value is { schema_version: 1; entries: unknown[] } {
-  if (typeof value !== "object" || value === null) return false;
-  const candidate = value as Record<string, unknown>;
-  return candidate.schema_version === 1 && Array.isArray(candidate.entries);
-}
