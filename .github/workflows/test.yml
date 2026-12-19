@@ -32,10 +32,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-        with:
-          repository: MolCrafts/molpy
-          ref: dev
-          path: ../molpy
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molrec
@@ -64,10 +60,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-        with:
-          repository: MolCrafts/molpy
-          ref: dev
-          path: ../molpy
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molrec
@@ -97,10 +89,6 @@ jobs:
       - name: Check out MolHub
         uses: actions/checkout@v4
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-        with:
-          repository: MolCrafts/molpy
-          ref: dev
-          path: ../molpy
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molrec
@@ -159,10 +147,6 @@ jobs:
       - name: Check out MolHub
         uses: actions/checkout@v4
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-        with:
-          repository: MolCrafts/molpy
-          ref: dev
-          path: ../molpy
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molrec
@@ -228,10 +212,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-        with:
-          repository: MolCrafts/molpy
-          ref: dev
-          path: ../molpy
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           repository: MolCrafts/molrec

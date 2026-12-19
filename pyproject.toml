@@ -148,19 +148,11 @@ include = ["src/molhub/scripts/convert_espaloma_phalkethoh_mm.py"]
 [tool.ty.overrides.rules]
 unresolved-import = "ignore"
 
-# Local editable checkouts, by operator ruling (2026-09-18): nothing is pushed,
-# development happens against the sibling working trees.
-#
-# The git revs this replaced could not work. `rev = "dev"` resolved molpy to
-# 4929187, which predates `molpy.io.mrec` — the module `dataset/molrec.py`
-# imports — and molrs to cfb3c03, which has no `molrs.io.mrec` at all and still
-# exports the `HollowSphere` that molrs later removed. Both surfaces live only in
-# unpushed commits, so a published pin cannot see them and the `ty` gate failed on
-# an import that genuinely does not resolve.
-#
-# The published pins in [project] dependencies are unchanged, so packaging still
-# states what a release would need. These two lines are the development override;
-# they make the lock machine-specific, which is the accepted cost of not pushing.
+# Sibling checkouts. ../molpy is MolCrafts/molpy at MOLPY_REF in
+# .github/partners.env, which CI's setup-partners checks out there; a local
+# ../molpy must sit at that commit to build what CI builds. ../molrec is the
+# molrec working tree. The ranges in [project] dependencies state what a
+# release needs; these entries choose the development source.
 [tool.uv.sources]
 molcrafts-molpy = { path = "../molpy/molpy", editable = true }
 molrec = { path = "../molrec", editable = true }
