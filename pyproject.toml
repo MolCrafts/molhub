@@ -56,7 +56,7 @@ dev = [
   # molpy as Any and sees nothing. Gate it (tox lint / test.yml / pre-commit)
   # CI gates `ty check src/`; keep a lower bound because ty is still 0.0.x and
   # diagnostics can move between releases.
-  "ty>=0.0.69",
+  "ty>=1.5",
   "tox>=4.23",
   # The arbiter of the LMDB collection layout: tests/test_io/test_lmdb.py reads
   # what molhub writes through molrec's official codec.
@@ -128,7 +128,7 @@ python-version = "3.12"
 include = ["src/molhub/sources/drivers/huggingface.py"]
 
 [tool.ty.overrides.rules]
-unresolved-import = "ignore"
+import-not-found = "ignore"
 
 # prepare.py does not import a block writer. This override ignores an
 # unresolved import in that file.
@@ -136,7 +136,7 @@ unresolved-import = "ignore"
 include = ["src/molhub/conveyor/prepare.py"]
 
 [tool.ty.overrides.rules]
-unresolved-import = "ignore"
+import-not-found = "ignore"
 
 # And for the espaloma converter: `dgl` is why that conversion is offline and
 # once — molhub does not depend on it, no extra pulls it, and it is imported
@@ -146,7 +146,7 @@ unresolved-import = "ignore"
 include = ["src/molhub/scripts/convert_espaloma_phalkethoh_mm.py"]
 
 [tool.ty.overrides.rules]
-unresolved-import = "ignore"
+import-not-found = "ignore"
 
 # Sibling checkouts. ../molpy is MolCrafts/molpy at MOLPY_REF in
 # .github/partners.env, which CI's setup-partners checks out there; a local
