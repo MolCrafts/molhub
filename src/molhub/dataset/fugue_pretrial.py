@@ -560,7 +560,7 @@ class FractionSplit:
             candidates (a THEMol shard no internal record comes from).
         fractions: Share of the internal *molecules* for ``holdout`` and
             ``dev``; ``train`` takes the rest.
-        external_cap: Molecules kept per external source.
+        external_caps: Molecules kept, per external source.
         seed: Text appended before hashing.
 
     Internal molecules are grouped by scaffold; the groups are walked in
@@ -569,7 +569,7 @@ class FractionSplit:
     scaffold crosses splits and nothing is dropped. An external candidate whose
     identity occurs among the internal molecules is dropped
     (``identity_in_internal``); of the rest, each source keeps its first
-    ``external_cap`` identities in ``SHA-256(identity ‖ seed)`` order and drops
+    ``external_caps[source]`` identities in ``SHA-256(identity ‖ seed)`` order and drops
     the others (``external_over_cap``). The external holdout is named
     ``holdout-<source>``.
     """
@@ -582,7 +582,7 @@ class FractionSplit:
         external: Iterable[tuple[str, str, str]],
         *,
         fractions: Mapping[str, float],
-        external_cap: int,
+        external_caps: Mapping[str, int],
         seed: str,
     ) -> None:
         self.seed = seed
@@ -614,7 +614,7 @@ class FractionSplit:
             molecules.sort(key=lambda m: sort_key(m.identity, seed))
             for rank, m in enumerate(molecules):
                 key = (source, m.identity)
-                if rank < external_cap:
+                if rank < external_caps[source]:
                     self.assignment[key] = f"holdout-{source}"
                 else:
                     self.dropped[key] = "external_over_cap"

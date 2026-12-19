@@ -1,21 +1,28 @@
-"""Write the open Fugue training derivation under this molhub home.
+"""Write an open Fugue training derivation under this molhub home.
 
-    python -m molhub.scripts.build_fugue_open [--fetch] [--workers 24]
+    python -m molhub.scripts.build_fugue_open --recipe fugue-themol@1 [--fetch] [--workers 24]
 
-Every eligible molecule of the inputs, no caps. Inputs (MolHub coordinates and
-roles): ``dataset:molcrafts/spice@2.0.1`` ``main`` — every subset except the
-solvated one, the filter of :mod:`molhub.dataset.fugue_pretrial` deciding which
-records qualify (single connected, neutral, closed-shell molecules) — and
-``dataset:themol/torsion-scan@1`` ``shard-042`` (internal) and ``shard-046``
-(external holdout). Output ``<home>/derived/molcrafts/fugue-open/1/``:
-``train.npz``, ``dev.npz``, ``holdout.npz`` (scaffold-disjoint, 90 / 5 / 5 of
-the internal molecules), ``holdout-themol-046.npz`` (identity-disjoint from
-every internal molecule, at most :data:`EXTERNAL_CAP` molecules), the molecule
-and exclusion tables and ``metadata.json`` with every output's SHA-256. The
-npz layout, units and conformer checks are the pre-trial's
-(:data:`molhub.scripts.build_fugue_pretrial.NPZ_LAYOUT`).
+Every eligible molecule of the recipe's inputs, no caps on the internal
+sources. A recipe (:data:`RECIPES`) names the internal sources, split
+scaffold-disjoint 90 / 5 / 5 into ``train`` / ``dev`` / ``holdout``, and the
+external ones, each identity-disjoint from every internal molecule and kept up
+to its cap as ``holdout-<source>``:
 
-Re-running with the same inputs and seed writes byte-identical outputs.
+* ``fugue-open@1`` — internal: every SPICE 2.0.1 subset but the solvated one,
+  THEMol torsion-scan shard 042; external: THEMol shard 046. Two levels of
+  theory (SPICE ωB97M-D3(BJ)/def2-TZVPPD, THEMol B3LYP-D3(BJ)/DZVP).
+* ``fugue-themol@1`` — one training level of theory, THEMol's
+  B3LYP-D3(BJ)/DZVP (the data ByteFF-26 is trained on): internal THEMol
+  torsion-scan shards 040–045 and 047–049; external THEMol shard 046 and, as
+  off-equilibrium tests at SPICE's level of theory, SPICE PubChem, DES monomers
+  and dipeptides (the off-equilibrium benchmark sets of the ByteFF paper).
+
+Output ``<home>/derived/molcrafts/<name>/<version>/``: one ``<split>.npz`` per
+split, the molecule and exclusion tables and ``metadata.json`` with every
+output's SHA-256. The npz layout, units, filters and conformer checks are the
+pre-trial's (:data:`molhub.scripts.build_fugue_pretrial.NPZ_LAYOUT`).
+
+Re-running a recipe with the same inputs writes byte-identical outputs.
 """
 
 from __future__ import annotations
@@ -27,6 +34,7 @@ import time
 from collections import defaultdict
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -54,45 +62,119 @@ from molhub.scripts.build_fugue_pretrial import (
 from molhub.sources.digest import Digest
 
 MODULE = "molhub.scripts.build_fugue_open"
-COORDINATE = "dataset:molcrafts/fugue-open@1"
-SPICE = ("dataset:molcrafts/spice@2.0.1", "main")
-THEMOL_042 = ("dataset:themol/torsion-scan@1", "shard-042")
-THEMOL_046 = ("dataset:themol/torsion-scan@1", "shard-046")
-SEED = "20261219"
-RULE_VERSION = "fugue-open-split/1"
+SPICE = "dataset:molcrafts/spice@2.0.1"
+THEMOL = "dataset:themol/torsion-scan@1"
 FRACTIONS = {"holdout": 0.05, "dev": 0.05}
-EXTERNAL_CAP = 5000
-INTERNAL = ("pubchem", "dipeptides", "spice-other", "themol-042")
-SPLITS = ("train", "dev", "holdout", "holdout-themol-046")
 
 
-def _source_of_subset(subset: str) -> str | None:
-    """SPICE subset → source; the solvated subset is out (a solute among waters)."""
-    if "Solvated" in subset:
+@dataclass(frozen=True)
+class Recipe:
+    """What one open derivation reads and how it splits.
+
+    Attributes:
+        coordinate: The derivation's MolHub coordinate.
+        seed: Text appended before every hash.
+        rule: The split rule's versioned name.
+        spice: ``(subset substring, source)`` in match order; a SPICE record
+            whose subset matches none, or matches a ``None`` source, is skipped.
+            Empty: SPICE is not read.
+        themol: THEMol torsion-scan shard role → source.
+        internal: The sources split into train / dev / holdout.
+        external_caps: External source → molecules kept.
+        levels: Source → level of theory, recorded in the metadata.
+    """
+
+    coordinate: str
+    seed: str
+    rule: str
+    spice: tuple[tuple[str, str | None], ...]
+    themol: dict[str, str]
+    internal: tuple[str, ...]
+    external_caps: dict[str, int]
+    levels: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def splits(self) -> tuple[str, ...]:
+        """Every split the recipe writes, ``train`` / ``dev`` / ``holdout`` first."""
+        return ("train", "dev", "holdout", *(f"holdout-{s}" for s in self.external_caps))
+
+    def spice_source(self, subset: str) -> str | None:
+        """The source of a SPICE record of *subset*, ``None`` if it is not read."""
+        for needle, source in self.spice:
+            if needle in subset:
+                return source
         return None
-    if "PubChem" in subset:
-        return "pubchem"
-    if "Dipeptide" in subset:
-        return "dipeptides"
-    return "spice-other"
 
 
-def _scan_chunk(args: tuple[str, str, list[str]]) -> list[tuple]:
-    """Pass 1 over some records: ``(key, source, identity | None, scaffold | reason)``."""
+_SPICE_LEVEL = "wB97M-D3(BJ)/def2-TZVPPD"
+_THEMOL_LEVEL = "B3LYP-D3(BJ)/DZVP"
+RECIPES: dict[str, Recipe] = {
+    "fugue-open@1": Recipe(
+        coordinate="dataset:molcrafts/fugue-open@1",
+        seed="20261219",
+        rule="fugue-open-split/1",
+        spice=(
+            ("Solvated", None),
+            ("PubChem", "pubchem"),
+            ("Dipeptide", "dipeptides"),
+            ("", "spice-other"),
+        ),
+        themol={"shard-042": "themol-042", "shard-046": "themol-046"},
+        internal=("pubchem", "dipeptides", "spice-other", "themol-042"),
+        external_caps={"themol-046": 5000},
+    ),
+    "fugue-themol@1": Recipe(
+        coordinate="dataset:molcrafts/fugue-themol@1",
+        seed="20261219",
+        rule="fugue-open-split/1",
+        spice=(
+            ("Solvated", None),
+            ("PubChem", "spice-pubchem"),
+            ("DES Monomers", "spice-des-monomers"),
+            ("Dipeptide", "spice-dipeptides"),
+        ),
+        themol={
+            **{f"shard-0{n}": "themol" for n in (40, 41, 42, 43, 44, 45, 47, 48, 49)},
+            "shard-046": "themol-046",
+        },
+        internal=("themol",),
+        external_caps={
+            "themol-046": 5000,
+            "spice-pubchem": 2000,
+            "spice-des-monomers": 1_000_000,
+            "spice-dipeptides": 1_000_000,
+        },
+        levels={
+            "themol": _THEMOL_LEVEL,
+            "themol-046": _THEMOL_LEVEL,
+            "spice-pubchem": _SPICE_LEVEL,
+            "spice-des-monomers": _SPICE_LEVEL,
+            "spice-dipeptides": _SPICE_LEVEL,
+        },
+    ),
+}
+
+
+def _scan_chunk(args: tuple[str, str, str, list[str]]) -> list[tuple]:
+    """Pass 1 over some records: ``(key, source, identity | None, scaffold | reason)``.
+
+    The third argument is the recipe name for a SPICE file (each record's
+    source comes from its subset) and the source itself for a THEMol shard.
+    """
     import h5py
 
-    path, kind, keys = args
+    path, kind, tag, keys = args
     out = []
     with h5py.File(path, "r") as f:
         for key in keys:
             group = f[key]
             if kind == "spice":
-                source = _source_of_subset(_text(group["subset"][()]))
+                source = RECIPES[tag].spice_source(_text(group["subset"][()]))
                 if source is None:
                     continue
                 smiles = _text(group["smiles"][()])
             else:
-                source = kind
+                source = tag
                 smiles = _text(group["mapped_isomeric_smiles"][()])
             try:
                 graph = MappedGraph.from_smiles(smiles)
@@ -108,18 +190,24 @@ def _scan_chunk(args: tuple[str, str, list[str]]) -> list[tuple]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=f"python -m {MODULE}", description=__doc__)
+    parser.add_argument("--recipe", required=True, choices=sorted(RECIPES))
     parser.add_argument("--molhub-home", type=Path, default=None)
     parser.add_argument(
         "--fetch", action="store_true", help="Authorise downloading an input not cached here."
     )
     parser.add_argument("--workers", type=int, default=24)
     args = parser.parse_args(argv)
+    recipe = RECIPES[args.recipe]
     if args.molhub_home is not None:
         config.home_dir = Path(args.molhub_home).expanduser()
     home = Path(config.home_dir)
     hub = Molhub()
 
-    inputs = {"spice": SPICE, "themol-042": THEMOL_042, "themol-046": THEMOL_046}
+    inputs: dict[str, tuple[str, str]] = {}
+    if recipe.spice:
+        inputs["spice"] = (SPICE, "main")
+    for role in recipe.themol:
+        inputs[f"themol-{role.removeprefix('shard-')}"] = (THEMOL, role)
     resolved = _resolve_inputs(hub, home, inputs, fetch=args.fetch)
     if resolved is None:
         return 1
@@ -132,45 +220,51 @@ def main(argv: Sequence[str] | None = None) -> int:
     for name, path in paths.items():
         with h5py.File(path, "r") as f:
             keys = sorted(f.keys())
-        kind = "spice" if name == "spice" else name
+        kind, tag = ("spice", args.recipe) if name == "spice" else ("themol", "")
+        if kind == "themol":
+            tag = recipe.themol[inputs[name][1]]
         step = max(1, len(keys) // (args.workers * 8))
-        jobs += [(path, kind, keys[i : i + step]) for i in range(0, len(keys), step)]
+        jobs += [(path, kind, tag, keys[i : i + step]) for i in range(0, len(keys), step)]
     print(f"pass 1: {len(jobs)} chunks", flush=True)
-    rows: list[tuple] = []
-    with ProcessPoolExecutor(args.workers) as pool:
-        for chunk in pool.map(_scan_chunk, jobs):
-            rows += chunk
-    print(f"pass 1 done in {time.time() - t0:.0f} s: {len(rows)} records", flush=True)
-
     exclusions: list[tuple[str, str, str, str]] = []
     records: dict[tuple[str, str], list[tuple[str, str, str]]] = defaultdict(list)
     scaffold_of: dict[str, str] = {}
-    for key, source, identity, info in rows:
-        if identity is None:
-            exclusions.append((source, key, "", info))
-            continue
-        kind = source if source.startswith("themol") else "spice"
-        path = paths[source] if source.startswith("themol") else paths["spice"]
-        records[(source, identity)].append((path, kind, key))
-        scaffold_of[identity] = info
-    internal = [(i, scaffold_of[i], s) for (s, i) in records if s in INTERNAL]
-    external = [(i, scaffold_of[i], s) for (s, i) in records if s == "themol-046"]
+    n_rows = 0
+    with ProcessPoolExecutor(args.workers) as pool:
+        for (path, kind, _, _), chunk in zip(jobs, pool.map(_scan_chunk, jobs)):
+            n_rows += len(chunk)
+            for key, source, identity, info in chunk:
+                if identity is None:
+                    exclusions.append((source, key, "", info))
+                    continue
+                records[(source, identity)].append((path, kind, key))
+                scaffold_of[identity] = info
+    print(f"pass 1 done in {time.time() - t0:.0f} s: {n_rows} records", flush=True)
+
+    internal = [(i, scaffold_of[i], s) for (s, i) in records if s in recipe.internal]
+    external = [(i, scaffold_of[i], s) for (s, i) in records if s in recipe.external_caps]
     split = FractionSplit(
-        internal, external, fractions=FRACTIONS, external_cap=EXTERNAL_CAP, seed=SEED
+        internal,
+        external,
+        fractions=FRACTIONS,
+        external_caps=recipe.external_caps,
+        seed=recipe.seed,
     )
     for (source, identity), reason in split.dropped.items():
         for _, _, key in records[(source, identity)]:
             exclusions.append((source, key, "", reason))
     print(f"split: {json.dumps(split.counts())}", flush=True)
 
+    name_version = recipe.coordinate.removeprefix("dataset:molcrafts/")
+    ds_name, version = name_version.split("@")
     layout = DerivedLayout(home, subdir="derived")
-    out_dir = layout.artifact_dir("molcrafts", "fugue-open", "1")
+    out_dir = layout.artifact_dir("molcrafts", ds_name, version)
     tasks = sorted(
         (
             (identity, source, name, sorted(records[(source, identity)]))
             for (source, identity), name in split.assignment.items()
         ),
-        key=lambda t: (t[2], sort_key(t[0], SEED), t[1]),
+        key=lambda t: (t[2], sort_key(t[0], recipe.seed), t[1]),
     )
     t1 = time.time()
     per_split: dict[str, list[tuple]] = defaultdict(list)
@@ -184,7 +278,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if n_conf < MIN_CONFORMERS:
                 exclusions.append((source, parts[0].record, "", "too_few_conformers"))
                 continue
-            if source == "themol-042" and len(sign_parts) < 400:
+            if source.startswith("themol") and source in recipe.internal and len(sign_parts) < 400:
                 sign_parts += parts
             per_split[name].append((identity, source, graph, parts))
     print(f"pass 2 done in {time.time() - t1:.0f} s", flush=True)
@@ -194,7 +288,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     counts: dict[str, dict[str, int]] = {}
     conformer_counts: dict[str, int] = {}
     outputs: list[str] = []
-    for name in SPLITS:
+    for name in recipe.splits:
         molecules = per_split.get(name, [])
         filename = f"{name}.npz"
         _write_npz(out_dir / filename, molecules)
@@ -222,16 +316,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     reasons: dict[str, int] = defaultdict(int)
     for *_, reason in exclusions:
         reasons[reason] += 1
+    caps = ", ".join(f"{s} {c}" for s, c in recipe.external_caps.items())
     metadata = {
-        "coordinate": COORDINATE,
-        "seed": int(SEED),
+        "coordinate": recipe.coordinate,
+        "seed": int(recipe.seed),
         "ratios": (
             f"scaffold-disjoint holdout / dev / train = {FRACTIONS['holdout']} / "
-            f"{FRACTIONS['dev']} / rest of the internal molecules; external holdout "
-            f"identity-disjoint, first {EXTERNAL_CAP} by SHA-256(identity || seed)"
+            f"{FRACTIONS['dev']} / rest of the internal molecules; external holdouts "
+            f"identity-disjoint, first N by SHA-256(identity || seed): {caps}"
         ),
-        "rule": RULE_VERSION,
-        "internal_sources": list(INTERNAL),
+        "rule": recipe.rule,
+        "internal_sources": list(recipe.internal),
         "filters": (
             "connected, neutral, closed shell, formal charge 0 on every atom, no isotope, "
             "2-80 atoms with H, degree <= 4, elements H B C N O F Si P S Cl Br I; conformers "
@@ -259,6 +354,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             name: Digest.of_file(out_dir / name, algorithm="sha256").hexdigest for name in outputs
         },
     }
+    if recipe.levels:
+        metadata["levels_of_theory"] = recipe.levels
     layout.write_metadata(out_dir, metadata)
     print(json.dumps({k: v for k, v in metadata.items() if k != "output_sha256"}, indent=2))
     print(f"outputs -> {out_dir}")

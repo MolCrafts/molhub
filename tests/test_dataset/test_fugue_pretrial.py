@@ -155,7 +155,11 @@ class TestFractionSplit:
         internal += [(f"t{i}", f"s{i % 30}", "themol-042") for i in range(200)]
         external = [("p1", "s1", "themol-046")] + [(f"x{i}", "s99", "themol-046") for i in range(9)]
         return internal, FractionSplit(
-            internal, external, fractions={"holdout": 0.1, "dev": 0.1}, external_cap=5, seed=seed
+            internal,
+            external,
+            fractions={"holdout": 0.1, "dev": 0.1},
+            external_caps={"themol-046": 5},
+            seed=seed,
         )
 
     def test_scaffolds_disjoint_and_shares_close(self):
@@ -184,7 +188,7 @@ class TestFractionSplit:
             list(reversed(internal)),
             [("p1", "s1", "themol-046")] + [(f"x{i}", "s99", "themol-046") for i in range(9)],
             fractions={"holdout": 0.1, "dev": 0.1},
-            external_cap=5,
+            external_caps={"themol-046": 5},
             seed="7",
         )
         assert a.assignment == b.assignment
