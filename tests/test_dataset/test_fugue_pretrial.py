@@ -145,3 +145,46 @@ class TestCorrespondence:
         dme = "[C:1]([H:4])([H:5])([H:6])[O:3][C:2]([H:7])([H:8])[H:9]"
         with pytest.raises(GraphRejected):
             a.correspondence(MappedGraph.from_smiles(dme))
+
+
+class TestFractionSplit:
+    def _split(self, seed="7"):
+        from molhub.dataset.fugue_pretrial import FractionSplit
+
+        internal = [(f"p{i}", f"s{i % 40}", "pubchem") for i in range(400)]
+        internal += [(f"t{i}", f"s{i % 30}", "themol-042") for i in range(200)]
+        external = [("p1", "s1", "themol-046")] + [(f"x{i}", "s99", "themol-046") for i in range(9)]
+        return internal, FractionSplit(
+            internal, external, fractions={"holdout": 0.1, "dev": 0.1}, external_cap=5, seed=seed
+        )
+
+    def test_scaffolds_disjoint_and_shares_close(self):
+        internal, split = self._split()
+        scaffold = {(s, i): sc for i, sc, s in internal}
+        seen: dict[str, str] = {}
+        for key, name in split.assignment.items():
+            if key in scaffold:
+                assert seen.setdefault(scaffold[key], name) == name
+        counts = split.counts()
+        n = len(internal)
+        assert abs(sum(counts["holdout"].values()) - 0.1 * n) <= 40
+        assert abs(sum(counts["dev"].values()) - 0.1 * n) <= 40
+        assert sum(sum(c.values()) for k, c in counts.items() if not k.startswith("holdout-")) == n
+
+    def test_external_identity_disjoint_and_capped(self):
+        _, split = self._split()
+        assert split.dropped[("themol-046", "p1")] == "identity_in_internal"
+        assert split.counts()["holdout-themol-046"]["themol-046"] == 5
+
+    def test_deterministic_under_input_order(self):
+        internal, a = self._split()
+        from molhub.dataset.fugue_pretrial import FractionSplit
+
+        b = FractionSplit(
+            list(reversed(internal)),
+            [("p1", "s1", "themol-046")] + [(f"x{i}", "s99", "themol-046") for i in range(9)],
+            fractions={"holdout": 0.1, "dev": 0.1},
+            external_cap=5,
+            seed="7",
+        )
+        assert a.assignment == b.assignment

@@ -42,6 +42,7 @@ from typing import Any
 import numpy as np
 
 __all__ = [
+    "FractionSplit",
     "ELEMENTS",
     "MAX_ATOMS",
     "SMALL_RING_MAX_ATOMS",
@@ -540,6 +541,83 @@ class PretrialSplit:
                     self.assignment[key] = split
                 else:
                     self.dropped[key] = f"no_room_in_{split}"
+
+    def counts(self) -> dict[str, dict[str, int]]:
+        """``{split: {source: molecules}}``."""
+        out: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+        for (source, _), split in self.assignment.items():
+            out[split][source] += 1
+        return {split: dict(c) for split, c in out.items()}
+
+
+class FractionSplit:
+    """The open split rule (Fugue training on every eligible molecule).
+
+    Args:
+        internal: ``(identity, scaffold, source)`` of every candidate of the
+            internal sources, one per ``(source, identity)``.
+        external: ``(identity, scaffold, source)`` of the external holdout
+            candidates (a THEMol shard no internal record comes from).
+        fractions: Share of the internal *molecules* for ``holdout`` and
+            ``dev``; ``train`` takes the rest.
+        external_cap: Molecules kept per external source.
+        seed: Text appended before hashing.
+
+    Internal molecules are grouped by scaffold; the groups are walked in
+    ``SHA-256(scaffold ‖ seed)`` order and each goes whole to ``holdout`` until
+    that split holds its share, then to ``dev``, then to ``train``, so no
+    scaffold crosses splits and nothing is dropped. An external candidate whose
+    identity occurs among the internal molecules is dropped
+    (``identity_in_internal``); of the rest, each source keeps its first
+    ``external_cap`` identities in ``SHA-256(identity ‖ seed)`` order and drops
+    the others (``external_over_cap``). The external holdout is named
+    ``holdout-<source>``.
+    """
+
+    ORDER = ("holdout", "dev", "train")
+
+    def __init__(
+        self,
+        internal: Iterable[tuple[str, str, str]],
+        external: Iterable[tuple[str, str, str]],
+        *,
+        fractions: Mapping[str, float],
+        external_cap: int,
+        seed: str,
+    ) -> None:
+        self.seed = seed
+        self.assignment: dict[tuple[str, str], str] = {}
+        self.dropped: dict[tuple[str, str], str] = {}
+        groups: dict[str, list[_Molecule]] = defaultdict(list)
+        internal_identities: set[str] = set()
+        for identity, scaffold, source in internal:
+            internal_identities.add(identity)
+            groups[scaffold].append(_Molecule(identity, scaffold, source))
+        total = sum(len(g) for g in groups.values())
+        quota = {s: int(round(fractions.get(s, 0.0) * total)) for s in ("holdout", "dev")}
+        filled = {s: 0 for s in self.ORDER}
+        for scaffold in sorted(groups, key=lambda s: sort_key(s, seed)):
+            split = next(
+                (s for s in ("holdout", "dev") if filled[s] < quota[s]),
+                "train",
+            )
+            for m in groups[scaffold]:
+                self.assignment[(m.source, m.identity)] = split
+            filled[split] += len(groups[scaffold])
+        by_source: dict[str, list[_Molecule]] = defaultdict(list)
+        for identity, scaffold, source in external:
+            if identity in internal_identities:
+                self.dropped[(source, identity)] = "identity_in_internal"
+                continue
+            by_source[source].append(_Molecule(identity, scaffold, source))
+        for source, molecules in by_source.items():
+            molecules.sort(key=lambda m: sort_key(m.identity, seed))
+            for rank, m in enumerate(molecules):
+                key = (source, m.identity)
+                if rank < external_cap:
+                    self.assignment[key] = f"holdout-{source}"
+                else:
+                    self.dropped[key] = "external_over_cap"
 
     def counts(self) -> dict[str, dict[str, int]]:
         """``{split: {source: molecules}}``."""
