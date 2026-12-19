@@ -1,0 +1,126 @@
+"""Fugue pre-trial derivation: the filter, the keys and the split rule."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from molhub.dataset.fugue_pretrial import ConformerSet, GraphRejected, MappedGraph, PretrialSplit
+
+ETHANOL = "[C:1]([H:4])([H:5])([H:6])[C:2]([H:7])([H:8])[O:3][H:9]"
+PROPANOL = "[C:1]([H:5])([H:6])([H:7])[C:2]([H:8])([H:9])[C:3]([H:10])([H:11])[O:4][H:12]"
+BENZYL_AROMATIC = (
+    "[c:1]1([H:7])[c:2]([H:8])[c:3]([H:9])[c:4]([H:10])[c:5]([H:11])[c:6]1"
+    "[C:12]([H:13])([H:14])[O:15][H:16]"
+)
+BENZYL_KEKULE = (
+    "[C:1]1([H:7])=[C:2]([H:8])[C:3]([H:9])=[C:4]([H:10])[C:5]([H:11])=[C:6]1"
+    "[C:12]([H:13])([H:14])[O:15][H:16]"
+)
+TOLUENE = (
+    "[c:1]1([H:7])[c:2]([H:8])[c:3]([H:9])[c:4]([H:10])[c:5]([H:11])[c:6]1"
+    "[C:12]([H:13])([H:14])[H:15]"
+)
+
+
+class TestMappedGraph:
+    def test_identity_ignores_kekule_phase_and_atom_order(self):
+        a = MappedGraph.from_smiles(BENZYL_AROMATIC)
+        b = MappedGraph.from_smiles(BENZYL_KEKULE)
+        assert a.identity == b.identity and a.scaffold == b.scaffold
+
+    def test_ring_scaffold_shared_by_substituent_variants(self):
+        assert (
+            MappedGraph.from_smiles(TOLUENE).scaffold
+            == MappedGraph.from_smiles(BENZYL_AROMATIC).scaffold
+        )
+        assert MappedGraph.from_smiles(TOLUENE).cyclic
+
+    def test_acyclic_scaffold_is_generic_chain(self):
+        ethanol = MappedGraph.from_smiles(ETHANOL)
+        propanol = MappedGraph.from_smiles(PROPANOL)
+        assert not ethanol.cyclic
+        assert ethanol.scaffold != propanol.scaffold
+        # heavy atoms become carbon: ethanol's C-C-O is propane's skeleton
+        propane = "[C:1]([H:4])([H:5])([H:6])[C:2]([H:7])([H:8])[C:3]([H:9])([H:10])[H:11]"
+        assert MappedGraph.from_smiles(propane).scaffold == ethanol.scaffold
+
+    def test_topology_in_atom_map_order(self):
+        g = MappedGraph.from_smiles(ETHANOL)
+        assert g.numbers.tolist() == [6, 6, 8, 1, 1, 1, 1, 1, 1]
+        assert len(g.bonds) == 8 and len(g.angles) == 13 and len(g.propers) == 12
+        assert g.equi_index.tolist()[3:6] == [3, 3, 3]
+
+    @pytest.mark.parametrize(
+        ("smiles", "reason"),
+        [
+            ("[O-:1][H:2]", "formal_charge"),
+            ("[C:1]([H:2])([H:3])([H:4])[H:5].[O:6]([H:7])[H:8]", "disconnected"),
+            ("[Na:1][Cl:2]", "element"),
+            ("[13C:1]([H:2])([H:3])([H:4])[H:5]", "isotope"),
+        ],
+    )
+    def test_filter(self, smiles, reason):
+        with pytest.raises(GraphRejected) as caught:
+            MappedGraph.from_smiles(smiles)
+        assert caught.value.reason == reason
+
+    def test_broken_bond_flags_conformer(self):
+        g = MappedGraph.from_smiles(ETHANOL)
+        xyz = np.zeros((2, 9, 3))
+        xyz[:, :, 0] = np.arange(9) * 1.0  # a line, 1 Å apart: every bond reasonable or long
+        xyz[1, 2, 0] = 50.0  # oxygen far away
+        flags = g.conformer_violations(xyz)
+        assert bool(flags[1])
+
+
+class TestConformerSet:
+    def test_spice_units_and_force_sign(self):
+        group = {
+            "smiles": np.asarray([ETHANOL.encode()], dtype=object),
+            "conformations": np.ones((2, 9, 3)),
+            "dft_total_energy": np.asarray([-1.0, -1.001]),
+            "dft_total_gradient": np.ones((2, 9, 3)),
+            "scf_dipole": np.ones((2, 3)),
+        }
+        c = ConformerSet.from_spice("k", group)
+        assert abs(c.positions[0, 0, 0] - 0.529177210903) < 1e-9
+        assert abs((c.energy[0] - c.energy[1]) - 0.001 * 627.5094740630558) < 1e-6
+        assert c.forces[0, 0, 0] < 0
+
+
+class TestPretrialSplit:
+    CAPS = {
+        "train": {"pubchem": 2, "themol-042": 2},
+        "dev": {"pubchem": 1, "themol-042": 1},
+        "holdout-pubchem": {"pubchem": 1},
+        "holdout-themol-046": {"themol-046": 1},
+        "holdout-dipeptides": {"dipeptides": 1},
+    }
+
+    def test_scaffolds_do_not_cross_and_external_identities_removed(self):
+        internal = [(f"p{i}", f"s{i % 4}", "pubchem") for i in range(12)]
+        internal += [(f"t{i}", f"s{i % 5}", "themol-042") for i in range(12)]
+        internal += [("x", "s9", "pubchem")]
+        external = [("x", "s9", "themol-046"), ("d1", "s1", "dipeptides")]
+        split = PretrialSplit(internal, external, self.CAPS, seed="20261218")
+        by_split: dict[str, set[str]] = {}
+        scaffold = {i: s for i, s, _ in internal}
+        for (source, identity), name in split.assignment.items():
+            if source in ("pubchem", "themol-042"):
+                by_split.setdefault(name, set()).add(scaffold[identity])
+        names = list(by_split)
+        for a in names:
+            for b in names:
+                if a < b:
+                    assert not by_split[a] & by_split[b]
+        assert split.dropped[("pubchem", "x")] == "identity_in_external_holdout"
+        assert split.assignment[("themol-046", "x")] == "holdout-themol-046"
+        counts = split.counts()
+        assert counts["holdout-pubchem"]["pubchem"] <= 1 and counts["train"]["pubchem"] <= 2
+
+    def test_deterministic(self):
+        internal = [(f"p{i}", f"s{i % 3}", "pubchem") for i in range(9)]
+        a = PretrialSplit(internal, [], self.CAPS, seed="1").assignment
+        b = PretrialSplit(list(reversed(internal)), [], self.CAPS, seed="1").assignment
+        assert a == b
