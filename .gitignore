@@ -57,3 +57,7 @@ apps/api/.wrangler/
 site/
 
 .tox/
+
+# Not tracked: a lock resolved against the sibling ../molpy checkout records that
+# checkout's metadata, not the pin in .github/partners.env.
+uv.lock
