@@ -21,8 +21,9 @@ def builtin_manifests() -> tuple[Manifest, ...]:
     from molhub.dataset.polymer_tg import MANIFESTS as polymer_tg
     from molhub.dataset.qm9 import MANIFEST as qm9
     from molhub.dataset.revmd17 import MANIFEST as revmd17
+    from molhub.dataset.spice import MANIFEST as spice
     from molhub.dataset.themol_files import MANIFESTS as themol
     from molhub.dataset.threebpa import MANIFEST as threebpa
     from molhub.dataset.zinc_typing import MANIFEST as zinc
 
-    return (qm9, revmd17, threebpa, *polymer_tg, phalkethoh, zinc, omol25, liqwat, *themol)
+    return (qm9, revmd17, threebpa, *polymer_tg, phalkethoh, zinc, omol25, liqwat, *themol, spice)
