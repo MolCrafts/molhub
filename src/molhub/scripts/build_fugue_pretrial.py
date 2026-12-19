@@ -377,8 +377,14 @@ def _write_csv(path: Path, header: Sequence[str], rows: Sequence[Sequence[object
         handle.write(text.getvalue().encode())
 
 
-def _write_npz(path: Path, molecules: Sequence[tuple]) -> None:
-    """The split's molecules in CSR form (:data:`NPZ_LAYOUT`), deterministic bytes."""
+def _write_npz(
+    path: Path, molecules: Sequence[tuple], extra: dict[str, np.ndarray] | None = None
+) -> None:
+    """The split's molecules in CSR form (:data:`NPZ_LAYOUT`), deterministic bytes.
+
+    *extra* adds arrays under their own names (per-conformer labels a recipe
+    carries beyond the layout); a name of the layout is refused.
+    """
 
     def ptr(sizes: Sequence[int]) -> np.ndarray:
         return np.concatenate([[0], np.cumsum(np.asarray(sizes, dtype=np.int64))]).astype(np.int64)
@@ -419,6 +425,10 @@ def _write_npz(path: Path, molecules: Sequence[tuple]) -> None:
     )
     arrays["forces"] = cat([p.forces.reshape(-1, 3) for ps in parts for p in ps], 3, np.float64)
     arrays["dipole"] = cat([p.dipole for ps in parts for p in ps], 3, np.float64)
+    for name, values in (extra or {}).items():
+        if name in arrays:
+            raise ValueError(f"extra array {name!r} would replace a layout array")
+        arrays[name] = values
     # np.savez stamps the wall clock into every zip entry; fixed entries keep
     # the bytes a function of the arrays alone. np.load reads either.
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:

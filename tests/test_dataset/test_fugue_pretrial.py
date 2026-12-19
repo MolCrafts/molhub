@@ -232,3 +232,17 @@ class TestSharedReference:
         parts = [self._part("a", []), self._part("b", [-99.0, -60.0])]
         kept, dropped = ConformerSet.shared_reference(parts, tolerance=200.0)
         assert [p.record for p in kept] == ["a", "b"] and dropped == []
+
+
+class TestMappedGraphCombine:
+    def test_two_molecules_become_one_graph_of_two_components(self):
+        from molhub.dataset.fugue_pretrial import MappedGraph
+
+        water = MappedGraph.from_smiles("[O:1]([H:2])[H:3]")
+        methanol = MappedGraph.from_smiles("[C:1]([H:2])([H:3])([H:4])[O:5][H:6]")
+        pair = MappedGraph.combine(methanol, water)
+        assert pair.n_atoms == 9
+        assert pair.numbers.tolist() == methanol.numbers.tolist() + water.numbers.tolist()
+        assert pair.bonds[len(methanol.bonds) :].min() == methanol.n_atoms
+        assert len(pair.angles) == len(methanol.angles) + len(water.angles)
+        assert pair.identity == MappedGraph.combine(water, methanol).identity

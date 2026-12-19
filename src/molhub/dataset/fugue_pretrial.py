@@ -247,6 +247,40 @@ class MappedGraph:
             covalent_radius=radius,
         )
 
+    @classmethod
+    def combine(cls, first: MappedGraph, second: MappedGraph) -> MappedGraph:
+        """Two molecules as one graph of two components: *first*'s atoms, then *second*'s.
+
+        The topology lists are the two molecules', with *second*'s indices
+        shifted by ``first.n_atoms``; no term spans the two. The identity and
+        scaffold join the two keys in sorted order with ``"."``, so a pair has
+        one key whichever molecule comes first; ``cyclic`` is either's.
+        """
+        n = first.n_atoms
+
+        def cat(name: str, shift: bool) -> np.ndarray:
+            a, b = getattr(first, name), getattr(second, name)
+            return np.concatenate([a, b + n if shift else b]).astype(a.dtype)
+
+        return cls(
+            identity=".".join(sorted((first.identity, second.identity))),
+            scaffold=".".join(sorted((first.scaffold, second.scaffold))),
+            cyclic=first.cyclic or second.cyclic,
+            numbers=cat("numbers", False),
+            formal_charge=cat("formal_charge", False),
+            ring_connectivity=cat("ring_connectivity", False),
+            min_ring_size=cat("min_ring_size", False),
+            equi_index=cat("equi_index", True),
+            bonds=cat("bonds", True),
+            bond_type=cat("bond_type", False),
+            in_ring=cat("in_ring", False),
+            angles=cat("angles", True),
+            propers=cat("propers", True),
+            proper_linear=cat("proper_linear", False),
+            impropers=cat("impropers", True),
+            covalent_radius=cat("covalent_radius", False),
+        )
+
     @staticmethod
     def _keys(mol) -> tuple[str, str, bool]:
         """``(identity, scaffold, cyclic)`` of an aromaticity-perceived graph."""
