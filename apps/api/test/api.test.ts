@@ -1,8 +1,15 @@
-import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "@rstest/core";
 
-import worker from "../src/index.js";
+import { type TestWorker, startWorker } from "./support/worker.js";
+
+// The bundled worker in workerd, as a client calls the deployed API.
+let worker: TestWorker;
+let env: Cloudflare.Env;
+beforeAll(async () => {
+  worker = await startWorker();
+  env = worker.env;
+});
+afterAll(() => worker?.dispose());
 
 describe("submission API", () => {
   it("keeps the documented health, create, and status examples executable", async () => {
@@ -117,15 +124,8 @@ describe("submission API", () => {
   });
 });
 
-async function call(path: string, init?: RequestInit): Promise<Response> {
-  const context = createExecutionContext();
-  const response = await worker.fetch(
-    new Request(`https://api.molcrafts.test${path}`, init),
-    env,
-    context,
-  );
-  await waitOnExecutionContext(context);
-  return response;
+function call(path: string, init?: RequestInit): Promise<Response> {
+  return worker.fetch(path, init);
 }
 
 function manifest(name: string): object {

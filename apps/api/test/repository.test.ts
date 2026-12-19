@@ -1,7 +1,16 @@
-import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "@rstest/core";
 import type { Submission } from "../src/domain.js";
 import { D1SubmissionRepository } from "../src/repository.js";
+import { type TestWorker, startWorker } from "./support/worker.js";
+
+// The worker's own D1 binding, migrated, reached from the test.
+let worker: TestWorker;
+let env: Cloudflare.Env;
+beforeAll(async () => {
+  worker = await startWorker();
+  env = worker.env;
+});
+afterAll(() => worker?.dispose());
 
 // Repository-only tests: the local D1 binding executes SQL; no service, HTTP or GitHub graph.
 describe("D1SubmissionRepository", () => {

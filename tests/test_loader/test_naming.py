@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import pytest
 
-from molhub.coordinate import Coordinate
+from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.loader.naming import AmbiguousRevision, DatasetName
 from molhub.registry import UnknownArtifact
 
@@ -83,6 +83,44 @@ class TestDatasetName:
         """The refusal demands a ``revision=``; giving one has to actually work."""
         registry = build_registry(tmp_path / "registry", versions=("v2", "beta"))
         assert DatasetName("themol/mbis", revision="beta").resolve(registry).version == "beta"
+
+
+class TestAVersionedCoordinateIsReadAsOne:
+    """``name@version`` is the coordinate grammar ``fetch`` and ``resolve`` read.
+
+    The versions are declared so that the default would pick another one: a
+    result of ``1`` can only come from the version that was typed.
+    """
+
+    def test_a_shorthand_coordinate_pins_the_version_it_names(self, tmp_path):
+        registry = build_registry(tmp_path / "registry", versions=("1", "2"))
+        assert DatasetName("themol/mbis@1").resolve(registry) == Coordinate.parse("themol/mbis@1")
+
+    def test_a_full_coordinate_pins_the_version_it_names(self, tmp_path):
+        registry = build_registry(tmp_path / "registry", versions=("1", "2"))
+        resolved = DatasetName("dataset:themol/mbis@1").resolve(registry)
+        assert resolved.canonical == "dataset:themol/mbis@1"
+
+    def test_a_bare_name_with_a_version_takes_the_default_namespace(self, tmp_path):
+        registry = build_registry(
+            tmp_path / "registry", versions=("v1", "v2"), namespace="molcrafts", name="qm9"
+        )
+        assert DatasetName("qm9@v1").resolve(registry).canonical == "dataset:molcrafts/qm9@v1"
+
+    def test_the_same_version_given_twice_is_one_version(self, tmp_path):
+        registry = build_registry(tmp_path / "registry", versions=("1", "2"))
+        assert DatasetName("themol/mbis@1", revision="1").resolve(registry).version == "1"
+
+    def test_two_different_versions_are_refused(self):
+        with pytest.raises(InvalidCoordinate):
+            DatasetName("themol/mbis@1", revision="2")
+
+    def test_an_empty_version_is_refused(self):
+        with pytest.raises(InvalidCoordinate):
+            DatasetName("themol/mbis@")
+
+    def test_the_unversioned_artifact_is_the_coordinate_without_its_version(self):
+        assert DatasetName("themol/mbis@1").unversioned == "dataset:themol/mbis"
 
 
 class TestAnUnknownNameIsRefusedAsANameProblem:

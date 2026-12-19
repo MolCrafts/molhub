@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, rstest } from "@rstest/core";
 
 import { SubmissionApi } from "../src/http.js";
 import type { SubmissionService } from "../src/service.js";
@@ -11,7 +11,7 @@ describe("operational logging", () => {
         throw new Error(sensitive);
       },
     } as unknown as SubmissionService;
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const log = rstest.spyOn(console, "error").mockImplementation(() => undefined);
     const api = new SubmissionApi(service, "https://app.molcrafts.test", {
       adminToken: null,
       webhookSecret: null,

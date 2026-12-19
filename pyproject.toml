@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "molhub"
 version = "0.1.0"
-description = "Molecular dataset hub — map/iter-style dataset protocols, built-in datasets, and uploaders for HuggingFace and Figshare"
+description = "Molecular dataset hub — map/iter-style dataset protocols, built-in datasets, and publishing through the HuggingFace and Figshare source drivers"
 readme = "README.md"
 license = "BSD-3-Clause"
 requires-python = ">=3.12"
@@ -56,7 +56,7 @@ dev = [
   # molpy as Any and sees nothing. Gate it (tox lint / test.yml / pre-commit)
   # CI gates `ty check src/`; keep a lower bound because ty is still 0.0.x and
   # diagnostics can move between releases.
-  "ty>=0.0.69",
+  "ty>=1.5",
   "tox>=4.23",
   # The arbiter of the LMDB collection layout: tests/test_io/test_lmdb.py reads
   # what molhub writes through molrec's official codec.
@@ -128,7 +128,7 @@ python-version = "3.12"
 include = ["src/molhub/sources/drivers/huggingface.py"]
 
 [tool.ty.overrides.rules]
-unresolved-import = "ignore"
+import-not-found = "ignore"
 
 # prepare.py does not import a block writer. This override ignores an
 # unresolved import in that file.
@@ -136,7 +136,7 @@ unresolved-import = "ignore"
 include = ["src/molhub/conveyor/prepare.py"]
 
 [tool.ty.overrides.rules]
-unresolved-import = "ignore"
+import-not-found = "ignore"
 
 # And for the espaloma converter: `dgl` is why that conversion is offline and
 # once — molhub does not depend on it, no extra pulls it, and it is imported
@@ -146,21 +146,13 @@ unresolved-import = "ignore"
 include = ["src/molhub/scripts/convert_espaloma_phalkethoh_mm.py"]
 
 [tool.ty.overrides.rules]
-unresolved-import = "ignore"
+import-not-found = "ignore"
 
-# Local editable checkouts, by operator ruling (2026-09-18): nothing is pushed,
-# development happens against the sibling working trees.
-#
-# The git revs this replaced could not work. `rev = "dev"` resolved molpy to
-# 4929187, which predates `molpy.io.mrec` — the module `dataset/molrec.py`
-# imports — and molrs to cfb3c03, which has no `molrs.io.mrec` at all and still
-# exports the `HollowSphere` that molrs later removed. Both surfaces live only in
-# unpushed commits, so a published pin cannot see them and the `ty` gate failed on
-# an import that genuinely does not resolve.
-#
-# The published pins in [project] dependencies are unchanged, so packaging still
-# states what a release would need. These two lines are the development override;
-# they make the lock machine-specific, which is the accepted cost of not pushing.
+# Sibling checkouts. ../molpy is MolCrafts/molpy at MOLPY_REF in
+# .github/partners.env, which CI's setup-partners checks out there; a local
+# ../molpy must sit at that commit to build what CI builds. ../molrec is the
+# molrec working tree. The ranges in [project] dependencies state what a
+# release needs; these entries choose the development source.
 [tool.uv.sources]
 molcrafts-molpy = { path = "../molpy/molpy", editable = true }
 molrec = { path = "../molrec", editable = true }
