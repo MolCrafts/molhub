@@ -2,6 +2,11 @@ import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
 const registryRoot = resolve(process.argv[2] ?? "../molhub-registry");
+// A git hook runs with GIT_DIR (and in a worktree GIT_INDEX_FILE) pointing at
+// molhub; inherited, they make `git -C <registry>` list molhub's own files.
+const gitEnv = Object.fromEntries(
+	Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+);
 const repositoryFiles = execFileSync(
 	"git",
 	[
@@ -13,7 +18,7 @@ const repositoryFiles = execFileSync(
 		"--others",
 		"--exclude-standard",
 	],
-	{ encoding: "utf8" },
+	{ encoding: "utf8", env: gitEnv },
 )
 	.split("\0")
 	.filter(Boolean);
