@@ -32,11 +32,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-        with:
-          repository: MolCrafts/molrec
-          ref: dev
-          path: ../molrec
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -60,11 +55,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-        with:
-          repository: MolCrafts/molrec
-          ref: dev
-          path: ../molrec
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
@@ -89,11 +79,6 @@ jobs:
       - name: Check out MolHub
         uses: actions/checkout@v4
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-        with:
-          repository: MolCrafts/molrec
-          ref: dev
-          path: ../molrec
       - name: Check out the registry database
         uses: actions/checkout@v4
         with:
@@ -147,11 +132,6 @@ jobs:
       - name: Check out MolHub
         uses: actions/checkout@v4
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-        with:
-          repository: MolCrafts/molrec
-          ref: dev
-          path: ../molrec
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -212,11 +192,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
-        with:
-          repository: MolCrafts/molrec
-          ref: dev
-          path: ../molrec
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
