@@ -1,6 +1,6 @@
 """Write the open Fugue training derivation under this molhub home.
 
-    python -m molhub.scripts.build_fugue_open [--workers 24]
+    python -m molhub.scripts.build_fugue_open [--fetch] [--workers 24]
 
 Every eligible molecule of the inputs, no caps. Inputs (MolHub coordinates and
 roles): ``dataset:molcrafts/spice@2.0.1`` ``main`` — every subset except the
@@ -46,6 +46,7 @@ from molhub.scripts.build_fugue_pretrial import (
     NPZ_LAYOUT,
     _force_sign_check,
     _read_molecule,
+    _resolve_inputs,
     _text,
     _write_csv,
     _write_npz,
@@ -108,6 +109,9 @@ def _scan_chunk(args: tuple[str, str, list[str]]) -> list[tuple]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=f"python -m {MODULE}", description=__doc__)
     parser.add_argument("--molhub-home", type=Path, default=None)
+    parser.add_argument(
+        "--fetch", action="store_true", help="Authorise downloading an input not cached here."
+    )
     parser.add_argument("--workers", type=int, default=24)
     args = parser.parse_args(argv)
     if args.molhub_home is not None:
@@ -116,12 +120,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     hub = Molhub()
 
     inputs = {"spice": SPICE, "themol-042": THEMOL_042, "themol-046": THEMOL_046}
-    paths: dict[str, str] = {}
-    digests: dict[str, str] = {}
-    for name, (coordinate, role) in inputs.items():
-        artifact = hub.resolve(coordinate).artifact(role)
-        digests[name] = f"{coordinate}#{role} {artifact.digest}"
-        paths[name] = str(hub.fetch(coordinate, roles=[role])[role])
+    resolved = _resolve_inputs(hub, home, inputs, fetch=args.fetch)
+    if resolved is None:
+        return 1
+    paths, digests = resolved
 
     import h5py
 

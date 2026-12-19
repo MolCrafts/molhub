@@ -47,6 +47,7 @@ from molhub.dataset.fugue_pretrial import (
     sort_key,
 )
 from molhub.molhub import Molhub
+from molhub.sources.blobs import BlobStore
 from molhub.sources.digest import Digest
 
 MODULE = "molhub.scripts.build_fugue_pretrial"
@@ -112,6 +113,38 @@ def _scan_chunk(args: tuple[str, str, list[str]]) -> list[tuple]:
                 continue
             out.append((key, source, graph.identity, graph.scaffold))
     return out
+
+
+def _resolve_inputs(
+    hub: Molhub, home: Path, inputs: dict[str, tuple[str, str]], *, fetch: bool
+) -> tuple[dict[str, str], dict[str, str]] | None:
+    """``(paths, digests)`` of the inputs by name, or ``None`` when one is missing.
+
+    A cached input is read without network access. An input not under *home*
+    is downloaded only with ``fetch``; without it the size is printed and
+    nothing is fetched or written (the molhub generator convention).
+    """
+    blobs = BlobStore(home)
+    absent = []
+    for coordinate, role in inputs.values():
+        manifest = hub.resolve(coordinate)
+        if not blobs.has(f"{manifest.coordinate.cache_path()}/{role}"):
+            absent.append((coordinate, role, manifest.artifact(role).size))
+    if absent and not fetch:
+        for coordinate, role, size in absent:
+            known = f"{size} B" if size is not None else "size not recorded"
+            print(f"{coordinate} {role} is not under {home} ({known}).", file=sys.stderr)
+        print(
+            "Re-run with --fetch to authorise the download; nothing was written.", file=sys.stderr
+        )
+        return None
+    paths: dict[str, str] = {}
+    digests: dict[str, str] = {}
+    for name, (coordinate, role) in inputs.items():
+        artifact = hub.resolve(coordinate).artifact(role)
+        digests[name] = f"{coordinate}#{role} {artifact.digest}"
+        paths[name] = str(hub.fetch(coordinate, roles=[role])[role])
+    return paths, digests
 
 
 def _text(value: object) -> str:
@@ -181,7 +214,9 @@ def _force_sign_check(parts: Sequence[ConformerSet]) -> tuple[float, int]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=f"python -m {MODULE}", description=__doc__)
     parser.add_argument("--molhub-home", type=Path, default=None)
-    parser.add_argument("--fetch", action="store_true", help="Authorise fetching shard-046.")
+    parser.add_argument(
+        "--fetch", action="store_true", help="Authorise downloading an input not cached here."
+    )
     parser.add_argument("--workers", type=int, default=16)
     args = parser.parse_args(argv)
     if args.molhub_home is not None:
@@ -190,16 +225,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     hub = Molhub()
 
     inputs = {"spice": SPICE, "themol-042": THEMOL_042, "themol-046": THEMOL_046}
-    paths: dict[str, str] = {}
-    digests: dict[str, str] = {}
-    for name, (coordinate, role) in inputs.items():
-        artifact = hub.resolve(coordinate).artifact(role)
-        digests[name] = f"{coordinate}#{role} {artifact.digest}"
-        cached = hub.fetch(coordinate, roles=[role]) if args.fetch or name != "themol-046" else None
-        if cached is None:
-            print(f"{coordinate} {role} is needed; re-run with --fetch.", file=sys.stderr)
-            return 1
-        paths[name] = str(cached[role])
+    resolved = _resolve_inputs(hub, home, inputs, fetch=args.fetch)
+    if resolved is None:
+        return 1
+    paths, digests = resolved
 
     import h5py
 
