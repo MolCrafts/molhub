@@ -148,22 +148,15 @@ include = ["src/molhub/scripts/convert_espaloma_phalkethoh_mm.py"]
 [tool.ty.overrides.rules]
 unresolved-import = "ignore"
 
-# Local editable checkouts, by operator ruling (2026-09-18): nothing is pushed,
-# development happens against the sibling working trees.
+# Development pins, by operator ruling (2026-12-19): cross-repository work is
+# synced through GitHub, so the siblings are pinned by commit, never by a local
+# path. Bump a SHA after the upstream commit is pushed.
 #
-# The git revs this replaced could not work. `rev = "dev"` resolved molpy to
-# 4929187, which predates `molpy.io.mrec` — the module `dataset/molrec.py`
-# imports — and molrs to cfb3c03, which has no `molrs.io.mrec` at all and still
-# exports the `HollowSphere` that molrs later removed. Both surfaces live only in
-# unpushed commits, so a published pin cannot see them and the `ty` gate failed on
-# an import that genuinely does not resolve.
-#
-# The published pins in [project] dependencies are unchanged, so packaging still
-# states what a release would need. These two lines are the development override;
-# they make the lock machine-specific, which is the accepted cost of not pushing.
+# The published ranges in [project] dependencies are unchanged, so packaging
+# still states what a release would need.
 [tool.uv.sources]
-molcrafts-molpy = { path = "../molpy/molpy", editable = true }
-molrec = { path = "../molrec", editable = true }
+molcrafts-molpy = { git = "https://github.com/MolCrafts/molpy.git", rev = "5381bd51a4aa84369169a8f40a1009435fadb6ba", subdirectory = "molpy" }
+molrec = { git = "https://github.com/MolCrafts/molrec.git", rev = "18130398e4359163a2af4d87e3fd0d6e8e51a1cb" }
 
 # Isolated gates — prek + CI: uv run --extra dev tox -e lint|py
 [tool.tox]

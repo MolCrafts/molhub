@@ -901,36 +901,12 @@ wheels = [
 
 [[package]]
 name = "molcrafts-molpy"
-source = { editable = "../molpy/molpy" }
+version = "0.20.1"
+source = { git = "https://github.com/MolCrafts/molpy.git?subdirectory=molpy&rev=5381bd51a4aa84369169a8f40a1009435fadb6ba#5381bd51a4aa84369169a8f40a1009435fadb6ba" }
 dependencies = [
     { name = "molcrafts-molcfg" },
     { name = "molcrafts-mollog" },
     { name = "numpy" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "maturin", marker = "extra == 'dev'", specifier = ">=1.0,<2.0" },
-    { name = "mkdocstrings", extras = ["python"], marker = "extra == 'doc'", specifier = ">=0.24.0" },
-    { name = "molcrafts-molcfg", specifier = ">=1.5.1,<2" },
-    { name = "molcrafts-mollog", specifier = ">=1.3.1,<2" },
-    { name = "molcrafts-molpy", extras = ["dev", "doc"], marker = "extra == 'all'" },
-    { name = "molcrafts-zensical-theme", marker = "extra == 'doc'", specifier = ">=0.2.9" },
-    { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
-    { name = "numpy", specifier = ">=2.0" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=6.0.0" },
-    { name = "pytest-cov", marker = "extra == 'dev'" },
-    { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.0" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.6" },
-    { name = "ty", marker = "extra == 'dev'", specifier = "==1.1.0" },
-    { name = "zensical", marker = "extra == 'doc'", specifier = ">=0.0.53" },
-]
-provides-extras = ["all", "dev", "doc"]
-
-[package.metadata.requires-dev]
-ci = [
-    { name = "molcrafts-ci", git = "https://github.com/MolCrafts/molcrafts-ci?rev=f545bed45f7b6314d81b926fdb7e819f040eeafd" },
-    { name = "molrec", git = "https://github.com/MolCrafts/molrec?rev=5707ec1d49d2049796ef46fb61c0775b986e753a" },
 ]
 
 [[package]]
@@ -999,8 +975,8 @@ requires-dist = [
     { name = "lmdb", specifier = ">=1.4" },
     { name = "lmdb", marker = "extra == 'omol'", specifier = ">=1.4" },
     { name = "molcrafts-molcfg", specifier = ">=1.5.0" },
-    { name = "molcrafts-molpy", editable = "../molpy/molpy" },
-    { name = "molrec", extras = ["lmdb"], marker = "extra == 'dev'", editable = "../molrec" },
+    { name = "molcrafts-molpy", git = "https://github.com/MolCrafts/molpy.git?subdirectory=molpy&rev=5381bd51a4aa84369169a8f40a1009435fadb6ba" },
+    { name = "molrec", extras = ["lmdb"], marker = "extra == 'dev'", git = "https://github.com/MolCrafts/molrec.git?rev=18130398e4359163a2af4d87e3fd0d6e8e51a1cb" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=4.0" },
@@ -1025,7 +1001,8 @@ docs = [
 
 [[package]]
 name = "molrec"
-source = { editable = "../molrec" }
+version = "0.2.0"
+source = { git = "https://github.com/MolCrafts/molrec.git?rev=18130398e4359163a2af4d87e3fd0d6e8e51a1cb#18130398e4359163a2af4d87e3fd0d6e8e51a1cb" }
 dependencies = [
     { name = "numpy" },
     { name = "pydantic" },
@@ -1036,25 +1013,6 @@ dependencies = [
 lmdb = [
     { name = "lmdb" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.0" },
-    { name = "jsonschema", marker = "extra == 'test'", specifier = ">=4.0" },
-    { name = "lmdb", marker = "extra == 'dev'", specifier = ">=1.4" },
-    { name = "lmdb", marker = "extra == 'lmdb'", specifier = ">=1.4" },
-    { name = "lmdb", marker = "extra == 'test'", specifier = ">=1.4" },
-    { name = "molcrafts-molpy", marker = "extra == 'dev'", directory = "../molpy/molpy" },
-    { name = "molcrafts-zensical-theme", marker = "extra == 'docs'", specifier = ">=0.2.5" },
-    { name = "numpy", specifier = ">=1.26" },
-    { name = "pydantic", specifier = ">=2.7" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
-    { name = "pytest", marker = "extra == 'test'", specifier = ">=8.0" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = "==0.16.5" },
-    { name = "zarr", specifier = ">=3.3" },
-    { name = "zensical", marker = "extra == 'docs'", specifier = ">=0.0.53" },
-]
-provides-extras = ["dev", "docs", "lmdb", "test"]
 
 [[package]]
 name = "mpmath"
