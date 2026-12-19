@@ -125,7 +125,8 @@ def _read_molecule(args: tuple) -> tuple:
     import h5py
 
     identity, source, split, records = args
-    graph = None
+    graph: MappedGraph | None = None
+    smiles = ""
     parts: list[ConformerSet] = []
     excluded: list[tuple[str, str, str]] = []
     for path, kind, key in records:
@@ -139,18 +140,24 @@ def _read_molecule(args: tuple) -> tuple:
         g = MappedGraph.from_smiles(conformers.mapped_smiles)
         if g.identity != identity:
             raise RuntimeError(f"{key}: identity changed between passes")
-        graph = graph or g
+        # Every record's atoms in the first record's order: the molecule keeps
+        # one topology, so a later record's geometries are renumbered onto it.
+        if graph is None:
+            graph, smiles = g, conformers.mapped_smiles
+        order = graph.correspondence(g)
+        positions = conformers.positions[:, order]
+        forces = conformers.forces[:, order]
         keep = conformers.finite()
         excluded += [(key, str(c), "non_finite") for c in np.flatnonzero(~keep)]
-        broken = g.conformer_violations(conformers.positions) & keep
+        broken = graph.conformer_violations(positions) & keep
         excluded += [(key, str(c), "topology_changed") for c in np.flatnonzero(broken)]
         keep &= ~broken
         parts.append(
             ConformerSet(
-                conformers.mapped_smiles,
-                conformers.positions[keep],
+                smiles,
+                positions[keep],
                 conformers.energy[keep],
-                conformers.forces[keep],
+                forces[keep],
                 key,
                 conformers.dipole[keep],
             )

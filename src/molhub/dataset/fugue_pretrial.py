@@ -261,6 +261,41 @@ class MappedGraph:
         heavy, heavy_edges = mp.perceive.perceive_scaffold_signature(mol, acyclic_heavy=True)
         return identity, "chain:" + _generic_chain(len(heavy), heavy_edges), False
 
+    def correspondence(self, other: MappedGraph) -> np.ndarray:
+        """Atom ``i`` of this graph is atom ``order[i]`` of ``other``.
+
+        Two records of one molecule (two THEMol scans, two SPICE groups) number
+        its atoms by their own maps; their geometries enter one conformer set
+        only after ``positions[:, order]``. Any isomorphism that keeps elements
+        and bond types will do: two differ by an automorphism of the graph,
+        under which every Class-I term is unchanged.
+
+        Raises:
+            GraphRejected: ``"isomorphism"`` when the graphs are not isomorphic
+                (a different molecule under the same identity key).
+        """
+        import networkx as nx
+        from networkx.algorithms.isomorphism import GraphMatcher
+
+        def as_nx(g: MappedGraph) -> nx.Graph:
+            h = nx.Graph()
+            h.add_nodes_from((i, {"z": int(z)}) for i, z in enumerate(g.numbers))
+            h.add_edges_from(
+                (int(i), int(j), {"t": int(b)}) for (i, j), b in zip(g.bonds, g.bond_type)
+            )
+            return h
+
+        matcher = GraphMatcher(
+            as_nx(self),
+            as_nx(other),
+            node_match=lambda a, b: a["z"] == b["z"],
+            edge_match=lambda a, b: a["t"] == b["t"],
+        )
+        mapping = next(matcher.isomorphisms_iter(), None)
+        if mapping is None:
+            raise GraphRejected("isomorphism")
+        return np.asarray([mapping[i] for i in range(self.n_atoms)], dtype=np.int64)
+
     def topological_distance(self) -> np.ndarray:
         """``(N, N)`` bond-count distance (``N + 1`` where unreachable)."""
         n = self.n_atoms

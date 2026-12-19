@@ -124,3 +124,24 @@ class TestPretrialSplit:
         a = PretrialSplit(internal, [], self.CAPS, seed="1").assignment
         b = PretrialSplit(list(reversed(internal)), [], self.CAPS, seed="1").assignment
         assert a == b
+
+
+class TestCorrespondence:
+    def test_renumbered_record_maps_back(self):
+        a = MappedGraph.from_smiles(ETHANOL)
+        # the same molecule with the oxygen numbered first
+        b = MappedGraph.from_smiles("[C:2]([H:4])([H:5])([H:6])[C:3]([H:7])([H:8])[O:1][H:9]")
+        order = a.correspondence(b)
+        assert b.numbers[order].tolist() == a.numbers.tolist()
+        edges_a = {tuple(sorted(e)) for e in a.bonds.tolist()}
+        edges_b = {
+            tuple(sorted((int(order.tolist().index(i)), int(order.tolist().index(j)))))
+            for i, j in b.bonds.tolist()
+        }
+        assert edges_a == edges_b
+
+    def test_different_molecule_refused(self):
+        a = MappedGraph.from_smiles(ETHANOL)
+        dme = "[C:1]([H:4])([H:5])([H:6])[O:3][C:2]([H:7])([H:8])[H:9]"
+        with pytest.raises(GraphRejected):
+            a.correspondence(MappedGraph.from_smiles(dme))

@@ -39,6 +39,9 @@ dependencies = [
   "pyyaml>=6.0",
   "typer>=0.12",
   "lmdb>=1.4",
+  # Graph isomorphism that renumbers a molecule's later records onto its first
+  # (molhub.dataset.fugue_pretrial); it resolved only through torch before.
+  "networkx>=3.2",
 ]
 
 [project.optional-dependencies]
