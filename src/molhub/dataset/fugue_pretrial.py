@@ -388,6 +388,48 @@ class ConformerSet:
     record: str
     dipole: np.ndarray
 
+    @staticmethod
+    def shared_reference(
+        parts: Sequence[ConformerSet], *, tolerance: float
+    ) -> tuple[list[ConformerSet], list[ConformerSet]]:
+        """Split one molecule's records into those on a common energy zero and the rest.
+
+        Relative energies of a molecule are taken across all its records, which
+        holds only if every record has the same absolute reference. Two records
+        of one molecule computed with a different basis or core treatment for
+        an element (THEMol iodine: a constant offset near 40,960 kcal/mol) do
+        not. Records are grouped by their lowest energy, a record joining the
+        first group whose lowest energy lies within *tolerance* kcal/mol of its
+        own; the group with the most conformers is kept (the earlier on a tie).
+        A record left with no conformers carries no energy and is kept.
+
+        Args:
+            parts: The molecule's records, in a fixed order.
+            tolerance: kcal/mol; far above any physical spread between the
+                minima of one molecule's scans, far below a reference offset.
+
+        Returns:
+            ``(kept, dropped)``, each in input order.
+        """
+        groups: list[list[int]] = []
+        empty = {i for i, part in enumerate(parts) if len(part.energy) == 0}
+        for i, part in enumerate(parts):
+            if i in empty:
+                continue
+            low = float(part.energy.min())
+            for group in groups:
+                if abs(float(parts[group[0]].energy.min()) - low) <= tolerance:
+                    group.append(i)
+                    break
+            else:
+                groups.append([i])
+        size = [sum(len(parts[i].energy) for i in g) for g in groups]
+        keep = empty | (set(groups[size.index(max(size))]) if groups else set())
+        return (
+            [p for i, p in enumerate(parts) if i in keep],
+            [p for i, p in enumerate(parts) if i not in keep],
+        )
+
     @classmethod
     def from_spice(cls, key: str, group: Any) -> ConformerSet:
         """One SPICE group: Bohr → Å, Hartree → kcal/mol, forces = −gradient.

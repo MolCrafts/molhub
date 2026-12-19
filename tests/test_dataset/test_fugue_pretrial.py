@@ -192,3 +192,43 @@ class TestFractionSplit:
             seed="7",
         )
         assert a.assignment == b.assignment
+
+
+class TestSharedReference:
+    @staticmethod
+    def _part(record: str, energies: list[float]):
+        from molhub.dataset.fugue_pretrial import ConformerSet
+
+        c = len(energies)
+        return ConformerSet(
+            mapped_smiles="[H:1][H:2]",
+            positions=np.zeros((c, 2, 3)),
+            energy=np.asarray(energies, dtype=float),
+            forces=np.zeros((c, 2, 3)),
+            record=record,
+            dipole=np.full((c, 3), np.nan),
+        )
+
+    def test_offset_record_is_dropped_and_larger_group_kept(self):
+        from molhub.dataset.fugue_pretrial import ConformerSet
+
+        a = self._part("a", [-100.0, -95.0])
+        b = self._part("b", [-40_000.0 - 100.0, -40_000.0 - 90.0, -40_000.0 - 80.0])
+        c = self._part("c", [-98.0, -90.0])
+        kept, dropped = ConformerSet.shared_reference([a, b, c], tolerance=200.0)
+        assert [p.record for p in kept] == ["a", "c"]
+        assert [p.record for p in dropped] == ["b"]
+
+    def test_consistent_records_are_all_kept(self):
+        from molhub.dataset.fugue_pretrial import ConformerSet
+
+        parts = [self._part("a", [-100.0, -80.0]), self._part("b", [-99.0, -60.0])]
+        kept, dropped = ConformerSet.shared_reference(parts, tolerance=200.0)
+        assert [p.record for p in kept] == ["a", "b"] and dropped == []
+
+    def test_empty_record_is_kept_and_ignored(self):
+        from molhub.dataset.fugue_pretrial import ConformerSet
+
+        parts = [self._part("a", []), self._part("b", [-99.0, -60.0])]
+        kept, dropped = ConformerSet.shared_reference(parts, tolerance=200.0)
+        assert [p.record for p in kept] == ["a", "b"] and dropped == []

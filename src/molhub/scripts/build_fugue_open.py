@@ -16,6 +16,10 @@ to its cap as ``holdout-<source>``:
   torsion-scan shards 040–045 and 047–049; external THEMol shard 046 and, as
   off-equilibrium tests at SPICE's level of theory, SPICE PubChem, DES monomers
   and dipeptides (the off-equilibrium benchmark sets of the ByteFF paper).
+* ``fugue-themol@2`` — ``@1`` with every molecule's records on one energy zero:
+  ``@1`` merged THEMol records of one iodine molecule whose absolute energies
+  differ by a constant ~40,960 kcal/mol (a different iodine basis or core
+  treatment), so its relative energies mixed two references.
 
 Output ``<home>/derived/molcrafts/<name>/<version>/``: one ``<split>.npz`` per
 split, the molecule and exclusion tables and ``metadata.json`` with every
@@ -82,6 +86,9 @@ class Recipe:
         internal: The sources split into train / dev / holdout.
         external_caps: External source → molecules kept.
         levels: Source → level of theory, recorded in the metadata.
+        energy_reference_tolerance: kcal/mol; when set, a molecule's records
+            must share one energy zero (:meth:`ConformerSet.shared_reference`)
+            and the others are excluded (``energy_reference_mismatch``).
     """
 
     coordinate: str
@@ -92,6 +99,7 @@ class Recipe:
     internal: tuple[str, ...]
     external_caps: dict[str, int]
     levels: dict[str, str] = field(default_factory=dict)
+    energy_reference_tolerance: float | None = None
 
     @property
     def splits(self) -> tuple[str, ...]:
@@ -151,6 +159,36 @@ RECIPES: dict[str, Recipe] = {
             "spice-des-monomers": _SPICE_LEVEL,
             "spice-dipeptides": _SPICE_LEVEL,
         },
+    ),
+    "fugue-themol@2": Recipe(
+        coordinate="dataset:molcrafts/fugue-themol@2",
+        seed="20261219",
+        rule="fugue-open-split/1",
+        spice=(
+            ("Solvated", None),
+            ("PubChem", "spice-pubchem"),
+            ("DES Monomers", "spice-des-monomers"),
+            ("Dipeptide", "spice-dipeptides"),
+        ),
+        themol={
+            **{f"shard-0{n}": "themol" for n in (40, 41, 42, 43, 44, 45, 47, 48, 49)},
+            "shard-046": "themol-046",
+        },
+        internal=("themol",),
+        external_caps={
+            "themol-046": 5000,
+            "spice-pubchem": 2000,
+            "spice-des-monomers": 1_000_000,
+            "spice-dipeptides": 1_000_000,
+        },
+        levels={
+            "themol": _THEMOL_LEVEL,
+            "themol-046": _THEMOL_LEVEL,
+            "spice-pubchem": _SPICE_LEVEL,
+            "spice-des-monomers": _SPICE_LEVEL,
+            "spice-dipeptides": _SPICE_LEVEL,
+        },
+        energy_reference_tolerance=200.0,
     ),
 }
 
@@ -274,6 +312,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             _read_molecule, tasks, chunksize=16
         ):
             exclusions += [(source, k, c, r) for k, c, r in excluded]
+            if recipe.energy_reference_tolerance is not None:
+                parts, mismatched = ConformerSet.shared_reference(
+                    parts, tolerance=recipe.energy_reference_tolerance
+                )
+                exclusions += [
+                    (source, p.record, "", "energy_reference_mismatch") for p in mismatched
+                ]
             n_conf = sum(len(p.energy) for p in parts)
             if n_conf < MIN_CONFORMERS:
                 exclusions.append((source, parts[0].record, "", "too_few_conformers"))
@@ -356,6 +401,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     }
     if recipe.levels:
         metadata["levels_of_theory"] = recipe.levels
+    if recipe.energy_reference_tolerance is not None:
+        metadata["energy_reference_tolerance_kcal_mol"] = recipe.energy_reference_tolerance
     layout.write_metadata(out_dir, metadata)
     print(json.dumps({k: v for k, v in metadata.items() if k != "output_sha256"}, indent=2))
     print(f"outputs -> {out_dir}")
