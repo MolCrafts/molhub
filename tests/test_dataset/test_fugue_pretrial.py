@@ -175,6 +175,26 @@ class TestFractionSplit:
         assert abs(sum(counts["dev"].values()) - 0.1 * n) <= 40
         assert sum(sum(c.values()) for k, c in counts.items() if not k.startswith("holdout-")) == n
 
+    def test_anchored_scaffolds_keep_their_split(self):
+        from molhub.dataset.fugue_pretrial import FractionSplit
+
+        internal, base = self._split()
+        anchor = {sc: base.assignment[(s, i)] for i, sc, s in internal if s == "themol-042"}
+        extended = internal + [(f"n{i}", f"s{i % 50}", "spice") for i in range(300)]
+        split = FractionSplit(
+            extended,
+            [],
+            fractions={"holdout": 0.1, "dev": 0.1},
+            external_caps={},
+            seed="other",
+            anchor=anchor,
+        )
+        for i, sc, s in extended:
+            if sc in anchor:
+                assert split.assignment[(s, i)] == anchor[sc]
+        fresh = [(s, i) for i, sc, s in extended if sc not in anchor]
+        assert {split.assignment[k] for k in fresh} == {"train", "dev", "holdout"}
+
     def test_external_identity_disjoint_and_capped(self):
         _, split = self._split()
         assert split.dropped[("themol-046", "p1")] == "identity_in_internal"

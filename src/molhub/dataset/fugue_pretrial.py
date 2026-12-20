@@ -638,6 +638,12 @@ class FractionSplit:
             ``dev``; ``train`` takes the rest.
         external_caps: Molecules kept, per external source.
         seed: Text appended before hashing.
+        anchor: Scaffold → split (``train`` / ``dev`` / ``holdout``) of an
+            earlier derivation that this one extends. An internal molecule whose
+            scaffold is anchored takes that split; only the other scaffolds are
+            walked, against the shares of their own molecule count. A model
+            trained on the earlier ``train`` then never meets one of its
+            training scaffolds in this ``dev`` or ``holdout``.
 
     Internal molecules are grouped by scaffold; the groups are walked in
     ``SHA-256(scaffold ‖ seed)`` order and each goes whole to ``holdout`` until
@@ -660,8 +666,10 @@ class FractionSplit:
         fractions: Mapping[str, float],
         external_caps: Mapping[str, int],
         seed: str,
+        anchor: Mapping[str, str] | None = None,
     ) -> None:
         self.seed = seed
+        anchor = anchor or {}
         self.assignment: dict[tuple[str, str], str] = {}
         self.dropped: dict[tuple[str, str], str] = {}
         groups: dict[str, list[_Molecule]] = defaultdict(list)
@@ -669,6 +677,9 @@ class FractionSplit:
         for identity, scaffold, source in internal:
             internal_identities.add(identity)
             groups[scaffold].append(_Molecule(identity, scaffold, source))
+        for scaffold in [s for s in groups if s in anchor]:
+            for m in groups.pop(scaffold):
+                self.assignment[(m.source, m.identity)] = anchor[scaffold]
         total = sum(len(g) for g in groups.values())
         quota = {s: int(round(fractions.get(s, 0.0) * total)) for s in ("holdout", "dev")}
         filled = {s: 0 for s in self.ORDER}

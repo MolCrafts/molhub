@@ -20,6 +20,16 @@ to its cap as ``holdout-<source>``:
   ``@1`` merged THEMol records of one iodine molecule whose absolute energies
   differ by a constant ~40,960 kcal/mol (a different iodine basis or core
   treatment), so its relative energies mixed two references.
+* ``fugue-mix@1`` — ``fugue-themol@2``'s THEMol internal shards together with
+  every SPICE 2.0.1 subset but the solvated one as internal sources (PubChem,
+  DES monomers, dipeptides, the rest as ``spice-other``), split
+  scaffold-disjoint as one pool; external THEMol shard 046. Near-equilibrium
+  torsion scans (B3LYP-D3(BJ)/DZVP) beside high-temperature, off-equilibrium
+  conformers (ωB97M-D3(BJ)/def2-TZVPPD); each molecule keeps its own source and
+  level, so a trainer can mix the sources in fixed ratios. Anchored on
+  ``fugue-themol@2``: a scaffold that derivation placed keeps its split, so a
+  model warm-started from ``@2`` training meets none of its training scaffolds
+  in this ``dev`` or ``holdout``.
 
 Output ``<home>/derived/molcrafts/<name>/<version>/``: one ``<split>.npz`` per
 split, the molecule and exclusion tables and ``metadata.json`` with every
@@ -32,6 +42,8 @@ Re-running a recipe with the same inputs writes byte-identical outputs.
 from __future__ import annotations
 
 import argparse
+import csv
+import gzip
 import json
 import sys
 import time
@@ -89,6 +101,9 @@ class Recipe:
         energy_reference_tolerance: kcal/mol; when set, a molecule's records
             must share one energy zero (:meth:`ConformerSet.shared_reference`)
             and the others are excluded (``energy_reference_mismatch``).
+        anchor: An earlier derivation's coordinate under this home; its
+            scaffolds keep their ``train`` / ``dev`` / ``holdout`` split
+            (:class:`FractionSplit` ``anchor``).
     """
 
     coordinate: str
@@ -100,6 +115,23 @@ class Recipe:
     external_caps: dict[str, int]
     levels: dict[str, str] = field(default_factory=dict)
     energy_reference_tolerance: float | None = None
+    anchor: str | None = None
+
+    @property
+    def anchor_scaffolds(self) -> dict[str, str]:
+        """Scaffold → split of :attr:`anchor`'s internal molecules (empty without one)."""
+        if self.anchor is None:
+            return {}
+        name, version = self.anchor.removeprefix("dataset:molcrafts/").split("@")
+        layout = DerivedLayout(Path(config.home_dir), subdir="derived")
+        path = layout.artifact_dir("molcrafts", name, version) / "molecules.csv.gz"
+        out: dict[str, str] = {}
+        with gzip.open(path, "rt") as handle:
+            for row in csv.DictReader(handle):
+                if row["split"] in ("train", "dev", "holdout"):
+                    if out.setdefault(row["scaffold"], row["split"]) != row["split"]:
+                        raise ValueError(f"{self.anchor}: scaffold in two splits")
+        return out
 
     @property
     def splits(self) -> tuple[str, ...]:
@@ -189,6 +221,40 @@ RECIPES: dict[str, Recipe] = {
             "spice-dipeptides": _SPICE_LEVEL,
         },
         energy_reference_tolerance=200.0,
+    ),
+    "fugue-mix@1": Recipe(
+        coordinate="dataset:molcrafts/fugue-mix@1",
+        seed="20261220",
+        rule="fugue-open-split/1",
+        spice=(
+            ("Solvated", None),
+            ("PubChem", "spice-pubchem"),
+            ("DES Monomers", "spice-des-monomers"),
+            ("Dipeptide", "spice-dipeptides"),
+            ("", "spice-other"),
+        ),
+        themol={
+            **{f"shard-0{n}": "themol" for n in (40, 41, 42, 43, 44, 45, 47, 48, 49)},
+            "shard-046": "themol-046",
+        },
+        internal=(
+            "themol",
+            "spice-pubchem",
+            "spice-des-monomers",
+            "spice-dipeptides",
+            "spice-other",
+        ),
+        external_caps={"themol-046": 5000},
+        levels={
+            "themol": _THEMOL_LEVEL,
+            "themol-046": _THEMOL_LEVEL,
+            "spice-pubchem": _SPICE_LEVEL,
+            "spice-des-monomers": _SPICE_LEVEL,
+            "spice-dipeptides": _SPICE_LEVEL,
+            "spice-other": _SPICE_LEVEL,
+        },
+        energy_reference_tolerance=200.0,
+        anchor="dataset:molcrafts/fugue-themol@2",
     ),
 }
 
@@ -287,6 +353,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         fractions=FRACTIONS,
         external_caps=recipe.external_caps,
         seed=recipe.seed,
+        anchor=recipe.anchor_scaffolds,
     )
     for (source, identity), reason in split.dropped.items():
         for _, _, key in records[(source, identity)]:
@@ -401,6 +468,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     }
     if recipe.levels:
         metadata["levels_of_theory"] = recipe.levels
+    if recipe.anchor is not None:
+        metadata["split_anchor"] = recipe.anchor
     if recipe.energy_reference_tolerance is not None:
         metadata["energy_reference_tolerance_kcal_mol"] = recipe.energy_reference_tolerance
     layout.write_metadata(out_dir, metadata)
