@@ -30,6 +30,14 @@ to its cap as ``holdout-<source>``:
   ``fugue-themol@2``: a scaffold that derivation placed keeps its split, so a
   model warm-started from ``@2`` training meets none of its training scaffolds
   in this ``dev`` or ``holdout``.
+* ``fugue-mix@2`` — ``fugue-mix@1`` without the conformers whose chemistry
+  changed in SPICE's high-temperature sampling, which ``@1`` kept: a hydrogen
+  within 1.2 × the covalent radii sum of an atom it is not bonded to (a proton
+  transfer to an atom two or three bonds away, which the pre-trial's clash test
+  does not read), and a conformer more than 150 kcal/mol from its molecule's
+  median energy (an SCF solution on another state; ``@1`` had SPICE PubChem
+  molecules spanning 900 kcal/mol). Same anchor; no THEMol conformer is
+  affected.
 
 Output ``<home>/derived/molcrafts/<name>/<version>/``: one ``<split>.npz`` per
 split, the molecule and exclusion tables and ``metadata.json`` with every
@@ -104,6 +112,13 @@ class Recipe:
         anchor: An earlier derivation's coordinate under this home; its
             scaffolds keep their ``train`` / ``dev`` / ``holdout`` split
             (:class:`FractionSplit` ``anchor``).
+        hydrogen_contact_limit: Multiple of the covalent radii sum; when set,
+            a conformer with a hydrogen this close to an atom it is not bonded
+            to is excluded (``hydrogen_transfer``,
+            :meth:`MappedGraph.hydrogen_contacts`).
+        energy_outlier_limit: kcal/mol; when set, a conformer this far from
+            its molecule's median energy is excluded (``energy_outlier``,
+            :meth:`ConformerSet.energy_outliers`).
     """
 
     coordinate: str
@@ -116,6 +131,8 @@ class Recipe:
     levels: dict[str, str] = field(default_factory=dict)
     energy_reference_tolerance: float | None = None
     anchor: str | None = None
+    hydrogen_contact_limit: float | None = None
+    energy_outlier_limit: float | None = None
 
     @property
     def anchor_scaffolds(self) -> dict[str, str]:
@@ -256,6 +273,42 @@ RECIPES: dict[str, Recipe] = {
         energy_reference_tolerance=200.0,
         anchor="dataset:molcrafts/fugue-themol@2",
     ),
+    "fugue-mix@2": Recipe(
+        coordinate="dataset:molcrafts/fugue-mix@2",
+        seed="20261220",
+        rule="fugue-open-split/1",
+        spice=(
+            ("Solvated", None),
+            ("PubChem", "spice-pubchem"),
+            ("DES Monomers", "spice-des-monomers"),
+            ("Dipeptide", "spice-dipeptides"),
+            ("", "spice-other"),
+        ),
+        themol={
+            **{f"shard-0{n}": "themol" for n in (40, 41, 42, 43, 44, 45, 47, 48, 49)},
+            "shard-046": "themol-046",
+        },
+        internal=(
+            "themol",
+            "spice-pubchem",
+            "spice-des-monomers",
+            "spice-dipeptides",
+            "spice-other",
+        ),
+        external_caps={"themol-046": 5000},
+        levels={
+            "themol": _THEMOL_LEVEL,
+            "themol-046": _THEMOL_LEVEL,
+            "spice-pubchem": _SPICE_LEVEL,
+            "spice-des-monomers": _SPICE_LEVEL,
+            "spice-dipeptides": _SPICE_LEVEL,
+            "spice-other": _SPICE_LEVEL,
+        },
+        energy_reference_tolerance=200.0,
+        anchor="dataset:molcrafts/fugue-themol@2",
+        hydrogen_contact_limit=1.2,
+        energy_outlier_limit=150.0,
+    ),
 }
 
 
@@ -366,7 +419,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     out_dir = layout.artifact_dir("molcrafts", ds_name, version)
     tasks = sorted(
         (
-            (identity, source, name, sorted(records[(source, identity)]))
+            (
+                identity,
+                source,
+                name,
+                sorted(records[(source, identity)]),
+                recipe.hydrogen_contact_limit,
+            )
             for (source, identity), name in split.assignment.items()
         ),
         key=lambda t: (t[2], sort_key(t[0], recipe.seed), t[1]),
@@ -386,6 +445,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 exclusions += [
                     (source, p.record, "", "energy_reference_mismatch") for p in mismatched
                 ]
+            if recipe.energy_outlier_limit is not None:
+                parts, outliers = ConformerSet.energy_outliers(
+                    parts, limit=recipe.energy_outlier_limit
+                )
+                exclusions += [(source, k, str(c), "energy_outlier") for k, c in outliers]
             n_conf = sum(len(p.energy) for p in parts)
             if n_conf < MIN_CONFORMERS:
                 exclusions.append((source, parts[0].record, "", "too_few_conformers"))
@@ -472,6 +536,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         metadata["split_anchor"] = recipe.anchor
     if recipe.energy_reference_tolerance is not None:
         metadata["energy_reference_tolerance_kcal_mol"] = recipe.energy_reference_tolerance
+    if recipe.hydrogen_contact_limit is not None:
+        metadata["hydrogen_contact_limit_x_radii_sum"] = recipe.hydrogen_contact_limit
+    if recipe.energy_outlier_limit is not None:
+        metadata["energy_outlier_limit_kcal_mol_from_median"] = recipe.energy_outlier_limit
     layout.write_metadata(out_dir, metadata)
     print(json.dumps({k: v for k, v in metadata.items() if k != "output_sha256"}, indent=2))
     print(f"outputs -> {out_dir}")

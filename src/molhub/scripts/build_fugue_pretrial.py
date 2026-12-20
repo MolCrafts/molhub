@@ -154,10 +154,15 @@ def _text(value: object) -> str:
 
 
 def _read_molecule(args: tuple) -> tuple:
-    """Pass 2 for one molecule: its graph and the live conformers of all its records."""
+    """Pass 2 for one molecule: its graph and the live conformers of all its records.
+
+    ``args`` is ``(identity, source, split, records, hydrogen_contact_limit)``;
+    with a limit, a conformer with a transferred hydrogen
+    (:meth:`MappedGraph.hydrogen_contacts`) is excluded as ``hydrogen_transfer``.
+    """
     import h5py
 
-    identity, source, split, records = args
+    identity, source, split, records, hydrogen_contact_limit = args
     graph: MappedGraph | None = None
     smiles = ""
     parts: list[ConformerSet] = []
@@ -185,6 +190,10 @@ def _read_molecule(args: tuple) -> tuple:
         broken = graph.conformer_violations(positions) & keep
         excluded += [(key, str(c), "topology_changed") for c in np.flatnonzero(broken)]
         keep &= ~broken
+        if hydrogen_contact_limit is not None:
+            moved = graph.hydrogen_contacts(positions, hydrogen_contact_limit) & keep
+            excluded += [(key, str(c), "hydrogen_transfer") for c in np.flatnonzero(moved)]
+            keep &= ~moved
         parts.append(
             ConformerSet(
                 smiles,
@@ -270,7 +279,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     out_dir = layout.artifact_dir("molcrafts", "fugue-pretrial", "1")
     tasks = sorted(
         (
-            (identity, source, name, sorted(records[(source, identity)]))
+            (identity, source, name, sorted(records[(source, identity)]), None)
             for (source, identity), name in split.assignment.items()
         ),
         key=lambda t: (t[2], sort_key(t[0], SEED), t[1]),

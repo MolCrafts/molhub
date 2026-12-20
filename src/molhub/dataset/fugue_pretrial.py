@@ -374,6 +374,29 @@ class MappedGraph:
         clash = (r_pair < CLASH_LIMIT * (radii[a] + radii[b])).any(axis=1)
         return broken | clash
 
+    def hydrogen_contacts(self, positions: np.ndarray, limit: float) -> np.ndarray:
+        """``(C,)`` bool: a hydrogen sits on an atom it is not bonded to (a proton transfer).
+
+        A hydrogen closer than *limit* times the covalent radii sum to any atom
+        it is not bonded to has moved onto that atom. :meth:`conformer_violations`
+        misses the transfer when the acceptor is two or three bonds away (its
+        clash test reads only pairs three or more bonds apart, at the bonded
+        distance itself) and the donor bond has not yet stretched past
+        :data:`BOND_STRETCH_LIMIT`.
+        """
+        positions = np.asarray(positions, dtype=np.float64)
+        radii = self.covalent_radius
+        bonded = np.eye(self.n_atoms, dtype=bool)
+        bonded[self.bonds[:, 0], self.bonds[:, 1]] = True
+        bonded[self.bonds[:, 1], self.bonds[:, 0]] = True
+        hydrogen = self.numbers == 1
+        pairs = np.argwhere(np.triu((hydrogen[:, None] | hydrogen[None]) & ~bonded, k=1))
+        if len(pairs) == 0:
+            return np.zeros(len(positions), dtype=bool)
+        a, b = pairs[:, 0], pairs[:, 1]
+        r_pair = np.linalg.norm(positions[:, a] - positions[:, b], axis=-1)
+        return (r_pair < limit * (radii[a] + radii[b])).any(axis=1)
+
 
 def _generic_chain(n: int, edges: Sequence[tuple[int, int, int]]) -> str:
     """Canonical SMILES of an *n*-atom tree of carbons joined by single bonds."""
@@ -463,6 +486,48 @@ class ConformerSet:
             [p for i, p in enumerate(parts) if i in keep],
             [p for i, p in enumerate(parts) if i not in keep],
         )
+
+    @staticmethod
+    def energy_outliers(
+        parts: Sequence[ConformerSet], *, limit: float
+    ) -> tuple[list[ConformerSet], list[tuple[str, int]]]:
+        """Drop conformers more than *limit* kcal/mol from the molecule's median energy.
+
+        The median is over every conformer of the molecule's records, which must
+        share one energy zero (:meth:`shared_reference` first). A conformer whose
+        geometry keeps the topology but whose energy lies hundreds of kcal/mol
+        from the rest of a thermal sample is not on the molecule's ground-state
+        surface (an SCF solution on another state).
+
+        Args:
+            parts: The molecule's records.
+            limit: kcal/mol; far above the physical spread of one molecule's
+                conformers.
+
+        Returns:
+            ``(kept, dropped)``: the records without their outliers, in input
+            order, and ``(record, index)`` of each dropped conformer, the index
+            counting the record's conformers as *parts* holds them.
+        """
+        if sum(len(part.energy) for part in parts) == 0:
+            return list(parts), []
+        median = float(np.median(np.concatenate([part.energy for part in parts])))
+        kept: list[ConformerSet] = []
+        dropped: list[tuple[str, int]] = []
+        for part in parts:
+            out = np.abs(part.energy - median) > limit
+            dropped += [(part.record, int(c)) for c in np.flatnonzero(out)]
+            kept.append(
+                ConformerSet(
+                    part.mapped_smiles,
+                    part.positions[~out],
+                    part.energy[~out],
+                    part.forces[~out],
+                    part.record,
+                    part.dipole[~out],
+                )
+            )
+        return kept, dropped
 
     @classmethod
     def from_spice(cls, key: str, group: Any) -> ConformerSet:

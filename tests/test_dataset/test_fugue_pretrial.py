@@ -73,6 +73,27 @@ class TestMappedGraph:
         flags = g.conformer_violations(xyz)
         assert bool(flags[1])
 
+    def test_transferred_hydrogen_flags_conformer(self):
+        g = MappedGraph.from_smiles(ETHANOL)
+        # C1 C2 O3, then H4-H6 on C1, H7-H8 on C2, H9 on O3 (Å).
+        xyz = np.array(
+            [
+                [0.00, 0.00, 0.00],
+                [1.52, 0.00, 0.00],
+                [2.00, 1.35, 0.00],
+                [-0.37, 1.03, 0.00],
+                [-0.37, -0.51, 0.89],
+                [-0.37, -0.51, -0.89],
+                [1.89, -0.51, 0.89],
+                [1.89, -0.51, -0.89],
+                [2.95, 1.30, 0.00],
+            ]
+        )
+        moved = xyz.copy()
+        moved[8] = xyz[0] + [0.0, 0.0, -1.05]  # the hydroxyl hydrogen now on C1
+        flags = g.hydrogen_contacts(np.stack([xyz, moved]), 1.2)
+        assert flags.tolist() == [False, True]
+
 
 class TestConformerSet:
     def test_spice_units_and_force_sign(self):
@@ -252,6 +273,21 @@ class TestSharedReference:
         parts = [self._part("a", []), self._part("b", [-99.0, -60.0])]
         kept, dropped = ConformerSet.shared_reference(parts, tolerance=200.0)
         assert [p.record for p in kept] == ["a", "b"] and dropped == []
+
+
+class TestEnergyOutliers:
+    def test_conformer_far_from_the_median_is_dropped(self):
+        part = TestSharedReference._part
+        parts = [part("a", [-100.0, -90.0, 300.0]), part("b", [-95.0, -400.0])]
+        kept, dropped = ConformerSet.energy_outliers(parts, limit=150.0)
+        assert [p.energy.tolist() for p in kept] == [[-100.0, -90.0], [-95.0]]
+        assert dropped == [("a", 2), ("b", 1)]
+        assert [len(p.positions) for p in kept] == [2, 1]
+
+    def test_empty_molecule_is_returned_unchanged(self):
+        parts = [TestSharedReference._part("a", [])]
+        kept, dropped = ConformerSet.energy_outliers(parts, limit=150.0)
+        assert [p.record for p in kept] == ["a"] and dropped == []
 
 
 class TestMappedGraphCombine:
