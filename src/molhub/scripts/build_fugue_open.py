@@ -509,9 +509,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     per_split: dict[str, list[tuple]] = defaultdict(list)
     sign_parts: list[ConformerSet] = []
     with ProcessPoolExecutor(args.workers) as pool:
-        for identity, source, name, graph, parts, excluded in pool.map(
-            _read_molecule, tasks, chunksize=16
+        for done, (identity, source, name, graph, parts, excluded) in enumerate(
+            pool.map(_read_molecule, tasks, chunksize=16), 1
         ):
+            if done % 50_000 == 0:
+                print(f"pass 2: {done} / {len(tasks)} in {time.time() - t1:.0f} s", flush=True)
             exclusions += [(source, k, c, r) for k, c, r in excluded]
             if recipe.energy_reference_tolerance is not None:
                 parts, mismatched = ConformerSet.shared_reference(

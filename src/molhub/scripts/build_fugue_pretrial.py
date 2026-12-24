@@ -34,6 +34,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -153,6 +154,21 @@ def _text(value: object) -> str:
     return item.decode() if isinstance(item, bytes) else str(item)
 
 
+#: This worker process's open input files, by path. Opening a fresh HDF5 shard
+#: costs seconds on the shared file system (a 4.8 GB THEMol Hessian shard
+#: ~2.5 s), so a worker opens each input once and reads every record from it.
+_OPEN: dict[str, Any] = {}
+
+
+def _h5(path: str) -> Any:
+    """*path*, opened read-only once per worker process."""
+    import h5py
+
+    if path not in _OPEN:
+        _OPEN[path] = h5py.File(path, "r")
+    return _OPEN[path]
+
+
 def _read_molecule(args: tuple) -> tuple:
     """Pass 2 for one molecule: its graph and the live conformers of all its records.
 
@@ -163,23 +179,20 @@ def _read_molecule(args: tuple) -> tuple:
     (:meth:`ConformerSet.from_themol_hessian`), its random stream seeded by
     ``SHA-256(record key ‖ seed)``.
     """
-    import h5py
-
     identity, source, split, records, hydrogen_contact_limit, harmonic, seed = args
     graph: MappedGraph | None = None
     smiles = ""
     parts: list[ConformerSet] = []
     excluded: list[tuple[str, str, str]] = []
     for path, kind, key in records:
-        with h5py.File(path, "r") as f:
-            group = f[key]
-            if kind == "spice":
-                conformers = ConformerSet.from_spice(key, group)
-            elif kind == "hessian":
-                stream = int(sort_key(key, seed)[:16], 16)
-                conformers = ConformerSet.from_themol_hessian(key, group, harmonic, stream)
-            else:
-                conformers = ConformerSet.from_themol_scan(key, group)
+        group = _h5(path)[key]
+        if kind == "spice":
+            conformers = ConformerSet.from_spice(key, group)
+        elif kind == "hessian":
+            stream = int(sort_key(key, seed)[:16], 16)
+            conformers = ConformerSet.from_themol_hessian(key, group, harmonic, stream)
+        else:
+            conformers = ConformerSet.from_themol_scan(key, group)
         g = MappedGraph.from_smiles(conformers.mapped_smiles)
         if g.identity != identity:
             raise RuntimeError(f"{key}: identity changed between passes")
