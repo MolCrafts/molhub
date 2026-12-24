@@ -38,6 +38,14 @@ to its cap as ``holdout-<source>``:
   median energy (an SCF solution on another state; ``@1`` had SPICE PubChem
   molecules spanning 900 kcal/mol). Same anchor; no THEMol conformer is
   affected.
+* ``fugue-mix@3`` — ``fugue-mix@2`` with THEMol Hessian shards 000–002 as the
+  internal source ``themol-hessian`` (B3LYP-D3(BJ)/DZVP, the torsion scans'
+  level): each minimum and 16 thermal normal-mode displacements at kT = 0.1
+  kcal/mol with harmonic energies and forces (:class:`HarmonicSampler`), the
+  Hessian supervision of ByteFF's training as energy and force labels.
+  Anchored on ``fugue-mix@2``, so every ``@2`` molecule keeps its split; a
+  Hessian molecule whose identity is an external holdout candidate is
+  dropped (``identity_in_external``) so ``holdout-themol-046`` stays ``@2``'s.
 
 Output ``<home>/derived/molcrafts/<name>/<version>/``: one ``<split>.npz`` per
 split, the molecule and exclusion tables and ``metadata.json`` with every
@@ -69,6 +77,7 @@ from molhub.dataset.fugue_pretrial import (
     ConformerSet,
     FractionSplit,
     GraphRejected,
+    HarmonicSampler,
     MappedGraph,
     sort_key,
 )
@@ -88,6 +97,7 @@ from molhub.sources.digest import Digest
 MODULE = "molhub.scripts.build_fugue_open"
 SPICE = "dataset:molcrafts/spice@2.0.1"
 THEMOL = "dataset:themol/torsion-scan@1"
+THEMOL_HESSIAN = "dataset:themol/hessian@1"
 FRACTIONS = {"holdout": 0.05, "dev": 0.05}
 
 
@@ -119,6 +129,10 @@ class Recipe:
         energy_outlier_limit: kcal/mol; when set, a conformer this far from
             its molecule's median energy is excluded (``energy_outlier``,
             :meth:`ConformerSet.energy_outliers`).
+        hessian: THEMol Hessian shard role → source; each record becomes
+            *harmonic*'s conformers. Such a source must be internal, and its
+            molecules never take an external holdout candidate's identity.
+        harmonic: The sampler of the Hessian records (required with *hessian*).
     """
 
     coordinate: str
@@ -133,6 +147,8 @@ class Recipe:
     anchor: str | None = None
     hydrogen_contact_limit: float | None = None
     energy_outlier_limit: float | None = None
+    hessian: dict[str, str] = field(default_factory=dict)
+    harmonic: HarmonicSampler | None = None
 
     @property
     def anchor_scaffolds(self) -> dict[str, str]:
@@ -309,6 +325,52 @@ RECIPES: dict[str, Recipe] = {
         hydrogen_contact_limit=1.2,
         energy_outlier_limit=150.0,
     ),
+    "fugue-mix@3": Recipe(
+        coordinate="dataset:molcrafts/fugue-mix@3",
+        seed="20261220",
+        rule="fugue-open-split/1",
+        spice=(
+            ("Solvated", None),
+            ("PubChem", "spice-pubchem"),
+            ("DES Monomers", "spice-des-monomers"),
+            ("Dipeptide", "spice-dipeptides"),
+            ("", "spice-other"),
+        ),
+        themol={
+            **{f"shard-0{n}": "themol" for n in (40, 41, 42, 43, 44, 45, 47, 48, 49)},
+            "shard-046": "themol-046",
+        },
+        internal=(
+            "themol",
+            "themol-hessian",
+            "spice-pubchem",
+            "spice-des-monomers",
+            "spice-dipeptides",
+            "spice-other",
+        ),
+        external_caps={"themol-046": 5000},
+        levels={
+            "themol": _THEMOL_LEVEL,
+            "themol-hessian": _THEMOL_LEVEL,
+            "themol-046": _THEMOL_LEVEL,
+            "spice-pubchem": _SPICE_LEVEL,
+            "spice-des-monomers": _SPICE_LEVEL,
+            "spice-dipeptides": _SPICE_LEVEL,
+            "spice-other": _SPICE_LEVEL,
+        },
+        energy_reference_tolerance=200.0,
+        anchor="dataset:molcrafts/fugue-mix@2",
+        hydrogen_contact_limit=1.2,
+        energy_outlier_limit=150.0,
+        hessian={f"shard-00{n}": "themol-hessian" for n in (0, 1, 2)},
+        # Small displacements keep the labels on the harmonic surface (atoms
+        # move 0.05 Å RMS, at most ~0.2 Å, on 40 shard-000 records): kT 0.1
+        # kcal/mol (~50 K) keeps equipartition's weighting of the modes at a
+        # sixth of room temperature's energy; a mode moving an atom by more
+        # than 0.06 Å RMS (~10 % of the modal energy, hindered rotors and ring
+        # puckers) is left to the torsion scans.
+        harmonic=HarmonicSampler(conformers=16, kT=0.1, cap=0.06),
+    ),
 }
 
 
@@ -330,7 +392,7 @@ def _scan_chunk(args: tuple[str, str, str, list[str]]) -> list[tuple]:
                 if source is None:
                     continue
                 smiles = _text(group["smiles"][()])
-            else:
+            else:  # a THEMol torsion-scan or Hessian shard
                 source = tag
                 smiles = _text(group["mapped_isomeric_smiles"][()])
             try:
@@ -365,6 +427,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         inputs["spice"] = (SPICE, "main")
     for role in recipe.themol:
         inputs[f"themol-{role.removeprefix('shard-')}"] = (THEMOL, role)
+    for role in recipe.hessian:
+        inputs[f"hessian-{role.removeprefix('shard-')}"] = (THEMOL_HESSIAN, role)
     resolved = _resolve_inputs(hub, home, inputs, fetch=args.fetch)
     if resolved is None:
         return 1
@@ -377,9 +441,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     for name, path in paths.items():
         with h5py.File(path, "r") as f:
             keys = sorted(f.keys())
-        kind, tag = ("spice", args.recipe) if name == "spice" else ("themol", "")
-        if kind == "themol":
-            tag = recipe.themol[inputs[name][1]]
+        if name == "spice":
+            kind, tag = "spice", args.recipe
+        elif name.startswith("hessian-"):
+            kind, tag = "hessian", recipe.hessian[inputs[name][1]]
+        else:
+            kind, tag = "themol", recipe.themol[inputs[name][1]]
         step = max(1, len(keys) // (args.workers * 8))
         jobs += [(path, kind, tag, keys[i : i + step]) for i in range(0, len(keys), step)]
     print(f"pass 1: {len(jobs)} chunks", flush=True)
@@ -398,8 +465,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 scaffold_of[identity] = info
     print(f"pass 1 done in {time.time() - t0:.0f} s: {n_rows} records", flush=True)
 
-    internal = [(i, scaffold_of[i], s) for (s, i) in records if s in recipe.internal]
     external = [(i, scaffold_of[i], s) for (s, i) in records if s in recipe.external_caps]
+    candidates = {i for i, _, _ in external}
+    hessian_sources = set(recipe.hessian.values())
+    for source, identity in [k for k in records if k[0] in hessian_sources]:
+        if identity in candidates:
+            for _, _, key in records.pop((source, identity)):
+                exclusions.append((source, key, "", "identity_in_external"))
+    internal = [(i, scaffold_of[i], s) for (s, i) in records if s in recipe.internal]
     split = FractionSplit(
         internal,
         external,
@@ -425,6 +498,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 name,
                 sorted(records[(source, identity)]),
                 recipe.hydrogen_contact_limit,
+                recipe.harmonic,
+                recipe.seed,
             )
             for (source, identity), name in split.assignment.items()
         ),
@@ -454,7 +529,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if n_conf < MIN_CONFORMERS:
                 exclusions.append((source, parts[0].record, "", "too_few_conformers"))
                 continue
-            if source.startswith("themol") and source in recipe.internal and len(sign_parts) < 400:
+            if source == "themol" and len(sign_parts) < 400:
                 sign_parts += parts
             per_split[name].append((identity, source, graph, parts))
     print(f"pass 2 done in {time.time() - t1:.0f} s", flush=True)
@@ -540,6 +615,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         metadata["hydrogen_contact_limit_x_radii_sum"] = recipe.hydrogen_contact_limit
     if recipe.energy_outlier_limit is not None:
         metadata["energy_outlier_limit_kcal_mol_from_median"] = recipe.energy_outlier_limit
+    if recipe.harmonic is not None:
+        metadata["harmonic"] = {
+            "sources": sorted(hessian_sources),
+            "conformers_per_minimum": recipe.harmonic.conformers,
+            "kT_kcal_mol": recipe.harmonic.kT,
+            "mode_cap_angstrom_rms": recipe.harmonic.cap,
+            "labels": "minimum first (E = 0, F = 0), then E = d.H.d/2, F = -H.d with "
+            "translations and rotations projected out of H",
+        }
     layout.write_metadata(out_dir, metadata)
     print(json.dumps({k: v for k, v in metadata.items() if k != "output_sha256"}, indent=2))
     print(f"outputs -> {out_dir}")

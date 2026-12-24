@@ -156,13 +156,16 @@ def _text(value: object) -> str:
 def _read_molecule(args: tuple) -> tuple:
     """Pass 2 for one molecule: its graph and the live conformers of all its records.
 
-    ``args`` is ``(identity, source, split, records, hydrogen_contact_limit)``;
-    with a limit, a conformer with a transferred hydrogen
+    ``args`` is ``(identity, source, split, records, hydrogen_contact_limit,
+    harmonic, seed)``; with a limit, a conformer with a transferred hydrogen
     (:meth:`MappedGraph.hydrogen_contacts`) is excluded as ``hydrogen_transfer``.
+    A record of kind ``hessian`` becomes *harmonic*'s conformers
+    (:meth:`ConformerSet.from_themol_hessian`), its random stream seeded by
+    ``SHA-256(record key ‖ seed)``.
     """
     import h5py
 
-    identity, source, split, records, hydrogen_contact_limit = args
+    identity, source, split, records, hydrogen_contact_limit, harmonic, seed = args
     graph: MappedGraph | None = None
     smiles = ""
     parts: list[ConformerSet] = []
@@ -170,11 +173,13 @@ def _read_molecule(args: tuple) -> tuple:
     for path, kind, key in records:
         with h5py.File(path, "r") as f:
             group = f[key]
-            conformers = (
-                ConformerSet.from_spice(key, group)
-                if kind == "spice"
-                else ConformerSet.from_themol_scan(key, group)
-            )
+            if kind == "spice":
+                conformers = ConformerSet.from_spice(key, group)
+            elif kind == "hessian":
+                stream = int(sort_key(key, seed)[:16], 16)
+                conformers = ConformerSet.from_themol_hessian(key, group, harmonic, stream)
+            else:
+                conformers = ConformerSet.from_themol_scan(key, group)
         g = MappedGraph.from_smiles(conformers.mapped_smiles)
         if g.identity != identity:
             raise RuntimeError(f"{key}: identity changed between passes")
@@ -279,7 +284,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     out_dir = layout.artifact_dir("molcrafts", "fugue-pretrial", "1")
     tasks = sorted(
         (
-            (identity, source, name, sorted(records[(source, identity)]), None)
+            (identity, source, name, sorted(records[(source, identity)]), None, None, SEED)
             for (source, identity), name in split.assignment.items()
         ),
         key=lambda t: (t[2], sort_key(t[0], SEED), t[1]),

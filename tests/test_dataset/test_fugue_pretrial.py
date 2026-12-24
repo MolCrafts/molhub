@@ -5,7 +5,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from molhub.dataset.fugue_pretrial import ConformerSet, GraphRejected, MappedGraph, PretrialSplit
+from molhub.dataset.fugue_pretrial import (
+    ConformerSet,
+    GraphRejected,
+    HarmonicSampler,
+    MappedGraph,
+    PretrialSplit,
+)
 
 ETHANOL = "[C:1]([H:4])([H:5])([H:6])[C:2]([H:7])([H:8])[O:3][H:9]"
 PROPANOL = "[C:1]([H:5])([H:6])([H:7])[C:2]([H:8])([H:9])[C:3]([H:10])([H:11])[O:4][H:12]"
@@ -302,3 +308,64 @@ class TestMappedGraphCombine:
         assert pair.bonds[len(methanol.bonds) :].min() == methanol.n_atoms
         assert len(pair.angles) == len(methanol.angles) + len(water.angles)
         assert pair.identity == MappedGraph.combine(water, methanol).identity
+
+
+def _spring_minimum(seed: int = 0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Ethanol's atoms at random positions joined by springs at their rest lengths.
+
+    ``E = Σ ½ k_ij (|r_i − r_j| − d_ij)²`` with ``d_ij`` the current distances,
+    so the positions are a minimum and the Hessian ``Σ k_ij u uᵀ`` blocks is
+    exactly translation and rotation invariant, of rank ``3N − 6``.
+    """
+    rng = np.random.default_rng(seed)
+    numbers = np.array([6, 6, 8, 1, 1, 1, 1, 1, 1])
+    n = len(numbers)
+    positions = rng.normal(scale=1.2, size=(n, 3))
+    hessian = np.zeros((3 * n, 3 * n))
+    for i in range(n):
+        for j in range(i + 1, n):
+            u = positions[j] - positions[i]
+            u /= np.linalg.norm(u)
+            block = rng.uniform(50.0, 500.0) * np.outer(u, u)
+            for a, b, sign in ((i, i, 1), (j, j, 1), (i, j, -1), (j, i, -1)):
+                hessian[3 * a : 3 * a + 3, 3 * b : 3 * b + 3] += sign * block
+    return numbers, positions, hessian
+
+
+class TestHarmonicSampler:
+    def test_labels_are_the_harmonic_surface_with_the_minimum_first(self):
+        numbers, x0, h = _spring_minimum()
+        positions, energy, forces = HarmonicSampler(8, kT=0.6, cap=10.0).sample(
+            numbers, x0, h, seed=1
+        )
+        assert positions.shape == (9, 9, 3) and energy.shape == (9,)
+        assert np.array_equal(positions[0], x0) and energy[0] == 0.0 and not forces[0].any()
+        d = (positions[1:] - x0).reshape(8, -1)
+        np.testing.assert_allclose(forces[1:].reshape(8, -1), -d @ h, atol=1e-9)
+        np.testing.assert_allclose(energy[1:], 0.5 * np.einsum("ki,ij,kj->k", d, h, d))
+
+    def test_rigid_motion_is_projected_out_of_the_labels(self):
+        numbers, x0, h = _spring_minimum()
+        h = h + 3.0  # a constant coupling: a net force on any displacement
+        _, _, forces = HarmonicSampler(8, kT=0.6, cap=10.0).sample(numbers, x0, h, seed=1)
+        mass = np.array([12.011, 12.011, 15.999] + [1.008] * 6)
+        centred = x0 - (mass[:, None] * x0).sum(0) / mass.sum()
+        np.testing.assert_allclose(forces.sum(axis=1), 0.0, atol=1e-8)
+        np.testing.assert_allclose(np.cross(centred, forces).sum(axis=1), 0.0, atol=1e-8)
+
+    def test_one_seed_one_sample(self):
+        numbers, x0, h = _spring_minimum()
+        sampler = HarmonicSampler(4, kT=0.6, cap=10.0)
+        a, b, c = (sampler.sample(numbers, x0, h, seed=s)[0] for s in (7, 7, 8))
+        assert np.array_equal(a, b) and not np.array_equal(a, c)
+
+    def test_every_kept_mode_carries_half_kT(self):
+        numbers, x0, h = _spring_minimum()
+        _, energy, _ = HarmonicSampler(20_000, kT=0.6, cap=10.0).sample(numbers, x0, h, seed=3)
+        assert energy[1:].mean() == pytest.approx(0.5 * 0.6 * (3 * 9 - 6), rel=0.02)
+
+    def test_cap_drops_modes_too_soft_for_it(self):
+        numbers, x0, h = _spring_minimum()
+        positions, energy, _ = HarmonicSampler(4, kT=0.6, cap=1e-6).sample(numbers, x0, h, seed=3)
+        assert np.array_equal(positions[1:], np.broadcast_to(x0, (4, 9, 3)))
+        assert not energy.any()

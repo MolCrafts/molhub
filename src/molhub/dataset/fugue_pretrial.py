@@ -9,6 +9,9 @@ torsion scan — into that unit and assigns it a split.
   applies the pre-trial's validity filter, and derives the identity key, the
   scaffold key and the topology a Class-I head reads (atom and bond features,
   angles, propers, impropers), all in atom-map order.
+* :class:`HarmonicSampler` turns an equilibrium geometry and its Cartesian
+  Hessian into thermally displaced conformers with harmonic energies and
+  forces, so a Hessian enters training as ordinary energy and force labels.
 * :class:`ConformerSet` is one source record's conformers in kcal/mol and Å
   (:meth:`ConformerSet.from_spice`, :meth:`ConformerSet.from_themol_scan`).
 * :class:`PretrialSplit` is the split rule (brief §4.4): scaffold-disjoint
@@ -425,6 +428,91 @@ def _generic_chain(n: int, edges: Sequence[tuple[int, int, int]]) -> str:
 
 
 @dataclass(frozen=True)
+class HarmonicSampler:
+    """Thermal normal-mode displacements about a minimum, labelled by its Hessian.
+
+    For a geometry ``x0`` at a minimum with Cartesian Hessian ``H``, the
+    harmonic surface is ``E(x0 + d) = ½ dᵀHd`` and ``F = −Hd``. Each sample
+    draws every kept normal mode's mass-weighted amplitude from its classical
+    Boltzmann distribution, ``q_i ~ N(0, kT / λ_i)``, so every mode carries
+    ``kT / 2`` on average whatever its stiffness: fitting these forces fits the
+    Hessian with the soft (angle, out-of-plane) modes weighed like the stiff
+    stretches, the role of ByteFF's relative-error Hessian loss (Zheng et al.,
+    Chem. Sci. 2025, doi:10.1039/D4SC06640E). ``x0`` itself is the first
+    conformer, with zero energy and force: the minimum fixes the equilibrium
+    lengths and angles, the samples the curvatures.
+
+    Translations and rotations are projected out of the mass-weighted Hessian
+    first (a stored Hessian at a not quite stationary geometry is not exactly
+    invariant), so the labels carry no net force or torque. A mode is dropped
+    when its thermal root-mean-square displacement of some atom exceeds *cap*:
+    there the surface is anharmonic (hindered rotors, ring puckers), which the
+    torsion scans cover.
+
+    Attributes:
+        conformers: Displaced samples per molecule (the minimum is added).
+        kT: kcal/mol, the sampling temperature's energy.
+        cap: Å, the largest thermal RMS atom displacement a kept mode may have.
+    """
+
+    conformers: int
+    kT: float
+    cap: float
+
+    def sample(
+        self, numbers: np.ndarray, positions: np.ndarray, hessian: np.ndarray, seed: int
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """``(positions (C, N, 3) Å, energy (C,) kcal/mol, forces (C, N, 3))``.
+
+        ``C = conformers + 1``: the minimum, then the displaced samples.
+
+        Args:
+            numbers: ``(N,)`` atomic numbers.
+            positions: ``(N, 3)`` Å, the minimum.
+            hessian: ``(3N, 3N)`` kcal/(mol·Å²), Cartesian, atom-major.
+            seed: The random stream's seed; one seed, one set of samples.
+        """
+        mp = _molpy()
+        n = len(numbers)
+        mass = np.asarray([mp.Element.by_number(int(z)).mass for z in numbers], dtype=np.float64)
+        w = np.repeat(1.0 / np.sqrt(mass), 3)  # (3N,) mass-weighting
+        h = 0.5 * (hessian + hessian.T)
+        rigid = self._rigid_basis(mass, positions)
+        projector = np.eye(3 * n) - rigid @ rigid.T
+        hm = projector @ (w[:, None] * h * w[None, :]) @ projector
+        lam, modes = np.linalg.eigh(hm)
+        positive = lam > 1e-8 * max(float(np.abs(lam).max()), 1.0)
+        amplitude = np.sqrt(self.kT / np.where(positive, lam, 1.0))  # (3N,) mass-weighted
+        cart = (w[:, None] * modes).reshape(n, 3, 3 * n)  # Cartesian shape of each mode
+        rms = amplitude * np.linalg.norm(cart, axis=1).max(axis=0)
+        keep = positive & (rms <= self.cap)
+        rng = np.random.default_rng(seed)
+        q = rng.standard_normal((self.conformers, int(keep.sum()))) * amplitude[keep]
+        d = (q @ modes[:, keep].T) * w  # (K, 3N) Cartesian
+        hc = hm / (w[:, None] * w[None, :])  # the projected Hessian, Cartesian again
+        energy = 0.5 * np.einsum("ki,ij,kj->k", d, hc, d)
+        forces = -d @ hc
+        zeros = np.zeros((1, n, 3))
+        return (
+            np.concatenate([positions[None], positions[None] + d.reshape(-1, n, 3)]),
+            np.concatenate([[0.0], energy]),
+            np.concatenate([zeros, forces.reshape(-1, n, 3)]),
+        )
+
+    @staticmethod
+    def _rigid_basis(mass: np.ndarray, positions: np.ndarray) -> np.ndarray:
+        """``(3N, r)`` orthonormal mass-weighted translations and rotations (``r`` 5 or 6)."""
+        root = np.sqrt(mass)
+        centred = positions - (mass[:, None] * positions).sum(0) / mass.sum()
+        vectors = []
+        for axis in np.eye(3):
+            vectors.append((root[:, None] * axis[None, :]).reshape(-1))
+            vectors.append((root[:, None] * np.cross(axis[None, :], centred)).reshape(-1))
+        u, sigma, _ = np.linalg.svd(np.stack(vectors, axis=1), full_matrices=False)
+        return u[:, sigma > 1e-8 * sigma.max()]
+
+
+@dataclass(frozen=True)
 class ConformerSet:
     """The conformers of one source record, in atom-map order.
 
@@ -560,6 +648,27 @@ class ConformerSet:
         )
         forces = np.stack([np.asarray(group[c]["forces"], dtype=np.float64) for c in children])
         dipole = np.full((len(children), 3), np.nan)
+        return cls(smiles, positions, energy, forces, key, dipole)
+
+    @classmethod
+    def from_themol_hessian(
+        cls, key: str, group: Any, sampler: HarmonicSampler, seed: int
+    ) -> ConformerSet:
+        """One THEMol Hessian record: the minimum and *sampler*'s harmonic conformers.
+
+        The energies are harmonic ones about the minimum (zero there), not
+        absolute; the record is its own molecule entry, so they are only ever
+        compared with each other.
+        """
+        smiles = _text(group["mapped_isomeric_smiles"])
+        numbers = np.asarray(group["atomic_numbers"]).reshape(-1)
+        positions, energy, forces = sampler.sample(
+            numbers,
+            np.asarray(group["coords"], dtype=np.float64),
+            np.asarray(group["hessian"], dtype=np.float64),
+            seed,
+        )
+        dipole = np.full((len(energy), 3), np.nan)
         return cls(smiles, positions, energy, forces, key, dipole)
 
     def check_numbers(self, numbers: np.ndarray, stored: np.ndarray) -> None:
