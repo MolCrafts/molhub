@@ -2,7 +2,6 @@
 [tools]
 python = "3.12"
 node = "22"
-rust = true  # ../molpy is built from source
 
 # molpy and molrec at the commits of .github/partners.env, which deploy.yml and
 # release.yml read: move both files together. molhub-registry is the database.
@@ -14,6 +13,8 @@ molhub-registry = "MolCrafts/molhub-registry@dev"
 [check.python]
 paths = ["src/*", "tests/*", "docs/*", "spec/*", "README.md", "pyproject.toml"]
 python = ["3.12", "3.13", "3.14"]
+setup = ".github/scripts/setup-python.sh"
+cache = [".ci-cache"]
 run = [
   "uv run --extra dev ty check src/",
   "uv run --extra dev pytest -q --cov=src/molhub --cov-report=json:.ci-out/coverage.json --junitxml=.ci-out/junit.xml",
@@ -34,7 +35,8 @@ run = [
 # the TypeScript packages with the Python one.
 [check.node]
 paths = ["apps/*", "packages/*", "scripts/*", "spec/*", "src/*", "tests/conformance/*", "vendor/*", "package*.json"]
-setup = "npm ci"
+setup = ".github/scripts/setup-python.sh && npm ci"
+cache = [".ci-cache"]
 run = [
   "npm run contract:check",
   "npm run build --workspace @molcrafts/molhub",
@@ -47,7 +49,8 @@ run = [
 # The site and the Worker as they are deployed, then the Inspector in a browser.
 [check.web]
 stage = "master"
-setup = "npm ci && npx playwright install --with-deps chromium"
+setup = ".github/scripts/setup-python.sh && npm ci && npx playwright install --with-deps chromium"
+cache = [".ci-cache"]
 run = [
   "npm run build --workspace @molcrafts/molhub",
   "npm run deploy:dry --workspace @molcrafts/molhub-api",
@@ -59,12 +62,14 @@ run = [
 # `npm run docs:check` without its pytest, which is in `python`.
 [check.docs]
 stage = "master"
-setup = "npm ci"
+setup = ".github/scripts/setup-python.sh && npm ci"
+cache = [".ci-cache"]
 run = ["npm run docs:snippets", "npm run docs:architecture", "npm run docs:build"]
 
 [check.package]
 stage = "master"
-setup = "npm ci"
+setup = ".github/scripts/setup-python.sh && npm ci"
+cache = [".ci-cache"]
 run = ["npm run security:audit", "npm run package:audit"]
 
 [check.lint]
