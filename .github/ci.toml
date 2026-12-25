@@ -1,0 +1,72 @@
+# The checks of this repository: MolCrafts/molcrafts-ci/docs/ci.md.
+[tools]
+python = "3.12"
+node = "22"
+rust = true  # ../molpy is built from source
+
+# molpy and molrec at the commits of .github/partners.env, which deploy.yml and
+# release.yml read: move both files together. molhub-registry is the database.
+[partners]
+molpy = "MolCrafts/molpy@5381bd51a4aa84369169a8f40a1009435fadb6ba"
+molrec = "MolCrafts/molrec@f09bf75fd39d14bfcf46e1b9d0eca4c9457a440d"
+molhub-registry = "MolCrafts/molhub-registry@dev"
+
+[check.python]
+paths = ["src/*", "tests/*", "docs/*", "spec/*", "README.md", "pyproject.toml"]
+python = ["3.12", "3.13", "3.14"]
+run = [
+  "uv run --extra dev ty check src/",
+  "uv run --extra dev pytest -q --cov=src/molhub --cov-report=json:.ci-out/coverage.json --junitxml=.ci-out/junit.xml",
+]
+junit = ".ci-out/junit.xml"
+coverage = ".ci-out/coverage.json"
+
+# The registry database: data-only, every manifest valid, read models build.
+[check.registry]
+setup = "npm ci"
+run = [
+  'npm run registry:layout -- "$PWD/../molhub-registry"',
+  'npm run registry:validate -- "$PWD/../molhub-registry/artifacts"',
+  'npm run registry:build -- "$PWD/../molhub-registry/artifacts" "$PWD/../molhub-registry/dist"',
+]
+
+# `npm run check` without its lint, which is a commit hook. The tests compare
+# the TypeScript packages with the Python one.
+[check.node]
+paths = ["apps/*", "packages/*", "scripts/*", "spec/*", "src/*", "tests/conformance/*", "vendor/*", "package*.json"]
+setup = "npm ci"
+run = [
+  "npm run contract:check",
+  "npm run build --workspace @molcrafts/molhub",
+  "npm run typecheck --workspaces --if-present",
+  "npm run test --workspaces --if-present",
+  "npm run cli:parity",
+  "npm run cache:parity",
+]
+
+# The site and the Worker as they are deployed, then the Inspector in a browser.
+[check.web]
+stage = "master"
+setup = "npm ci && npx playwright install --with-deps chromium"
+run = [
+  "npm run build --workspace @molcrafts/molhub",
+  "npm run deploy:dry --workspace @molcrafts/molhub-api",
+  "npm run build --workspace @molcrafts/molhub-web",
+  "test -s apps/web/dist/client/index.html",
+  "npm run test:e2e --workspace @molcrafts/molhub-web",
+]
+
+# `npm run docs:check` without its pytest, which is in `python`.
+[check.docs]
+stage = "master"
+setup = "npm ci"
+run = ["npm run docs:snippets", "npm run docs:architecture", "npm run docs:build"]
+
+[check.package]
+stage = "master"
+setup = "npm ci"
+run = ["npm run security:audit", "npm run package:audit"]
+
+[check.lint]
+stage = "master"
+run = "uvx pre-commit run --all-files --show-diff-on-failure"
