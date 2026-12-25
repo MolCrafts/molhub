@@ -78,6 +78,20 @@ placed next to this repository, or from the file named by
 `MOLHUB_REGISTRY_JSON`. A `v*` tag publishes the Python package to PyPI and
 the SDK to npm through [`release.yml`](.github/workflows/release.yml).
 
+To work on molhub, install `molci` once per machine, and the hooks and the
+sibling checkouts (`../molpy`, `../molrec`, `../molhub-registry`) once per
+clone:
+
+```bash
+uv tool install "molcrafts-ci @ git+https://github.com/MolCrafts/molcrafts-ci@v1"
+uvx pre-commit install
+molci partners
+```
+
+A commit checks its own files. A push runs the checks of `.github/ci.toml` that
+it affects, and `master` runs all of them. The scheme is described in
+[molcrafts-ci](https://github.com/MolCrafts/molcrafts-ci/blob/dev/docs/ci.md).
+
 ## Services
 
 The submission API in [`apps/api`](apps/api) is a Cloudflare Worker backed by
