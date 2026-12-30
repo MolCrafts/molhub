@@ -59,7 +59,7 @@ site/
 .tox/
 
 # Not tracked: a lock resolved against the sibling ../molpy checkout records that
-# checkout's metadata, not the pin in .github/partners.env.
+# checkout's metadata, not the version in .github/ci.toml.
 uv.lock
 
 # what .github/scripts/setup-python.sh keeps between CI runs

@@ -23,7 +23,6 @@ const exactFiles = new Set([
 	".pre-commit-config.yaml",
 	".github/CODEOWNERS",
 	".github/ci.toml",
-	".github/release.toml",
 	"CLAUDE.md",
 	"LICENSE",
 	"LICENSE.md",

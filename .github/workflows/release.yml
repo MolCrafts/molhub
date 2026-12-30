@@ -14,22 +14,30 @@ permissions:
   id-token: write
 
 jobs:
-  context:
+  # On a tag: it is the version, it is on master, and the checks passed there.
+  guard:
+    name: release / guard
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-    name: release
-    uses: MolCrafts/molcrafts-ci/.github/workflows/context.yml@f545bed45f7b6314d81b926fdb7e819f040eeafd
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: MolCrafts/molcrafts-ci/actions/setup-molci@v1
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: molci release-ready --version-file pyproject.toml
 
   build:
-    if: needs.context.outputs.skip-pr != 'true'
-    needs:
-    - context
     name: release / build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
     - uses: actions/checkout@v4
-    - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
+    - uses: MolCrafts/molcrafts-ci/actions/setup-molci@v1
+    - run: molci partners
     - uses: actions/setup-python@v5
       with:
         python-version: '3.12'
@@ -60,9 +68,9 @@ jobs:
   publish-pypi:
     name: release / Publish to PyPI
     needs:
-    - context
+    - guard
     - build
-    if: needs.context.outputs.publish == 'true'
+    if: github.event_name == 'push' && github.repository_owner == 'MolCrafts'
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -83,9 +91,9 @@ jobs:
   publish-npm:
     name: release / Publish to npm
     needs:
-    - context
+    - guard
     - build
-    if: needs.context.outputs.publish == 'true'
+    if: github.event_name == 'push' && github.repository_owner == 'MolCrafts'
     runs-on: ubuntu-latest
     environment:
       name: npm

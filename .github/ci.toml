@@ -3,11 +3,11 @@
 python = "3.12"
 node = "22"
 
-# molpy and molrec at the commits of .github/partners.env, which deploy.yml and
-# release.yml read: move both files together. molhub-registry is the database.
+# Checked out as ../<name>, here and in deploy.yml and release.yml. molpy and
+# molrec: a version tag, never a branch. molhub-registry is the database.
 [partners]
-molpy = "MolCrafts/molpy@5381bd51a4aa84369169a8f40a1009435fadb6ba"
-molrec = "MolCrafts/molrec@f09bf75fd39d14bfcf46e1b9d0eca4c9457a440d"
+molpy = "MolCrafts/molpy@0.20.1-dev.1"
+molrec = "MolCrafts/molrec@0.2.0-dev.1"
 molhub-registry = "MolCrafts/molhub-registry@dev"
 
 [check.python]

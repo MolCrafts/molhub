@@ -3,7 +3,7 @@ concurrency:
   cancel-in-progress: false
 name: deploy
 
-# Stable deployments, upstream master only (`deploy / context` decides):
+# Stable deployments, upstream master only:
 # the manual (Cloudflare Pages), the submission API (Cloudflare Worker + D1)
 # and MolHub Web (Cloudflare Pages). molhub-registry's deploy dispatches
 # `registry-published` to rebuild against a new registry snapshot.
@@ -27,22 +27,15 @@ permissions:
   deployments: write
 
 jobs:
-  context:
-    permissions:
-      contents: read
-    name: deploy
-    uses: MolCrafts/molcrafts-ci/.github/workflows/context.yml@f545bed45f7b6314d81b926fdb7e819f040eeafd
-
   docs-build:
-    if: needs.context.outputs.deploy == 'true'
-    needs:
-    - context
+    if: github.repository_owner == 'MolCrafts' && github.ref == 'refs/heads/master'
     name: deploy / Build the manual
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
+      - uses: MolCrafts/molcrafts-ci/actions/setup-molci@v1
+      - run: molci partners
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -65,9 +58,8 @@ jobs:
       group: deploy-docs-publication
       cancel-in-progress: false
     name: deploy / Publish the manual
-    if: needs.context.outputs.deploy == 'true'
+    if: github.repository_owner == 'MolCrafts' && github.ref == 'refs/heads/master'
     needs:
-    - context
     - docs-build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -101,9 +93,7 @@ jobs:
     concurrency:
       group: deploy-api-publication
       cancel-in-progress: false
-    if: needs.context.outputs.deploy == 'true'
-    needs:
-    - context
+    if: github.repository_owner == 'MolCrafts' && github.ref == 'refs/heads/master'
     name: deploy / Submission API
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -165,9 +155,7 @@ jobs:
     concurrency:
       group: deploy-web-publication
       cancel-in-progress: false
-    if: needs.context.outputs.deploy == 'true'
-    needs:
-    - context
+    if: github.repository_owner == 'MolCrafts' && github.ref == 'refs/heads/master'
     name: deploy / Build against the registry and publish MolHub Web
     runs-on: ubuntu-latest
     timeout-minutes: 20
