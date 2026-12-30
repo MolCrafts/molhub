@@ -148,9 +148,9 @@ include = ["src/molhub/scripts/convert_espaloma_phalkethoh_mm.py"]
 [tool.ty.overrides.rules]
 import-not-found = "ignore"
 
-# Sibling checkouts. ../molpy is MolCrafts/molpy at MOLPY_REF in
-# .github/partners.env, which CI's setup-partners checks out there; a local
-# ../molpy must sit at that commit to build what CI builds. ../molrec is the
+# Sibling checkouts. ../molpy is MolCrafts/molpy at the version that
+# [partners] in .github/ci.toml names, which CI checks out there; a local
+# ../molpy must sit at that version to build what CI builds. ../molrec is the
 # molrec working tree. The ranges in [project] dependencies state what a
 # release needs; these entries choose the development source.
 [tool.uv.sources]
