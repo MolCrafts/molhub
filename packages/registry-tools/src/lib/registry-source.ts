@@ -43,6 +43,18 @@ const MANIFEST_SUFFIX = ".yaml";
 // Keep YAML merges, but treat plain dates as text rather than JS Date instances.
 const MANIFEST_YAML = yaml.CORE_SCHEMA.extend({
   implicit: [
+    // CORE_SCHEMA falls back to text for overflowing numbers. Require the
+    // author to quote that spelling if it is intended as a string.
+    new yaml.Type("!numeric-overflow", {
+      kind: "scalar",
+      resolve: (value: string) => {
+        const unsigned = value.replace(/^[+-]/, "");
+        return /^(?:[0-9]|\.[0-9])/.test(unsigned) && Number(unsigned) === Number.POSITIVE_INFINITY;
+      },
+      construct: () => {
+        throw new Error("YAML numeric overflow. Quote the value for text.");
+      },
+    }),
     new yaml.Type("tag:yaml.org,2002:merge", { kind: "scalar", resolve: (text) => text === "<<" }),
   ],
 });

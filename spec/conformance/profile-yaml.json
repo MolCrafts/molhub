@@ -13,6 +13,9 @@
   {"yaml": "{enabled: !!bool 0}", "error": "bool"},
   {"yaml": "{enabled: !!bool yes}", "error": "bool"},
   {"yaml": "{seed: !!int 1:20}", "error": "int"},
+  {"yaml": "{rate: 1e999}", "error": "overflow"},
+  {"yaml": "{rate: '1e999'}", "expect": {"rate": "1e999"}},
+  {"yaml": "{rate: !!float 1e999}", "error": "float"},
   {"yaml": "{rate: !!float invalid}", "error": "float"},
   {"yaml": "{x: !!null nope}", "error": "null"}
 ]

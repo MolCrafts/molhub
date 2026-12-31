@@ -50,16 +50,20 @@ class ManifestLoader(yaml.SafeLoader):
         """Validate explicit tags before PyYAML's YAML 1.1 constructors see them."""
         value = super().construct_scalar(node)
         tag = node.tag.removeprefix("tag:yaml.org,2002:")
-        if tag == "int":
-            if self._decimal.fullmatch(value):
-                # The inherited constructor treats a leading zero as octal.
-                return str(int(value, 10))
-            if self._based.fullmatch(value):
-                return str(int(value, 0))
-        elif tag == "float":
-            if self._special.fullmatch(value) or (
-                self._real.fullmatch(value) and math.isfinite(float(value))
-            ):
+        if tag == "int" and (self._decimal.fullmatch(value) or self._based.fullmatch(value)):
+            # The inherited constructor treats a leading zero as octal.
+            number = int(value, 10 if self._decimal.fullmatch(value) else 0)
+            try:
+                float(number)
+            except OverflowError as error:
+                raise yaml.YAMLError(f"!!int overflow at {node.start_mark}") from error
+            return str(number)
+        if tag == "float":
+            if self._special.fullmatch(value):
+                return value
+            if self._real.fullmatch(value):
+                if not math.isfinite(float(value)):
+                    raise yaml.YAMLError(f"!!float overflow at {node.start_mark}")
                 return value
         elif tag == "bool" and self._boolean.fullmatch(value):
             return value

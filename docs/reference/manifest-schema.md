@@ -52,7 +52,8 @@ them as strings, including identifiers with leading zeros. Mapping keys must be 
 For example, use `{"001": 64, "false": 0.2}` to preserve those parameter names.
 Both block and flow mappings support YAML merges. Explicit scalar tags follow YAML
 core rules. `!!int 012` means decimal 12, `0o12` means octal 12 (decimal 10), and
-`!!bool 0` is invalid. Each artifact role must be a unique, nonempty string.
+`!!bool 0` is invalid. Quote overflowing numbers such as `"1e999"` to store them as text.
+Each artifact role must be a unique, nonempty string.
 In Python the artifact mapping key must equal the file's declared role.
 
 - A dataset requires `kind: dataset` and string arrays `domains`, `tasks`, `splits`,
