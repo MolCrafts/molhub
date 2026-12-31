@@ -14,3 +14,5 @@ export {
 } from "./manifest.js";
 export { Registry, type SearchQuery } from "./registry.js";
 export type * from "./types.js";
+export { ArtifactFamily, type FamilyVersion } from "./family.js";
+export { VersionComparison, type MetadataChange } from "./comparison.js";

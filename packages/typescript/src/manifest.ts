@@ -208,5 +208,13 @@ export function toRegistryEntry(document: ManifestDocument): RegistryEntry {
 }
 
 export function compareCodePoints(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
+  let offset = 0;
+  while (offset < left.length && offset < right.length) {
+    const a = left.codePointAt(offset);
+    const b = right.codePointAt(offset);
+    if (a === undefined || b === undefined) break;
+    if (a !== b) return a < b ? -1 : 1;
+    offset += a > 0xffff ? 2 : 1;
+  }
+  return Math.sign(left.length - right.length);
 }

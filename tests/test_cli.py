@@ -910,3 +910,16 @@ class TestInfoOnAWholeViewDataset:
         the beginning; describing a dataset that now downloads is not the place
         to start printing stack frames at users."""
         assert "Traceback" not in runner.invoke(app, ["info", "qm9@v2", *idx]).output
+
+
+class TestFamilyCommands:
+    def test_navigation_text(self, registry_dir):
+        result = runner.invoke(
+            app, ["versions", "dataset:molcrafts/qm9", "--registry", str(registry_dir)]
+        )
+        assert result.exit_code == 0
+        assert "dataset:molcrafts/qm9@v2  head (numeric)" in result.stdout
+
+    @pytest.mark.parametrize("args", [["compare", "a@2"], ["versions", "a", "b"]])
+    def test_rejects_bad_arity(self, args):
+        assert runner.invoke(app, args).exit_code == 2

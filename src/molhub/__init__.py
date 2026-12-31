@@ -27,9 +27,11 @@ Splitting is :class:`~molhub.dataset.protocol.SubsetDataset`, like PyTorch.
 from pathlib import Path
 
 from molhub._version import __version__
+from molhub.comparison import FamilyMismatch, MetadataChange, VersionComparison
 from molhub.coordinate import InvalidCoordinate
 from molhub.dataset.definition import UnknownDataset
 from molhub.dataset.protocol import SubsetDataset, assignment
+from molhub.family import ArtifactFamily, FamilyVersion
 from molhub.loader import (
     AllLocatorsFailed,
     AmbiguousRevision,
@@ -71,6 +73,11 @@ __all__ = [
     "Artifact",
     "Manifest",
     "Registry",
+    "ArtifactFamily",
+    "FamilyVersion",
+    "FamilyMismatch",
+    "MetadataChange",
+    "VersionComparison",
 ]
 
 

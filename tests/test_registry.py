@@ -157,3 +157,19 @@ class TestRegistrySearch:
 
     def test_iteration_matches_unfiltered_search(self, registry):
         assert list(registry) == registry.search()
+
+
+class TestRegistryFamilies:
+    def test_empty_registry(self):
+        registry = Registry()
+        assert registry.families() == []
+        with pytest.raises(UnknownArtifact):
+            registry.family("model:lab/a", "2")
+
+    def test_missing_pin_uses_navigation_order(self, tmp_path):
+        for label in ("10", "beta", "2"):
+            (tmp_path / f"{label}.yaml").write_text(manifest_yaml(version=label))
+        registry = Registry.load(tmp_path)
+        with pytest.raises(UnknownArtifact, match="beta, 2, 10"):
+            registry.get("qm9@missing")
+        assert registry.get("qm9@2").coordinate.version == "2"

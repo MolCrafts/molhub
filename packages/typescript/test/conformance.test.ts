@@ -9,6 +9,7 @@ import {
   AllLocatorsFailed,
   Coordinate,
   Digest,
+  FamilyMismatch,
   Fetcher,
   FileStore,
   InvalidCoordinate,
@@ -18,6 +19,7 @@ import {
   Registry,
   type Source,
   Sources,
+  UnknownArtifact,
   digestBytes,
 } from "../src/node.js";
 
@@ -32,7 +34,10 @@ afterEach(async () => {
   );
 });
 
+const registered = new Set<string>();
+
 function vector(name: string): VectorCase {
+  registered.add(name);
   return yaml.load(requireText(path.join(vectorRoot, name))) as VectorCase;
 }
 
@@ -128,8 +133,54 @@ describe("registry conformance", () => {
         expect(registry.resolve(testCase.coordinate).coordinate).toBe(testCase.expect.coordinate);
         return;
       }
-      const result = registry.search({ kind: testCase.kind, query: testCase.query });
+      expect(testCase.action).toBe("search");
+      const result = registry.search({
+        kind: testCase.kind,
+        query: testCase.query,
+      });
       expect(result.map((entry) => entry.coordinate)).toEqual(testCase.expect.coordinates);
+    });
+  }
+});
+
+describe("family conformance", () => {
+  const document = vector("family_versions.yaml");
+  const registry = new Registry(document.registry as MolhubRegistry);
+  for (const c of document.cases) {
+    it(c.name, () => {
+      let actual: unknown;
+      try {
+        switch (c.action) {
+          case "families":
+            actual = registry.families();
+            break;
+          case "family":
+            actual = registry.family(c.family, c.head);
+            break;
+          case "versions":
+            actual = registry.versions(c.family);
+            break;
+          case "compare":
+            actual = registry.compare(c.left, c.right);
+            break;
+          case "search":
+            actual = registry.search().map((entry) => entry.coordinate);
+            break;
+          default:
+            throw new Error(c.action);
+        }
+      } catch (error) {
+        if (
+          !(
+            error instanceof InvalidCoordinate ||
+            error instanceof UnknownArtifact ||
+            error instanceof FamilyMismatch
+          )
+        )
+          throw error;
+        actual = { error: error.code };
+      }
+      expect(actual).toEqual(c.expect);
     });
   }
 });
@@ -180,8 +231,7 @@ describe("fallback conformance", () => {
 
 it("collects every language-neutral vector case", async () => {
   const names = (await readdir(vectorRoot)).filter((name) => name.endsWith(".yaml"));
-  const expected = names.reduce((total, name) => total + cases(name).length, 0);
-  expect(expected).toBe(24);
+  expect([...registered].sort()).toEqual(names.sort());
 });
 
 it("the runner rejects an intentionally wrong expectation", () => {
@@ -200,7 +250,10 @@ async function temporaryDirectory(): Promise<string> {
 
 async function countFiles(root: string): Promise<number> {
   try {
-    const entries = await readdir(root, { withFileTypes: true, recursive: true });
+    const entries = await readdir(root, {
+      withFileTypes: true,
+      recursive: true,
+    });
     return entries.filter((entry) => entry.isFile()).length;
   } catch {
     return 0;

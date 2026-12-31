@@ -164,3 +164,14 @@ class TestExtensibility:
         )
         assert hub.resolve("dataset:someone-else/mydata@1").coordinate.name == "mydata"
         assert hub.fetch("dataset:someone-else/mydata@1", roles=["main"])["main"].exists()
+
+
+class TestFamilyNavigation:
+    def test_family_is_not_a_pin(self, hub):
+        group = hub.registry.family("dataset:molcrafts/qm9")
+        assert group.head_coordinate == "dataset:molcrafts/qm9@v2"
+        assert hub.registry.compare("qm9@v2", group.head_coordinate).changes == []
+        for operation in (hub.resolve, hub.fetch):
+            with pytest.raises(InvalidCoordinate):
+                operation(group.family)
+        assert hub.source_stub.network_calls == 0

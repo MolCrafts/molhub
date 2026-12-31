@@ -1,9 +1,12 @@
 import type { ValidateFunction } from "ajv";
 
+import { VersionComparison } from "./comparison.js";
 import { Coordinate } from "./coordinate.js";
 import type { ArtifactKind } from "./coordinate.js";
-import { InvalidManifest, UnknownArtifact } from "./errors.js";
+import { InvalidCoordinate, InvalidManifest, UnknownArtifact } from "./errors.js";
+import { ArtifactFamily } from "./family.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
+import { compareCodePoints } from "./manifest.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
 export interface SearchQuery {
@@ -40,7 +43,7 @@ export class Registry {
       }
       if (seen.has(entry.coordinate))
         throw new InvalidManifest(`Registry contains ${entry.coordinate} twice.`);
-      if (previous !== undefined && compare(previous, entry.coordinate) > 0) {
+      if (previous !== undefined && compareCodePoints(previous, entry.coordinate) > 0) {
         throw new InvalidManifest("Registry entries are not ordered by coordinate.");
       }
       seen.add(entry.coordinate);
@@ -52,18 +55,45 @@ export class Registry {
     const coordinate = typeof value === "string" ? Coordinate.parse(value) : value;
     const entry = this.#byCoordinate.get(coordinate.canonical);
     if (entry) return entry;
-    const versions = this.entries
-      .filter(
-        (candidate) =>
-          Coordinate.parse(candidate.coordinate).unversioned === coordinate.unversioned,
-      )
-      .map((candidate) => candidate.version)
-      .sort(compare);
+    const versions = this.versions(coordinate.unversioned);
     throw new UnknownArtifact(
       versions.length > 0
         ? `${coordinate.canonical} is not registered. Available versions: ${versions.join(", ")}.`
         : `${coordinate.canonical} is not registered.`,
     );
+  }
+
+  /** Derive every family without reordering the aggregate. */
+  families(): ArtifactFamily[] {
+    const groups = new Map<string, string[]>();
+    for (const entry of this.entries) {
+      const id = entry.coordinate.slice(0, entry.coordinate.lastIndexOf("@"));
+      const labels = groups.get(id);
+      if (labels) labels.push(entry.version);
+      else groups.set(id, [entry.version]);
+    }
+    return [...groups]
+      .sort(([a], [b]) => compareCodePoints(a, b))
+      .map(([id, labels]) => new ArtifactFamily(id, labels));
+  }
+
+  /** Return null for an absent family. An explicit head must exist. */
+  family(id: string, head?: string): ArtifactFamily | null {
+    if (Coordinate.parse(`${id}@0`).unversioned !== id)
+      throw new InvalidCoordinate("Expected kind:namespace/name.");
+    const prefix = `${id}@`;
+    const labels = this.entries
+      .filter((entry) => entry.coordinate.startsWith(prefix))
+      .map((entry) => entry.version);
+    return labels.length || head !== undefined ? new ArtifactFamily(id, labels, head) : null;
+  }
+
+  versions(id: string): string[] {
+    return this.family(id)?.versions.map((pin) => pin.label) ?? [];
+  }
+
+  compare(left: string | Coordinate, right: string | Coordinate): VersionComparison {
+    return new VersionComparison(this.resolve(left), this.resolve(right));
   }
 
   search(filters: SearchQuery = {}): RegistryEntry[] {
@@ -72,7 +102,7 @@ export class Registry {
       .filter((entry) => filters.kind === undefined || entry.kind === filters.kind)
       .filter((entry) => !query || searchable(entry).includes(query))
       .slice()
-      .sort((left, right) => compare(left.coordinate, right.coordinate));
+      .sort((left, right) => compareCodePoints(left.coordinate, right.coordinate));
   }
 }
 
@@ -87,8 +117,4 @@ function searchable(entry: RegistryEntry): string {
   ]
     .join("\n")
     .toLocaleLowerCase();
-}
-
-function compare(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }

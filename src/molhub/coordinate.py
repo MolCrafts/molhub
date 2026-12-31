@@ -34,6 +34,8 @@ _VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 class InvalidCoordinate(ValueError):
     """A coordinate string does not match ``kind:namespace/name@version``."""
 
+    code = "invalid_coordinate"
+
 
 @dataclass(frozen=True)
 class Coordinate:

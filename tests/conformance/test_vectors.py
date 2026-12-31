@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
+from molhub.comparison import FamilyMismatch
 from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.manifest import InvalidManifest, Manifest
-from molhub.registry import Registry
+from molhub.registry import Registry, UnknownArtifact
 from molhub.sources import (
     AllLocatorsFailed,
     BadStatus,
@@ -94,20 +96,49 @@ def test_manifest_vectors(case: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize("case", _cases("registry.yaml"))
 def test_registry_vectors(case: dict[str, Any]) -> None:
-    source = _document("registry.yaml")
+    registry = _registry("registry.yaml")
+    if case["action"] == "resolve":
+        assert registry.get(case["coordinate"]).coordinate.canonical == case["expect"]["coordinate"]
+    else:
+        assert case["action"] == "search"
+        result = registry.search(kind=case.get("kind"), query=case.get("query"))
+        coordinates = [manifest.coordinate.canonical for manifest in result]
+        assert coordinates == case["expect"]["coordinates"]
+
+
+def _registry(name: str) -> Registry:
+    source = _document(name)
     manifests = {
         entry["coordinate"]: Manifest.from_mapping(
             {key: value for key, value in entry.items() if key != "coordinate"}
         )
         for entry in source["registry"]["entries"]
     }
-    registry = Registry(manifests)
-    if case["action"] == "resolve":
-        assert registry.get(case["coordinate"]).coordinate.canonical == case["expect"]["coordinate"]
-    else:
-        result = registry.search(kind=case.get("kind"), query=case.get("query"))
-        coordinates = [manifest.coordinate.canonical for manifest in result]
-        assert coordinates == case["expect"]["coordinates"]
+    return Registry(manifests)
+
+
+@pytest.mark.parametrize("case", _cases("family_versions.yaml"))
+def test_family_vectors(case: dict[str, Any]) -> None:
+    registry = _registry("family_versions.yaml")
+    actual: object
+    try:
+        match case["action"]:
+            case "families":
+                actual = [asdict(group) for group in registry.families()]
+            case "family":
+                group = registry.family(case["family"], case.get("head"))
+                actual = asdict(group) if group else None
+            case "versions":
+                actual = list(registry.versions(case["family"]))
+            case "compare":
+                actual = asdict(registry.compare(case["left"], case["right"]))
+            case "search":
+                actual = [entry.coordinate.canonical for entry in registry.search()]
+            case _:
+                pytest.fail(case["action"])
+    except (InvalidCoordinate, UnknownArtifact, FamilyMismatch) as error:
+        actual = {"error": error.code}
+    assert actual == case["expect"]
 
 
 class _VectorSource:
@@ -164,6 +195,7 @@ def test_every_vector_case_is_collected() -> None:
             "cache_layout.yaml",
             "manifest.yaml",
             "registry.yaml",
+            "family_versions.yaml",
             "fallback.yaml",
         )
     )

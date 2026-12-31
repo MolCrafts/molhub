@@ -90,3 +90,15 @@ describe("ManifestValidator", () => {
     expect(result.ok).toBe(false);
   });
 });
+
+it("orders roles by scalar value across the BMP boundary", () => {
+  const artifacts = ["😀", "\uE000"].map((role) => ({
+    ...DOCUMENT.artifacts[0],
+    role,
+    locators: ["zenodo://1/a"],
+  }));
+  expect(toRegistryEntry({ ...DOCUMENT, artifacts }).artifacts.map((a) => a.role)).toEqual([
+    "\uE000",
+    "😀",
+  ]);
+});
