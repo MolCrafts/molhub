@@ -247,7 +247,7 @@ PINNED_COUNTS = {
     "manifest.yaml": 49,
     "registry.yaml": 10,
     "project_intent.yaml": 39,
-    "project-lock.yaml": 103,
+    "project-lock.yaml": 122,
     "registry-snapshots.yaml": 25,
     "http-locators.yaml": 32,
     "fallback.yaml": 16,

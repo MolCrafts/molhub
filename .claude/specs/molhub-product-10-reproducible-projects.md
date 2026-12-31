@@ -117,10 +117,14 @@ Phase 1 实现 intent、lock 和离线 status。当前封闭格式见
   的凭据名和明文赋值（如 db_secret=demo、password: demo）。分词器的 mask_token、additional_special_token、
   use_cls_token 等特殊符号设置除外。允许 token_count、activation、50%Fe、key=energy。
   禁止 on_、on- 或 onXxx 事件回调，以及 hook、callback、script、command 等执行字段，
-  包括带阶段前缀的 pre_train_script。布尔型 on_the_fly 等预处理开关不构成事件回调。仅对 URL 片段
+  包括带阶段前缀的 pre_train_script、pre_train_script_path 及其连字符和驼峰写法。
+  拒绝参数、引号或赋值中的绝对路径和目录穿越、local:/// 绝对定位符、
+  命令行凭据参数与 shell 凭据默认赋值。布尔型 on_the_fly 等预处理开关不构成事件回调。仅对 URL 片段
   解码检查凭据和签名，不要求 URL 前有空格或单词边界。解析新候选时先校验并
   分离查询结果的结构，按坐标解析所有角色后才检查候选安全性。
   首次加载不能覆盖并发 update 或 rollback 已发布的 registry 和 revision。
+  Node 只公开已冻结的 registry 与 metadata 配对。远程首次加载未完成或失败时，
+  离线 status 立即报告 registry_available=false、revision_changed=null，不推断缺失 pin。
   禁止保留设备名、尾点或尾空格、locator 首尾空白和控制字符。
   plugin.entry_points 仅作声明，永不执行。先拒绝非法 UTF-8 和重复键，随后
   检查安全性和 schema，再验证 pin、角色、checkpoint 引用和 cache 路径。

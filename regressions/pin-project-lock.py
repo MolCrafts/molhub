@@ -115,6 +115,9 @@ def violation(text):
             "serviceSecret",
             "db_passwd",
             "pre_train_script",
+            "pre_train_script_path",
+            "post-fit-script-path",
+            "preTrainScriptPath",
             "afterFitCommand",
             "pre_train_cmd",
             "auth_key",
@@ -145,6 +148,17 @@ def violation(text):
             if isinstance(value, str) and any(
                 name in unquote(value)
                 for name in (
+                    "checkpoint=/home/alice/models/best.pt",
+                    "--output=../results",
+                    "trainer --output '../results'",
+                    'checkpoint="/home/alice/best.pt"',
+                    "--output=C:\\models\\best.pt",
+                    "redirect to /tmp/checkpoint",
+                    "--token demo",
+                    "--password demo",
+                    "train --api-key 'demo'",
+                    "${DB_SECRET:=demo}",
+                    "${TOKEN:-demo}",
                     "access_key=",
                     "password=",
                     "db_secret=",
@@ -164,6 +178,8 @@ def violation(text):
             for url in file["locators"]:
                 if url.startswith("zenodo://") and not url.split("/")[2].isdigit():
                     return "invalid_lock"
+                if url.startswith("local:///"):
+                    return "unsafe_lock"
                 if "@" in url or "?" in url or url != url.strip():
                     return "unsafe_lock"
     raise AssertionError("missing negative control")

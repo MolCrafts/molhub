@@ -695,3 +695,96 @@ cases:
   action: admission
   old: '"zero"'
   new: '"transcript":"rna","zero"'
+- name: execution pre_train_script_path
+  action: admission
+  old: '"activation"'
+  new: '"pre_train_script_path"'
+  error: unsafe_lock
+- name: execution post-fit-script-path
+  action: admission
+  old: '"activation"'
+  new: '"post-fit-script-path"'
+  error: unsafe_lock
+- name: execution preTrainScriptPath
+  action: admission
+  old: '"activation"'
+  new: '"preTrainScriptPath"'
+  error: unsafe_lock
+- name: checkpoint assignment
+  action: admission
+  old: relu
+  new: checkpoint=/home/alice/models/best.pt
+  error: unsafe_lock
+- name: traversal option
+  action: admission
+  old: relu
+  new: --output=../results
+  error: unsafe_lock
+- name: quoted traversal
+  action: admission
+  old: relu
+  new: trainer --output '../results'
+  error: unsafe_lock
+- name: quoted checkpoint
+  action: admission
+  old: relu
+  new: checkpoint=\"/home/alice/best.pt\"
+  error: unsafe_lock
+- name: embedded drive
+  action: admission
+  old: relu
+  new: --output=C:\\models\\best.pt
+  error: unsafe_lock
+- name: embedded prose path
+  action: admission
+  old: relu
+  new: redirect to /tmp/checkpoint
+  error: unsafe_lock
+- name: token option
+  action: admission
+  old: relu
+  new: --token demo
+  error: unsafe_lock
+- name: password option
+  action: admission
+  old: relu
+  new: --password demo
+  error: unsafe_lock
+- name: quoted credential option
+  action: admission
+  old: relu
+  new: train --api-key 'demo'
+  error: unsafe_lock
+- name: shell credential default
+  action: admission
+  old: relu
+  new: ${DB_SECRET:=demo}
+  error: unsafe_lock
+- name: shell token fallback
+  action: admission
+  old: relu
+  new: ${TOKEN:-demo}
+  error: unsafe_lock
+- name: local absolute locator
+  action: admission
+  old: zenodo://1/config.json
+  new: local:///mnt/data/qm9
+  error: unsafe_lock
+- name: remote file argument
+  action: admission
+  old: relu
+  new: --input https://example.org/models/run.pt
+- name: tokenizer argument
+  action: admission
+  old: relu
+  new: --mask-token [MASK] --ratio=50%Fe
+- name: remote pinned locator
+  action: admission
+  old: zenodo://1/config.json
+  new: hf://team/model@abcdef1234567890/config.json
+- name: path and absent role
+  action: precedence
+  old: relu
+  new: checkpoint=/home/alice/models/best.pt
+  missing: weights
+  error: unknown_role

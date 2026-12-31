@@ -353,7 +353,12 @@ signed URLs and execution hooks. For example, `aws_session_token` and
 in `token`, `secret`, `auth_key`, `secret_key` or `account_key`, plaintext assignments
 such as `db_secret=demo` and `password: demo`, and execution fields such as
 `pre_train_script`, `on_log` and `onEvaluate`.
-They inspect URL escapes even when a link immediately follows non-English
+Checks also cover quoted arguments, shell defaults and script paths. For
+example, `checkpoint=/home/alice/best.pt`, `--output=../results`,
+`--token demo`, `${DB_SECRET:=demo}` and `pre_train_script_path` are unsafe.
+A machine-local locator such as `local:///mnt/data/qm9` cannot be shared.
+Use a portable, pinned remote locator instead. The checks inspect URL escapes
+even when a link immediately follows non-English
 text. Tokenizer settings such as `mask_token`, `additional_special_token`
 and `use_cls_token` are preserved alongside `token_count`, `activation` and
 boolean preprocessing flags such as `on_the_fly`. Pin and role errors
@@ -364,7 +369,11 @@ lock's bytes and modification time. The TypeScript registry and Python
 aggregate evidence accessors return detached views, so editing a result
 cannot change the selected evidence.
 
-`status` reports JSON without network requests. Check `intent_present`,
+`status` reports JSON without network requests. While a Node client is
+loading a remote catalog, status returns `registry_available: false` and
+`revision_changed: null` immediately. It reports no missing pins until
+the catalog is available. A failed load leaves status usable offline.
+Check `intent_present`,
 `lock_present`, `registry_available`, `locked_revision` and `available_revision`
 first. `revision_changed` compares the two revision values, including transitions
 to or from `null`. It is `null` if the lock or registry is unavailable.

@@ -161,7 +161,11 @@ try {
 `await locker.read()` returns `null` if absent. Use
 `await locker.lock(hub.snapshots, { refresh: true })` for revision changes.
 `hub.snapshots.local` captures the registry and its metadata together, even
-during rollback. It returns `undefined` for an unloaded remote source.
+during rollback. Both `selected` and `local` expose frozen selections and
+metadata. Registry lookups return detached evidence. Explicit and bundled
+registries always have null metadata. For a remote source, `local` returns
+`undefined` until a load succeeds. Offline status never waits for that
+load. A failed load can be retried by reading `selected` again.
 See [update and status rules](../guides/finding-and-fetching.md#lock-a-project-and-inspect-differences).
 
 `Registry` detaches its input at admission. `entries`, `search()`, `resolve()`,
@@ -179,5 +183,7 @@ Imported and candidate locks distinguish `invalid_lock` for malformed
 evidence from `unsafe_lock` for prohibited paths, credentials or hooks.
 Both parsing and resolution reject
 `db_secret` and `pre_train_script` while preserving `additional_special_token`
-and boolean `on_the_fly` settings. Admission precedes drift and refresh checks. Rejection preserves the old
+and boolean `on_the_fly` settings. Embedded local paths, `local:///` locators,
+script-path fields and credentials supplied as command arguments or shell
+defaults also raise `unsafe_lock`. Admission precedes drift and refresh checks. Rejection preserves the old
 lock bytes and modification time.

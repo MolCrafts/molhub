@@ -33,11 +33,14 @@ _TOKENIZER = re.compile(
 )
 _EVENT = re.compile(r"^(?:[Oo][Nn][_.-]|on[A-Z])")
 _ASSIGNMENT = re.compile(
-    r"""(?<![a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)["']?\s*(?:=|:(?!//))(?=\s*[^=\s])"""
+    r"""(?<![a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)["']?\s*(?::?=|:(?!//))(?=\s*[^=\s])"""
 )
+_ARGUMENT = re.compile(r"""(?:^|[\s"'=,;])--?([a-zA-Z0-9_.-]+)(?=["']?\s+\S)""")
 # Preserve word boundaries for script (e.g. transcript is scientific evidence).
 _EXECUTION = re.compile(
-    r"(?:^|[^a-z0-9])(?:scripts?|commands?|cmd|exec|execute|executable|shell|entrypoint)$", re.I
+    r"(?:^|[^a-z0-9])(?:scripts?|commands?|cmd|exec|execute|executable|shell|entrypoint)"
+    r"(?:[_.-]?(?:path|file)s?)?$",
+    re.I,
 )
 _HOOK = re.compile(
     r"[a-z0-9]*(?:hook|callback)s?|on(?:sanity|optimizer|eval|log|train|test|validat(?:e|ion)|predict|fit|save|load|"
@@ -46,7 +49,13 @@ _HOOK = re.compile(
     r"(?:script|command)s?|exec(?:ute|utable)?|shell|entrypoint"
     r"|(?:pre|post|on)(?:install|load|download|fetch|sync)|trustremotecode|remotecode|pythoncode|cmd"
 )
-_PATH = re.compile(r"^(?:[/\\]|[a-zA-Z]:[/\\]|~[/\\])|(?:^|[/\\])\.\.(?:[/\\]|$)")
+# An option value may start after a quote or assignment, not just at byte zero.
+# Keep the two slashes of a remote scheme outside the path boundary.
+_PATH = re.compile(
+    r"""(?:^|[\s=,;"'(\[]|:(?!//))(?:[/\\](?!\s)|[a-zA-Z]:[/\\](?!/)|~[/\\]|file:|local:///)|"""
+    r"""(?:^|[/\\\s=,;:"'(\[])\.\.(?:[/\\\s,;"')\]]|$)""",
+    re.I,
+)
 _URL = re.compile(r"(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*://[^\s]+")
 _AUTH = re.compile(
     r"://[^/\s?#]*@|[?&;#](?:[^=&\s]*(?:token|signature|credential|secret|password|"
@@ -105,7 +114,11 @@ class LockJson:
 
     @classmethod
     def _unsafe_assignment(cls, text: str) -> bool:
-        return any(cls._unsafe_field(m[1]) for m in _ASSIGNMENT.finditer(text))
+        return any(
+            cls._unsafe_field(match[1])
+            for pattern in (_ASSIGNMENT, _ARGUMENT)
+            for match in pattern.finditer(text)
+        )
 
     @classmethod
     def check(cls, value: Any, *, safety: bool = True) -> None:
@@ -134,7 +147,6 @@ class LockJson:
                     or cls._unsafe_assignment(url)
                     or _PATH.search(url)
                     or "\0" in url
-                    or url.lower().startswith("file:")
                 ):
                     raise ProjectError("unsafe_lock")
             text = value
@@ -143,7 +155,6 @@ class LockJson:
                 or re.search(r"(?:^|\s)bearer\s+\S", text, re.I)
                 or re.search(r"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----", text)
                 or "\0" in text
-                or text.lower().startswith("file:")
             ):
                 raise ProjectError("unsafe_lock")
         elif value is not None and (

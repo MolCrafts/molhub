@@ -24,10 +24,11 @@ const secret =
 const tokenizer =
   /^(?:use|add)?(?:additional(?:special)?|mask|pad|cls|sep|unk|bos|eos|sos|special|decoderstart|start|end|blank|replacement|image|audio|video)token$/;
 const event = /^(?:[Oo][Nn][_.-]|on[A-Z])/;
-const assignment = /(?<![a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)["']?\s*(?:=|:(?!\/\/))(?=\s*[^=\s])/g;
+const assignment = /(?<![a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)["']?\s*(?::?=|:(?!\/\/))(?=\s*[^=\s])/g;
+const argument = /(?:^|[\s"'=,;])--?([a-zA-Z0-9_.-]+)(?=["']?\s+\S)/g;
 // Preserve word boundaries for script (e.g. transcript is scientific evidence).
 const execution =
-  /(?:^|[^a-z0-9])(?:scripts?|commands?|cmd|exec|execute|executable|shell|entrypoint)$/i;
+  /(?:^|[^a-z0-9])(?:scripts?|commands?|cmd|exec|execute|executable|shell|entrypoint)(?:[_.-]?(?:path|file)s?)?$/i;
 const hook =
   /^(?:[a-z0-9]*(?:hook|callback)s?|on(?:sanity|optimizer|eval|log|train|test|validat(?:e|ion)|predict|fit|save|load|checkpoint|batch|epoch|step|before|after|exception|init)[a-z0-9]*|(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell|train|fit)?(?:script|command)s?|exec(?:ute|utable)?|shell|entrypoint|(?:pre|post|on)(?:install|load|download|fetch|sync)|trustremotecode|remotecode|pythoncode|cmd)$/;
 
@@ -44,13 +45,17 @@ function unsafeField(name: string, value?: unknown): boolean {
 }
 
 function unsafeAssignment(text: string): boolean {
-  for (const match of text.matchAll(assignment)) {
-    if (unsafeField(match[1] ?? "")) return true;
+  for (const pattern of [assignment, argument]) {
+    for (const match of text.matchAll(pattern)) {
+      if (unsafeField(match[1] ?? "")) return true;
+    }
   }
   return false;
 }
 
-const localPath = /^(?:[/\\]|[a-zA-Z]:[/\\]|~[/\\])|(?:^|[/\\])\.\.(?:[/\\]|$)/;
+// Match argument boundaries without treating a remote scheme as an absolute path.
+const localPath =
+  /(?:^|[\s=,;"'(\[]|:(?!\/\/))(?:[\/\\](?!\s)|[a-zA-Z]:[\/\\](?!\/)|~[\/\\]|file:|local:\/\/\/)|(?:^|[\/\\\s=,;:"'(\[])\.\.(?:[\/\\\s,;"')\]]|$)/i;
 const auth =
   /:\/\/[^/\s?#]*@|[?&;#](?:[^=&\s]*(?:token|signature|credential|secret|password|(?:api|access|auth|secret|account)[_-]?key(?:[_-]?id)?)|sig|key|auth|authorization|policy|key-pair-id)=/i;
 const badName = /[/\\:*?"<>|\p{Cc}]|[. ]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu;
@@ -96,13 +101,7 @@ export function checkLockValue(value: unknown, safety = true): void {
     // Decode URL spans only. Scientific descriptions can contain literal percentages.
     for (const match of value.matchAll(/(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s]+/g)) {
       const url = decode(match[0]);
-      if (
-        auth.test(url) ||
-        unsafeAssignment(url) ||
-        localPath.test(url) ||
-        url.includes("\0") ||
-        /^file:/i.test(url)
-      )
+      if (auth.test(url) || unsafeAssignment(url) || localPath.test(url) || url.includes("\0"))
         throw new ProjectError("unsafe_lock");
     }
     const text = value;
@@ -110,8 +109,7 @@ export function checkLockValue(value: unknown, safety = true): void {
       localPath.test(text) ||
       /(?:^|\s)bearer\s+\S/i.test(text) ||
       /-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----/.test(text) ||
-      text.includes("\0") ||
-      /^file:/i.test(text)
+      text.includes("\0")
     )
       throw new ProjectError("unsafe_lock");
   } else if (value !== null && typeof value !== "boolean" && !Number.isFinite(value))

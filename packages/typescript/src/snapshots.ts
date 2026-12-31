@@ -8,8 +8,8 @@ import { type Metadata, type Snapshot, SnapshotStore } from "./snapshot-store.js
 import type { MolhubRegistry } from "./types.js";
 
 interface Selection {
-  registry: Registry;
-  metadata: Metadata | null;
+  readonly registry: Registry;
+  readonly metadata: Readonly<Metadata> | null;
 }
 
 /** Keep one consistent selection until this client updates or rolls back. */
@@ -17,7 +17,11 @@ export class Snapshots {
   private readonly input: MolhubRegistry | string | undefined;
   private readonly remote: boolean;
   private readonly base: string;
-  private selection: Promise<Selection> | undefined;
+  private selection: Selection | undefined;
+  private pending: Promise<Selection> | undefined;
+  private publication = Promise.resolve();
+  private nextSwitch = 0;
+  private committedSwitch = 0;
 
   constructor(
     private readonly store: SnapshotStore,
@@ -67,16 +71,25 @@ export class Snapshots {
     }
   }
 
-  get selected() {
-    if (!this.selection) {
-      const pending = this.load();
-      this.selection = pending;
-      // A failed lookup has no representation to reuse on the next call.
-      pending.catch(() => {
-        if (this.selection === pending) this.selection = undefined;
-      });
-    }
+  private commit({ registry, metadata }: Selection): Selection {
+    // Registry exposes detached evidence. Also protect its methods and provenance.
+    Object.freeze(registry);
+    this.selection = Object.freeze({
+      registry,
+      metadata: metadata && Object.freeze({ ...metadata }),
+    });
     return this.selection;
+  }
+
+  get selected(): Promise<Selection> {
+    if (this.selection) return Promise.resolve(this.selection);
+    // An update or rollback can commit while the first read is in flight.
+    this.pending ??= this.load()
+      .then((loaded) => this.selection ?? this.commit(loaded))
+      .finally(() => {
+        this.pending = undefined;
+      });
+    return this.pending;
   }
 
   private async alias(meta: Metadata | null) {
@@ -89,7 +102,8 @@ export class Snapshots {
 
   /** Capture local evidence and provenance together without starting a remote read. */
   get local() {
-    return this.remote ? this.selection : this.selected;
+    if (this.remote && !this.selection) return undefined;
+    return this.selected;
   }
 
   /** Ordinary status never loads a remote input. Only check reads the alias. */
@@ -109,13 +123,24 @@ export class Snapshots {
     };
   }
 
-  private select(snapshot: Snapshot) {
-    if (this.input === undefined) this.selection = Promise.resolve(snapshot);
+  private async select(turn: number, publish: () => Promise<Snapshot>) {
+    // Downloads may overlap. Serialize the active pointer and in-memory selection
+    // together so a delayed download cannot reverse a newer successful rollback.
+    const next = this.publication.then(async () => {
+      if (turn < this.committedSwitch) return;
+      const snapshot = await publish();
+      if (this.input === undefined) this.commit(snapshot);
+      this.committedSwitch = turn;
+    });
+    // Propagate errors to this caller without blocking later publications.
+    this.publication = next.catch(() => undefined);
+    await next;
     return this.status();
   }
 
   /** Pin a full revision or revalidate the official current alias. */
   async update(pin?: string) {
+    const turn = ++this.nextSwitch;
     let revision = pin;
     if (revision !== undefined) SnapshotHTTP.revision(revision);
     if (this.input !== undefined) await this.status();
@@ -130,30 +155,30 @@ export class Snapshots {
         current?.metadata.revision === revision &&
         current.metadata.url === `${this.origin}/snapshots/${revision}/registry.json`
       )
-        return this.select(await this.store.revalidate(current, url, alias));
+        return this.select(turn, () => this.store.revalidate(current, url, result.reply));
     }
     const base = `${this.origin}/snapshots/${revision}/`;
     if (SnapshotHTTP.commit(await this.http.read(`${base}SOURCE_REVISION`, 128)) !== revision)
       throw new SnapshotError("revision_mismatch");
     const json = `${base}registry.json`;
     const data = await this.http.read(json);
-    return this.select(
-      await this.store.publish(data.body ?? new Uint8Array(), {
-        revision,
-        schema: REGISTRY_SCHEMA.$id,
-        url: json,
-        fetched_at: this.clock().toISOString(),
-        etag: data.etag,
-        alias: alias ? url : null,
-        alias_etag: alias?.etag ?? null,
-        alias_modified: alias?.modified ?? null,
-      }),
-    );
+    const metadata: Metadata = {
+      revision,
+      schema: REGISTRY_SCHEMA.$id,
+      url: json,
+      fetched_at: this.clock().toISOString(),
+      etag: data.etag,
+      alias: alias ? url : null,
+      alias_etag: alias?.etag ?? null,
+      alias_modified: alias?.modified ?? null,
+    };
+    return this.select(turn, () => this.store.publish(data.body ?? new Uint8Array(), metadata));
   }
 
   /** Restore a previously committed local generation without a request. */
   async rollback(revision: string) {
+    const turn = ++this.nextSwitch;
     if (this.input !== undefined) await this.status();
-    return this.select(await this.store.rollback(revision));
+    return this.select(turn, () => this.store.rollback(revision));
   }
 }

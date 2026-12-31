@@ -258,6 +258,8 @@ for symbol in ("ProjectManifest", "replaces(", "static resolve(", "static projec
     assert symbol not in parser, symbol
 
 
+subprocess.run(["node", str(Path(__file__).with_suffix(".mjs"))], check=True, timeout=15)
+
 with tempfile.TemporaryDirectory() as directory, HTTPServer(("127.0.0.1", 0), Requests) as server:
     for operation in ("update", "rollback"):
         first_load(Path(directory) / operation, operation)

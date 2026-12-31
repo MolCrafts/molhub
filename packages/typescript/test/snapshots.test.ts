@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, rs } from "@rstest/core";
 import { FileStore, Molhub } from "../src/node.js";
 import { SnapshotHTTP } from "../src/snapshot-http.js";
-import { SnapshotStore } from "../src/snapshot-store.js";
+import { type Snapshot, SnapshotStore } from "../src/snapshot-store.js";
+import { Snapshots } from "../src/snapshots.js";
 import { REGISTRY } from "./fixtures.js";
 
 let home: string;
@@ -231,3 +232,36 @@ it("bounds progress across redirects, retries and body reads", async () => {
   expect(calls).toBe(3);
   expect(signals.size).toBe(1);
 });
+
+it.each(["update", "rollback"])(
+  "keeps a %s selection over a stale first load",
+  async (operation) => {
+    let release!: (value: Snapshot) => void;
+    const current = new Promise<Snapshot>((resolve) => {
+      release = resolve;
+    });
+    const fresh = { registry: { size: 1 }, metadata: a };
+    const store = {
+      current: () => current,
+      publish: async () => fresh,
+      rollback: async () => fresh,
+    } as unknown as SnapshotStore;
+    const http = {
+      read: async (url: string) => ({ body: url.endsWith("json") ? raw : Buffer.from(a.revision) }),
+    } as unknown as SnapshotHTTP;
+    const snapshots = new Snapshots(store, http, undefined, "https://fixture.test");
+    const loading = snapshots.selected;
+    const result =
+      operation === "update"
+        ? await snapshots.update(a.revision)
+        : await snapshots.rollback(a.revision);
+    expect(result.revision).toBe(a.revision);
+    release({ registry: { size: 0 }, metadata: b } as unknown as Snapshot);
+    for (const view of [await loading, await snapshots.selected, await snapshots.local]) {
+      expect(view?.metadata?.revision).toBe(a.revision);
+      expect(view?.registry).toBe(fresh.registry);
+      expect(Object.isFrozen(view)).toBe(true);
+      expect(Object.isFrozen(view?.metadata)).toBe(true);
+    }
+  },
+);

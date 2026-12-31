@@ -462,5 +462,7 @@ The locker validates the old lock before selecting a source. Selection preserves
 admission distinguishes malformed evidence (`invalid_lock`) from prohibited
 paths, credentials and hooks (`unsafe_lock`). Both parsing and resolution reject
 `db_secret` and `pre_train_script` while preserving `additional_special_token`
-and boolean `on_the_fly` settings. Admission precedes drift and
+and boolean `on_the_fly` settings. Embedded local paths, `local:///` locators,
+script-path fields and credentials supplied as command arguments or shell
+defaults also raise `unsafe_lock`. Admission precedes drift and
 refresh checks. Rejection leaves the previous lock and its mtime intact.
