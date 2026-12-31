@@ -59,7 +59,8 @@ class Fetcher:
         access.
 
         Args:
-            locators: Candidate sources, most-preferred first.
+            locators: Candidate sources, most-preferred first. Resolution trims
+                outer whitespace. Failures retain the original spelling.
             key: Cache key identifying this file — in practice a coordinate
                 plus a role, so re-fetching the same manifest entry is free.
             digest: The platform's published digest for this file, if it
@@ -88,7 +89,7 @@ class Fetcher:
         reasons: list[tuple[str, BaseException]] = []
         for candidate in locators:
             try:
-                locator = Locator.coerce(candidate)
+                locator = Locator.parse(str(candidate).strip())
                 return self._fetch_one(locator, key, expected, size)
             except (SourceError, OSError) as error:
                 reasons.append((str(candidate), error))

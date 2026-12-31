@@ -40,7 +40,8 @@ export class Fetcher {
 
     for (const text of locators) {
       try {
-        const locator = Locator.parse(text);
+        // Trim only for resolution. Failure reports retain the original spelling.
+        const locator = Locator.parse(text.trim());
         const remotes = await this.sources.for(locator).resolve(locator);
         const remote = remotes[0];
         if (!remote) throw new Error(`${locator} resolved to no files.`);

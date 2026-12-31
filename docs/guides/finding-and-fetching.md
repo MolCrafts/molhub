@@ -157,7 +157,8 @@ an `operation` (added, removed or changed), and `before` and `after` values.
 Missing evidence is null, including empty descriptions and licenses. Whitespace
 counts. Targets and source priorities retain their order. Added or removed
 roles include the entire declaration. Published digests and locator whitespace
-are compared as written. Editing a comparison result leaves registry evidence
+are compared as written. Fetch trims outer locator whitespace for resolution
+and retains the original spelling in errors. Editing a comparison result leaves registry evidence
 and fetch priority unchanged. Duplicate roles make a comparison invalid.
 On failure the commands exit 1 and write a JSON `error` to stderr for malformed
 inputs (`invalid_coordinate`), absent pins (`unknown_artifact`) or pins from
