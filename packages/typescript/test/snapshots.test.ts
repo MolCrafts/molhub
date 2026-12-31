@@ -18,6 +18,7 @@ afterEach(async () => {
 
 const raw = Buffer.from(JSON.stringify(REGISTRY));
 const a = {
+  schema: "https://molcrafts.org/schema/molhub/registry/1",
   revision: "a".repeat(40),
   url: "https://fixture.test/a",
   etag: null,
@@ -117,4 +118,18 @@ it("pins directly at the SDK origin without forwarding alias validators", async 
   await expect(hub.snapshots.update("../bad")).rejects.toThrow("invalid_revision");
   await expect(hub.snapshots.update(a.revision)).rejects.toThrow("revision_mismatch");
   expect(calls).toEqual([`https://fixture.test/snapshots/${a.revision}/SOURCE_REVISION`]);
+});
+
+it("drops validators on redirect and refuses a subsequent 304", async () => {
+  const validators: (string | null)[] = [];
+  const transport = new SnapshotHTTP(async (_, init) => {
+    validators.push(new Headers(init?.headers).get("If-None-Match"));
+    return validators.length === 1
+      ? Response.redirect("https://fixture.test/second")
+      : new Response(null, { status: 304 });
+  });
+  await expect(transport.read("https://fixture.test/", 128, '"old"')).rejects.toThrow(
+    "registry_http_error",
+  );
+  expect(validators).toEqual(['"old"', null]);
 });

@@ -55,6 +55,7 @@ from tempfile import NamedTemporaryFile
 from typing import Annotated, Optional
 
 import typer
+from typer.core import TyperGroup
 
 from molhub.config import config
 from molhub.conveyor import DEFAULT_BUDGET_BYTES, ConveyorError, default_ledger_path
@@ -70,7 +71,7 @@ from molhub.snapshot_errors import SnapshotError
 from molhub.sources import BlobStore, Digest, Fetcher, SourceError
 
 
-class _Commands(typer.core.TyperGroup):
+class _Commands(TyperGroup):
     """Normalize lifecycle failures at the CLI boundary."""
 
     def invoke(self, ctx):
@@ -83,12 +84,17 @@ class _Commands(typer.core.TyperGroup):
             InvalidCoordinate,
             AmbiguousRevision,
         ) as exc:
-            typer.echo(
-                f"{getattr(exc, 'code', 'invalid_manifest')}: {exc}"
-                if not isinstance(exc, SnapshotError)
-                else str(exc),
-                err=True,
-            )
+            if isinstance(exc, SnapshotError):
+                typer.echo(str(exc), err=True)
+            else:
+                code = (
+                    "unknown_artifact"
+                    if isinstance(exc, UnknownArtifact)
+                    else "invalid_manifest"
+                    if isinstance(exc, InvalidManifest)
+                    else "invalid_coordinate"
+                )
+                typer.echo(f"{code}: {exc}", err=True)
             raise typer.Exit(1) from exc
 
 
@@ -141,9 +147,15 @@ def main(ctx: typer.Context, offline: _Offline = False):
     ctx.obj = offline
 
 
-def _hub(registry: str | None, *, blobs: BlobStore | None = None, offline: bool = False) -> Molhub:
+def _hub(
+    ctx: typer.Context, registry: str | None, *, offline: bool = False, home: Path | None = None
+) -> Molhub:
     """Combine global and per-command offline flags."""
-    return Molhub(registry, offline=offline, fetcher=Fetcher(blobs=blobs) if blobs else None)
+    return Molhub(
+        registry,
+        offline=offline or ctx.obj,
+        fetcher=Fetcher(blobs=BlobStore(home)) if home is not None else None,
+    )
 
 
 @registry_app.command("status")
@@ -156,7 +168,7 @@ def registry_status(
 ):
     """Show local selection as JSON. --check queries the official current revision."""
     _apply_home(home)
-    typer.echo(json.dumps(_hub(registry, offline=offline or ctx.obj).snapshots.status(check=check)))
+    typer.echo(json.dumps(_hub(ctx, registry, offline=offline).snapshots.status(check=check)))
 
 
 @registry_app.command("update")
@@ -169,7 +181,7 @@ def registry_update(
 ):
     """Update from MOLHUB_REGISTRY_ORIGIN or pin a full commit with --revision."""
     _apply_home(home)
-    typer.echo(json.dumps(_hub(registry, offline=offline or ctx.obj).snapshots.update(revision)))
+    typer.echo(json.dumps(_hub(ctx, registry, offline=offline).snapshots.update(revision)))
 
 
 @registry_app.command("rollback")
@@ -182,7 +194,7 @@ def registry_rollback(
 ):
     """Restore a committed revision locally, even offline."""
     _apply_home(home)
-    typer.echo(json.dumps(_hub(registry, offline=offline or ctx.obj).snapshots.rollback(revision)))
+    typer.echo(json.dumps(_hub(ctx, registry, offline=offline).snapshots.rollback(revision)))
 
 
 def _resolve(hub: Molhub, coordinate: str) -> Manifest:
@@ -190,7 +202,11 @@ def _resolve(hub: Molhub, coordinate: str) -> Manifest:
     try:
         return hub.resolve(coordinate)
     except (InvalidCoordinate, UnknownArtifact) as error:
-        typer.secho(str(error), fg=typer.colors.RED, err=True)
+        typer.secho(
+            f"invalid_coordinate: {error}" if isinstance(error, InvalidCoordinate) else str(error),
+            fg=typer.colors.RED,
+            err=True,
+        )
         raise typer.Exit(code=1) from error
 
 
@@ -243,6 +259,12 @@ def _describe(hub: Molhub, name: str, home: Path | None) -> DatasetInfo:
         ConveyorError,
         SourceError,
     ) as error:
+        if isinstance(error, UnknownArtifact):
+            status = hub.snapshots.status()
+            typer.echo(
+                f"unknown_artifact: source={status['source']} revision={status['revision']}",
+                err=True,
+            )
         typer.secho(str(error), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from error
 
@@ -260,7 +282,7 @@ def search(
 ) -> None:
     """List artifacts matching QUERY."""
     _apply_home(home)
-    matches = _hub(registry, offline=offline or ctx.obj).search(kind=kind, query=query)
+    matches = _hub(ctx, registry, offline=offline).search(kind=kind, query=query)
     if not matches:
         typer.secho("No artifacts matched.", fg=typer.colors.YELLOW, err=True)
         raise typer.Exit(code=1)
@@ -291,14 +313,19 @@ def info(
 ) -> None:
     """Show what NAME contains — and, with --files, which files carry it.
 
+    With a pinned coordinate and --files, read just the manifest.
     Describing some datasets downloads them: where no split table is published,
     the split counts are the dataset's own and reading them is the only way to
     have them. The byte total is printed to stderr before that happens.
     """
     home = _apply_home(home)
-    hub = _hub(registry, offline=offline or ctx.obj)
-    if hub.offline or name.startswith(("model:", "plugin:")) or (files and "@" in name):
-        key = name if "@" in name else DatasetName(name).resolve(hub.registry).canonical
+    hub = _hub(ctx, registry, offline=offline)
+    if hub.offline or name.strip().startswith(("model:", "plugin:")) or (files and "@" in name):
+        key = (
+            name
+            if "@" in name or ":" in name
+            else DatasetName(name).resolve(hub.registry).canonical
+        )
         manifest = _resolve(hub, key)
         typer.echo(manifest.coordinate.canonical)
         typer.echo(f"  title      {manifest.title}")
@@ -365,9 +392,7 @@ def fetch(
 ) -> None:
     """Download COORDINATE's files, checking any digest the manifest records."""
     home = _apply_home(home)
-    hub = _hub(
-        registry, offline=offline or ctx.obj, blobs=BlobStore(home) if home is not None else None
-    )
+    hub = _hub(ctx, registry, offline=offline, home=home)
     manifest = _resolve(hub, coordinate)
     try:
         paths = hub.fetch(manifest.coordinate)
@@ -413,7 +438,7 @@ def cache_verify(
     """
     home = _apply_home(home)
     store = BlobStore(home)
-    hub = _hub(registry, offline=offline or ctx.obj)
+    hub = _hub(ctx, registry, offline=offline)
 
     checked = skipped = stale = 0
     for manifest in hub.search():
@@ -516,7 +541,7 @@ def cache_coverage(
     from molhub.conveyor import ConveyorError, CoverageReport, Ledger, ReadyBlocks, TierStore
 
     home = _apply_home(home)
-    hub = _hub(registry, offline=offline or ctx.obj)
+    hub = _hub(ctx, registry, offline=offline)
     root = BlobStore(home).root
     try:
         total = _corpus_blocks(hub)

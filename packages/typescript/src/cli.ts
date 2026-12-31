@@ -3,7 +3,7 @@
 import { copyFile, mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 
-import { type ArtifactKind, FileStore, Molhub, SnapshotError } from "./node.js";
+import { type ArtifactKind, FileStore, InvalidCoordinate, Molhub, SnapshotError } from "./node.js";
 
 interface Arguments {
   readonly command: "search" | "info" | "fetch" | "registry";
@@ -108,6 +108,7 @@ try {
     }
   }
 } catch (error) {
+  if (error instanceof InvalidCoordinate) process.stderr.write("invalid_coordinate: ");
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n\n${USAGE}\n`);
   process.exitCode = 1;
 }

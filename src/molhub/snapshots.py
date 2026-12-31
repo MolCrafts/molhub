@@ -28,15 +28,17 @@ class Snapshots:
         store: SnapshotStore | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ):
+        self.json_path = False
         if source is None:
-            source = (
-                os.getenv("MOLHUB_REGISTRY")
-                or os.getenv("MOLHUB_REGISTRY_JSON")
-                or os.getenv("MOLHUB_REGISTRY_URL")
-                or None
-            )
+            source = os.getenv("MOLHUB_REGISTRY") or None
+            if source is None:
+                if path := os.getenv("MOLHUB_REGISTRY_JSON"):
+                    source = path
+                    self.json_path = True
+                else:
+                    source = os.getenv("MOLHUB_REGISTRY_URL") or None
         self.input = source
-        self.origin = (
+        self._origin = (
             origin if origin is not None else os.getenv("MOLHUB_REGISTRY_ORIGIN", "")
         ).rstrip("/")
         self.store = store or SnapshotStore(home / "registry")
@@ -47,11 +49,21 @@ class Snapshots:
         self._meta: Metadata | None = None
 
     @property
+    def origin(self) -> str:
+        if not self._origin:
+            raise SnapshotError("registry_origin_missing")
+        if "?" in self._origin or "#" in self._origin:
+            raise SnapshotError("registry_http_error", "Origin requires a base URL")
+        return self._origin
+
+    @property
     def registry(self) -> Registry:
         if self._registry is None:
             if self.remote:
                 self._registry = Registry.from_bytes(self.http.read(self.remote).body or b"")
             elif self.input is not None:
+                if self.json_path and not Path(str(self.input)).expanduser().is_file():
+                    raise SnapshotError("registry_source_missing")
                 self._registry = Registry.load(self.input)
             elif current := self.store.current():
                 self._registry = current.registry
@@ -61,8 +73,6 @@ class Snapshots:
         return self._registry
 
     def _alias(self, meta: Metadata | None) -> tuple[str, Resource]:
-        if not self.origin:
-            raise SnapshotError("registry_origin_missing")
         url = self.origin + "/v1/SOURCE_REVISION"
         if meta and meta.alias == url:
             reply = self.http.read(url, 128, etag=meta.alias_etag, modified=meta.alias_modified)
@@ -81,7 +91,7 @@ class Snapshots:
             "source": "explicit" if self.input is not None else "cached" if meta else "bundled",
             "revision": meta.revision if meta else None,
             "entry_count": len(registry) if registry is not None else None,
-            "schema": Registry.schema().schema["$id"] if registry is not None else None,
+            "schema": Registry.schema_id() if registry is not None else None,
             "fetched_at": meta.fetched_at if meta else None,
             "etag": meta.etag if meta else None,
             "current_revision": remote_revision,
@@ -98,8 +108,6 @@ class Snapshots:
         """Pin or revalidate the official snapshot, then refresh a default selection."""
         if revision is not None:
             Resource.revision(revision)
-        if not self.origin:
-            raise SnapshotError("registry_origin_missing")
         if self.input is not None:
             self.status()
         alias = None
@@ -109,7 +117,7 @@ class Snapshots:
             if (
                 current
                 and current.metadata.revision == revision
-                and current.metadata.alias == self.origin + "/v1/SOURCE_REVISION"
+                and current.metadata.url == f"{self.origin}/snapshots/{revision}/registry.json"
             ):
                 return self._select(current)
         base = f"{self.origin}/snapshots/{revision}/"
@@ -125,6 +133,7 @@ class Snapshots:
             self.origin + "/v1/SOURCE_REVISION" if alias else None,
             alias.etag if alias else None,
             alias.modified if alias else None,
+            Registry.schema_id(),
         )
         return self._select(self.store.publish(data.body or b"", meta))
 

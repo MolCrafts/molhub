@@ -211,6 +211,11 @@ def scenario(home, origin):
     assert PIN["states"]["second"].items() <= second.items()
     assert old.snapshots.update() == second
     assert old.resolve(NEW).title == PIN["added"]["title"]
+    assert second["etag"] == '"json"' and second["fetched_at"]
+    assert second["schema"] == "https://molcrafts.org/schema/molhub/registry/1"
+    for query in ("forces", "10.0000/mace", " Apache-2.0 "):
+        assert [m.coordinate.canonical for m in old.search(query=query)] == ["model:acme/mace@1"]
+        assert run(NODE, "search", query).split()[0] == "model:acme/mace@1"
     denied("second")
     for client in (PY, NODE):
         assert "[weights] new.bin" in run(client, "info", NEW, "--files", "--offline")
@@ -261,6 +266,10 @@ await hub.fetch(process.argv[1])
             error="malformed",
         )
         assert not (home / "escape").exists()
+    for client in (PY, NODE):
+        selected = json.loads(run(client, "registry", "update", "--registry", str(local)))
+        assert PIN["states"]["explicit"].items() <= selected.items()
+        assert Molhub().snapshots.status() == second
     count = len(Origin.requests)
     assert json.loads(run(PY, "registry", "rollback", A, "--offline")) == first
     assert json.loads(run(NODE, "registry", "status")) == first
@@ -276,6 +285,14 @@ await hub.fetch(process.argv[1])
             (f"/snapshots/{B}/SOURCE_REVISION", None),
             (f"/snapshots/{B}/registry.json", None),
         ]
+    # A retained document replaced independently of the generation is not trustworthy.
+    retained = home / "registry" / "snapshots" / f"{A}.json"
+    replacement = home / "other.json"
+    replacement.write_text(json.dumps(SECOND))
+    replacement.replace(retained)
+    for client in (PY, NODE):
+        run(client, "registry", "rollback", A, error="interrupted")
+        assert Molhub().snapshots.status()["revision"] == B
     print("Both clients passed the loopback lifecycle and denied-network checks.")
 
 

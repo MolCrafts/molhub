@@ -16,8 +16,26 @@ RAW = json.dumps(
         (Path(__file__).parents[1] / "spec/conformance/vectors/registry.yaml").read_text()
     )["registry"]
 ).encode()
-A = Metadata("a" * 40, "https://fixture.test/a", "2026-01-01", None, None, None, None)
-B = Metadata("b" * 40, "https://fixture.test/b", "2026-01-02", None, None, None, None)
+A = Metadata(
+    "a" * 40,
+    "https://fixture.test/a",
+    "2026-01-01",
+    None,
+    None,
+    None,
+    None,
+    "https://molcrafts.org/schema/molhub/registry/1",
+)
+B = Metadata(
+    "b" * 40,
+    "https://fixture.test/b",
+    "2026-01-02",
+    None,
+    None,
+    None,
+    None,
+    "https://molcrafts.org/schema/molhub/registry/1",
+)
 
 
 class TestSnapshotStore:

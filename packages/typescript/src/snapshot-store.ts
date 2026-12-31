@@ -1,5 +1,6 @@
 import {
   link,
+  lstat,
   mkdir,
   open,
   readFile,
@@ -15,6 +16,7 @@ import { Registry } from "./registry.js";
 import { JSON_LIMIT, SnapshotHTTP } from "./snapshot-http.js";
 
 export interface Metadata {
+  schema: string;
   revision: string;
   url: string;
   fetched_at: string;
@@ -85,16 +87,34 @@ export class SnapshotStore {
   private async read(generation: string): Promise<Snapshot> {
     const directory = join(this.root, generation);
     const revision = generation.slice(2, 42);
+    const retained = join(this.root, "snapshots", `${revision}.json`);
+    const file = join(directory, "current.json");
+    const original = await lstat(retained);
+    const current = await lstat(file);
+    if (
+      !(await lstat(directory)).isDirectory() ||
+      !current.isFile() ||
+      !original.isFile() ||
+      current.dev !== original.dev ||
+      current.ino !== original.ino
+    )
+      throw new SnapshotError("registry_store_error", "Invalid retained snapshot");
     const metadata: Metadata = JSON.parse(await readFile(join(directory, "metadata.json"), "utf8"));
+    if (
+      ![metadata.revision, metadata.url, metadata.fetched_at, metadata.schema].every(
+        (field) => typeof field === "string",
+      ) ||
+      ![metadata.etag, metadata.alias, metadata.alias_etag, metadata.alias_modified].every(
+        (field) => field === null || typeof field === "string",
+      )
+    )
+      throw new SnapshotError("registry_store_error", "Invalid metadata");
     if (
       metadata.revision !== revision ||
       (await readFile(join(directory, "SOURCE_REVISION"), "utf8")) !== `${revision}\n`
     )
       throw new SnapshotError("revision_mismatch");
-    const registry = SnapshotStore.parse(
-      await SnapshotStore.bytes(join(directory, "current.json")),
-      true,
-    );
+    const registry = SnapshotStore.parse(await SnapshotStore.bytes(file), true);
     return { registry, metadata };
   }
 
@@ -113,6 +133,9 @@ export class SnapshotStore {
       await symlink(generation, join(this.root, `committed-${generation.slice(2, 42)}`));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const revision = generation.slice(2, 42);
+      if ((await this.pointer(`committed-${revision}`))?.slice(2, 42) !== revision)
+        throw new SnapshotError("registry_store_error", "Invalid history pointer");
     }
   }
 
@@ -154,6 +177,7 @@ export class SnapshotStore {
         await link(staged, retained);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        if (!(await lstat(retained)).isFile()) throw new SnapshotError("registry_store_error");
         if (!(await SnapshotStore.bytes(retained)).equals(raw))
           throw new SnapshotError("revision_mismatch", "Conflicting immutable bytes");
         await unlink(staged);

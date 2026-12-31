@@ -29,9 +29,8 @@ class Resource:
 
     def commit(self) -> str:
         try:
-            return self.revision(
-                (self.body or b"").decode("ascii").removesuffix("\n").removesuffix("\r")
-            )
+            text = (self.body or b"").decode("ascii")
+            return self.revision(re.sub(r"\r?\n\Z", "", text))
         except UnicodeError as exc:
             raise SnapshotError("invalid_revision") from exc
 
@@ -68,7 +67,7 @@ class SnapshotHTTP:
             ):
                 raise SnapshotError("registry_http_error", "Expected HTTPS or loopback HTTP")
             deadline = monotonic() + 30
-            for _ in range(4):
+            for hop in range(4):
                 # Session.send consumes redirect bodies even with allow_redirects=False.
                 request = requests.Request("GET", url, headers=headers).prepare()
                 target = urlsplit(request.url)
@@ -105,11 +104,15 @@ class SnapshotHTTP:
                         raise SnapshotError("registry_truncated")
                     return Resource(
                         bytes(data),
-                        response.headers.get("ETag") if target == origin else None,
-                        response.headers.get("Last-Modified") if target == origin else None,
+                        response.headers.get("ETag") if hop == 0 else None,
+                        response.headers.get("Last-Modified") if hop == 0 else None,
                     )
         except requests.Timeout as exc:
             raise SnapshotError("registry_timeout") from exc
+        except requests.ConnectionError as exc:
+            if "timed out" in str(exc).lower():
+                raise SnapshotError("registry_timeout") from exc
+            raise SnapshotError("registry_http_error") from exc
         except requests.exceptions.ChunkedEncodingError as exc:
             raise SnapshotError("registry_truncated") from exc
         except (requests.RequestException, ValueError) as exc:

@@ -42,8 +42,11 @@ function requireText(file: string): string {
   return fs.readFileSync(file, "utf8");
 }
 
+const collected = new Map<string, number>();
 function cases(name: string): VectorCase[] {
-  return vector(name).cases;
+  const items: VectorCase[] = vector(name).cases;
+  collected.set(name, items.length);
+  return items;
 }
 
 describe("coordinate conformance", () => {
@@ -122,7 +125,7 @@ describe("manifest conformance", () => {
 describe("registry conformance", () => {
   const document = vector("registry.yaml");
   const registry = new Registry(document.registry as MolhubRegistry);
-  for (const testCase of document.cases) {
+  for (const testCase of cases("registry.yaml")) {
     it(testCase.name, () => {
       if (testCase.action === "resolve") {
         expect(registry.resolve(testCase.coordinate).coordinate).toBe(testCase.expect.coordinate);
@@ -180,8 +183,8 @@ describe("fallback conformance", () => {
 
 it("collects every language-neutral vector case", async () => {
   const names = (await readdir(vectorRoot)).filter((name) => name.endsWith(".yaml"));
-  const expected = names.reduce((total, name) => total + cases(name).length, 0);
-  expect(expected).toBe(24);
+  expect([...collected.keys()].sort()).toEqual(names.sort());
+  for (const name of names) expect(collected.get(name)).toBe(vector(name).cases.length);
 });
 
 it("the runner rejects an intentionally wrong expectation", () => {

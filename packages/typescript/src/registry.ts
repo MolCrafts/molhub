@@ -69,7 +69,10 @@ export class Registry {
         )
           throw new SnapshotError("invalid_registry", "Unsafe or unordered role");
         try {
-          for (const text of artifact.locators) Locator.parse(text);
+          for (const text of artifact.locators) {
+            if (text.trim() !== text) throw new SnapshotError("invalid_registry");
+            Locator.parse(text);
+          }
           if (artifact.digest) Digest.parse(artifact.digest);
         } catch {
           throw new SnapshotError("invalid_registry", "Invalid artifact");
@@ -101,7 +104,7 @@ export class Registry {
   }
 
   search(filters: SearchQuery = {}): RegistryEntry[] {
-    const query = filters.query?.trim().toLocaleLowerCase();
+    const query = filters.query?.trim().toLowerCase();
     return this.entries
       .filter((entry) => filters.kind === undefined || entry.kind === filters.kind)
       .filter((entry) => !query || searchable(entry).includes(query))
@@ -116,11 +119,12 @@ function searchable(entry: RegistryEntry): string {
     entry.title,
     entry.description ?? "",
     entry.license ?? "",
+    entry.doi ?? "",
     ...entry.targets.graph_level,
     ...entry.targets.atom_level,
   ]
     .join("\n")
-    .toLocaleLowerCase();
+    .toLowerCase();
 }
 
 function compare(left: string, right: string): number {

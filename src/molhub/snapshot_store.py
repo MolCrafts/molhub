@@ -21,6 +21,17 @@ class Metadata:
     alias: str | None
     alias_etag: str | None
     alias_modified: str | None
+    schema: str
+
+    def __post_init__(self):
+        if not all(
+            isinstance(field, str)
+            for field in (self.url, self.fetched_at, self.revision, self.schema)
+        ) or any(
+            field is not None and not isinstance(field, str)
+            for field in (self.etag, self.alias, self.alias_etag, self.alias_modified)
+        ):
+            raise SnapshotError("registry_store_error", "Invalid metadata")
 
 
 @dataclass(frozen=True)
@@ -47,13 +58,22 @@ class SnapshotStore:
     def _read(self, generation: str) -> Snapshot:
         directory = self.root / generation
         revision = generation[2:42]
+        retained = self.root / "snapshots" / f"{revision}.json"
+        document = directory / "current.json"
+        if (
+            directory.is_symlink()
+            or document.is_symlink()
+            or retained.is_symlink()
+            or not document.samefile(retained)
+        ):
+            raise SnapshotError("registry_store_error", "Invalid retained snapshot")
         meta = Metadata(**json.loads((directory / "metadata.json").read_text("utf-8")))
         if (
             meta.revision != revision
             or (directory / "SOURCE_REVISION").read_bytes() != f"{revision}\n".encode()
         ):
             raise SnapshotError("revision_mismatch")
-        with (directory / "current.json").open("rb") as stream:
+        with document.open("rb") as stream:
             registry = Registry.from_bytes(stream.read(JSON_LIMIT + 1), official=True)
         return Snapshot(registry, meta)
 
@@ -70,7 +90,8 @@ class SnapshotStore:
         try:
             name.symlink_to(generation)
         except FileExistsError:
-            pass
+            if (self._pointer(name.name) or "")[2:42] != generation[2:42]:
+                raise SnapshotError("registry_store_error", "Invalid history pointer")
 
     def _activate(self, generation: str) -> None:
         for filename in ("current.json", "metadata.json", "SOURCE_REVISION"):
@@ -110,6 +131,8 @@ class SnapshotStore:
             try:
                 os.link(staged, retained)
             except FileExistsError:
+                if retained.is_symlink():
+                    raise SnapshotError("registry_store_error")
                 with retained.open("rb") as stream:
                     if stream.read(len(raw) + 1) != raw:
                         raise SnapshotError("revision_mismatch", "Conflicting immutable bytes")

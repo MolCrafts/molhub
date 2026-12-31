@@ -16,11 +16,13 @@ import re
 from collections.abc import Iterator
 from dataclasses import replace
 from functools import cache
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
 import yaml
 from jsonschema import Draft202012Validator
+from jsonschema.protocols import Validator
 
 from molhub.coordinate import Coordinate
 from molhub.manifest import InvalidManifest, Manifest
@@ -128,10 +130,17 @@ class Registry:
 
     @staticmethod
     @cache
-    def schema() -> Draft202012Validator:
+    def schema() -> Validator:
         """The shipped aggregate contract, also used for the status identifier."""
         path = Path(__file__).with_name("schema") / "registry.schema.yaml"
         return Draft202012Validator(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+    @classmethod
+    def schema_id(cls) -> str:
+        """Informational identifier for the shipped aggregate schema."""
+        schema = cls.schema().schema
+        assert isinstance(schema, dict)
+        return schema["$id"]
 
     @classmethod
     def from_document(cls, document: dict[str, Any]) -> Registry:
@@ -147,11 +156,16 @@ class Registry:
             roles = [a["role"] for a in entry["artifacts"]]
             if len(set(roles)) != len(roles):
                 raise SnapshotError("duplicate_role", key)
-            if roles != sorted(roles) or any(
+            if any(a > b for a, b in pairwise(roles)) or any(
                 not re.fullmatch(r"[A-Za-z0-9._@-]+", role) or role in {".", "..", "__proto__"}
                 for role in roles
             ):
                 raise SnapshotError("invalid_registry", "Unsafe or unordered role")
+            for artifact in entry["artifacts"]:
+                if any(text != text.strip() for text in artifact["locators"]) or "\n" in (
+                    artifact["digest"] or ""
+                ):
+                    raise SnapshotError("invalid_registry", "Invalid locator or digest")
             try:
                 manifest = Manifest.from_mapping(entry)
             except (InvalidManifest, InvalidLocator, ValueError, OverflowError) as exc:
@@ -262,7 +276,7 @@ class Registry:
         Args:
             kind: Restrict to one artifact kind.
             query: Case-insensitive substring over coordinate, title,
-                description and declared graph-level targets.
+                description, DOI, license and declared targets.
         """
         found = [
             manifest

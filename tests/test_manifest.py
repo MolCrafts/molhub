@@ -210,7 +210,9 @@ class TestManifestSearchMatching:
     def manifest(self):
         return Manifest.from_yaml(manifest_yaml())
 
-    @pytest.mark.parametrize("query", ["qm9", "QM9", "molecules", "U0", "molcrafts", "sdata"])
+    @pytest.mark.parametrize(
+        "query", ["qm9", "  QM9 ", "molecules", "U0", "molcrafts", "sdata", "QM9", "CC0-1.0"]
+    )
     def test_matches_across_the_searchable_fields(self, manifest, query):
         assert manifest.matches(query)
 

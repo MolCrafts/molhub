@@ -47,3 +47,18 @@ class TestSnapshotHTTP:
         adapter.send.side_effect = requests.Timeout()
         with pytest.raises(SnapshotError, match="registry_timeout"):
             http.read("https://fixture.test/")
+
+    def test_redirect_drops_validator_and_unsolicited_304_fails(self):
+        adapter = Mock()
+        redirect = requests.Response()
+        redirect.status_code = 302
+        redirect.headers["Location"] = "/second"
+        redirect._content_consumed = True
+        unchanged = requests.Response()
+        unchanged.status_code = 304
+        unchanged._content_consumed = True
+        adapter.send.side_effect = [redirect, unchanged]
+        with pytest.raises(SnapshotError, match="registry_http_error"):
+            SnapshotHTTP(adapter=adapter).read("https://fixture.test/", etag='"old"')
+        assert adapter.send.call_args_list[0].args[0].headers["If-None-Match"] == '"old"'
+        assert "If-None-Match" not in adapter.send.call_args_list[1].args[0].headers

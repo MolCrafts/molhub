@@ -371,14 +371,16 @@ class Manifest:
 
     def matches(self, query: str) -> bool:
         """Whether *query* occurs in the fields a person would search on."""
-        needle = query.casefold()
-        haystack = " ".join(
+        needle = query.strip().lower()
+        haystack = "\n".join(
             [
                 self.coordinate.canonical,
                 self.title,
                 self.description,
+                self.license or "",
                 self.doi or "",
                 *self.targets.graph_level,
+                *self.targets.atom_level,
             ]
-        ).casefold()
+        ).lower()
         return needle in haystack

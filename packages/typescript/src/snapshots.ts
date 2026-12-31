@@ -16,7 +16,7 @@ interface Selection {
 export class Snapshots {
   private readonly input: MolhubRegistry | string | undefined;
   private readonly remote: boolean;
-  private readonly origin: string;
+  private readonly base: string;
   private selection?: Promise<Selection>;
 
   constructor(
@@ -26,7 +26,7 @@ export class Snapshots {
     origin = process.env.MOLHUB_REGISTRY_ORIGIN ?? "",
     private readonly clock = () => new Date(),
   ) {
-    this.origin = origin.replace(/\/+$/, "");
+    this.base = origin.replace(/\/+$/, "");
     this.input =
       input ??
       (process.env.MOLHUB_REGISTRY ||
@@ -34,6 +34,13 @@ export class Snapshots {
         process.env.MOLHUB_REGISTRY_URL ||
         undefined);
     this.remote = typeof this.input === "string" && this.input.includes("://");
+  }
+
+  private get origin() {
+    if (!this.base) throw new SnapshotError("registry_origin_missing");
+    if (/[?#]/.test(this.base))
+      throw new SnapshotError("registry_http_error", "Origin requires a base URL");
+    return this.base;
   }
 
   private async load(): Promise<Selection> {
@@ -66,7 +73,6 @@ export class Snapshots {
   }
 
   private async alias(meta: Metadata | null) {
-    if (!this.origin) throw new SnapshotError("registry_origin_missing");
     const url = `${this.origin}/v1/SOURCE_REVISION`;
     const local = meta?.alias === url ? meta : null;
     const reply = await this.http.read(url, 128, local?.alias_etag, local?.alias_modified);
@@ -100,7 +106,6 @@ export class Snapshots {
   async update(pin?: string) {
     let revision = pin;
     if (revision !== undefined) SnapshotHTTP.revision(revision);
-    if (!this.origin) throw new SnapshotError("registry_origin_missing");
     if (this.input !== undefined) await this.status();
     let alias: Resource | undefined;
     const url = `${this.origin}/v1/SOURCE_REVISION`;
@@ -109,7 +114,10 @@ export class Snapshots {
       const result = await this.alias(current?.metadata ?? null);
       revision = result.revision;
       alias = result.reply;
-      if (current?.metadata.revision === revision && current.metadata.alias === url)
+      if (
+        current?.metadata.revision === revision &&
+        current.metadata.url === `${this.origin}/snapshots/${revision}/registry.json`
+      )
         return this.select(current);
     }
     const base = `${this.origin}/snapshots/${revision}/`;
@@ -120,6 +128,7 @@ export class Snapshots {
     return this.select(
       await this.store.publish(data.body ?? new Uint8Array(), {
         revision,
+        schema: REGISTRY_SCHEMA.$id,
         url: json,
         fetched_at: this.clock().toISOString(),
         etag: data.etag,
