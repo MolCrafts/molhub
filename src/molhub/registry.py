@@ -102,7 +102,6 @@ class Registry:
         the Python package — it does not walk a directory of YAML.
         """
         return {
-            "schema_version": 1,
             "entries": [manifest.to_entry() for manifest in self.search()],
         }
 
