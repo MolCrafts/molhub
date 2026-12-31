@@ -56,7 +56,7 @@ export interface PluginProfile {
 export type Profile = DatasetProfile | ModelProfile | PluginProfile;
 
 /** Cross-field checks after structural validation, including external snapshots. */
-export function profileIssues(profile: ModelProfile, roles: ReadonlySet<string>): ManifestIssue[] {
+export function profileIssues(profile: ModelProfile, roles: Pick<ReadonlySet<string>, "has">): ManifestIssue[] {
   const issues: ManifestIssue[] = [];
   // Ajv checks the values of enumerable properties. JSON drops symbols, hidden
   // fields and the contents of Maps and Sets, so check the record itself too.

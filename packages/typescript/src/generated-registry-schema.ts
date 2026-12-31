@@ -230,7 +230,8 @@ export const REGISTRY_SCHEMA = {
             "integer",
             "null"
           ],
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
         }
       }
     },

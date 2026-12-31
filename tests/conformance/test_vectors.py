@@ -32,7 +32,8 @@ def _document(name: str) -> dict[str, Any]:
 
 
 def _cases(name: str) -> list[pytest.param]:
-    return [pytest.param(case, id=case["name"]) for case in _document(name)["cases"]]
+    cases = _document(name)["cases"]
+    return [pytest.param(case, id=f"{name}:{case['name']}") for case in cases]
 
 
 @pytest.mark.parametrize("case", _cases("coordinate.yaml"))
@@ -101,18 +102,24 @@ def test_manifest_vectors(case: dict[str, Any]) -> None:
 @pytest.mark.parametrize("case", _cases("registry.yaml"))
 def test_registry_vectors(case: dict[str, Any]) -> None:
     source = _document("registry.yaml")
+    documents = {
+        entry["coordinate"]: {
+            **{key: value for key, value in entry.items() if key != "coordinate"},
+            # Snapshot fields are nullable. Authored manifests omit missing metadata.
+            "artifacts": [
+                {key: value for key, value in artifact.items() if value is not None}
+                for artifact in entry["artifacts"]
+            ],
+        }
+        for entry in source["registry"]["entries"]
+    }
     if case["action"] == "reject":
-        model = next(entry for entry in source["registry"]["entries"] if entry["kind"] == "model")
+        model = next(entry for entry in documents.values() if entry["kind"] == "model")
         with pytest.raises(InvalidManifest, match="profile") as failure:
             Manifest.from_mapping({**model, "profile": case["profile"]})
         assert failure.value.code == case["expect"]["error"]
         return
-    manifests = {
-        entry["coordinate"]: Manifest.from_mapping(
-            {key: value for key, value in entry.items() if key != "coordinate"}
-        )
-        for entry in source["registry"]["entries"]
-    }
+    manifests = {pin: Manifest.from_mapping(entry) for pin, entry in documents.items()}
     registry = Registry(manifests)
     if case["action"] == "resolve":
         manifest = registry.get(case["coordinate"])
@@ -132,17 +139,22 @@ class _VectorSource:
 
     def __init__(self, responses: dict[str, dict[str, Any]]) -> None:
         self.responses = responses
-        self.calls = 0
+        self.resolutions: list[str] = []
+        self.transfers: list[str] = []
 
     def resolve(self, locator: Locator) -> list[RemoteFile]:
-        return [RemoteFile(url=str(locator), filename=locator.path)]
+        self.resolutions.append(str(locator))
+        size = self.responses[str(locator)].get("remote_size")
+        return [RemoteFile(url=str(locator), filename=locator.path, size=size)]
 
     def fetch(self, remote: RemoteFile, dest: Path) -> Path:
-        self.calls += 1
+        self.transfers.append(remote.url)
         response = self.responses[remote.url]
         if response["status"] != 200:
             raise BadStatus(f"{remote.url} returned HTTP {response['status']}.")
         dest.write_bytes(response["body_utf8"].encode())
+        if response.get("interrupted"):
+            raise OSError("interrupted stream")
         return dest
 
 
@@ -160,31 +172,39 @@ def test_fallback_vectors(case: dict[str, Any], tmp_path: Path) -> None:
     expected = case["expect"]
     if expected.get("error"):
         assert expected["error"] == "all_locators_failed"
-        with pytest.raises(AllLocatorsFailed):
-            fetcher.fetch(case["locators"], key, digest=case.get("digest"))
+        with pytest.raises(AllLocatorsFailed) as failure:
+            fetcher.fetch(case["locators"], key, digest=case.get("digest"), size=case.get("size"))
+        assert [url for url, _ in failure.value.reasons] == case["locators"]
     else:
-        result = fetcher.fetch(case["locators"], key, digest=case.get("digest"))
-        assert result.read_text(encoding="utf-8") == expected["body_utf8"]
+        result = fetcher.fetch(
+            case["locators"], key, digest=case.get("digest"), size=case.get("size")
+        )
+        assert result.relative_to(tmp_path).as_posix() == "files/dataset/molcrafts/example@v1/main"
+        assert result.read_bytes() == expected["body_utf8"].encode()
 
-    assert source.calls == expected["network_calls"]
+    attempted = case["locators"][: expected["network_calls"]]
+    assert source.resolutions == expected.get("resolutions", attempted)
+    assert len(source.transfers) == expected["network_calls"]
+    assert source.transfers == expected.get("transfers", attempted)
+    assert not list((tmp_path / "tmp").rglob("*.part"))
     files = [path for path in (tmp_path / "files").rglob("*") if path.is_file()]
     assert len(files) == expected["files_written"]
 
 
-def test_every_vector_case_is_collected() -> None:
-    expected = sum(len(_document(path.name)["cases"]) for path in VECTOR_ROOT.glob("*.yaml"))
-    collected = sum(
-        len(_cases(name))
-        for name in (
-            "coordinate.yaml",
-            "digest.yaml",
-            "cache_layout.yaml",
-            "manifest.yaml",
-            "registry.yaml",
-            "fallback.yaml",
-        )
-    )
-    assert collected == expected
+def test_every_vector_case_is_collected(request: pytest.FixtureRequest) -> None:
+    required = json.loads((VECTOR_ROOT.parent / "required-cases.json").read_text())
+    expected = [
+        f"{path.name}:{case['name']}"
+        for path in VECTOR_ROOT.glob("*.yaml")
+        for case in _document(path.name)["cases"]
+    ]
+    collected = [
+        item.callspec.id
+        for item in request.session.items
+        if item.path == request.node.path and hasattr(item, "callspec")
+    ]
+    assert sorted(expected) == required
+    assert sorted(collected) == sorted(expected)
 
 
 def test_runner_rejects_an_intentionally_wrong_expectation() -> None:

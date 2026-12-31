@@ -150,7 +150,8 @@ export const MANIFEST_SCHEMA = {
         "size": {
           "description": "Byte count, from what the platform reports or from a HEAD request's content-length. Must be at least 1: zero is not a smaller artifact, it is the shape of a failed transfer. This project's own history has a 0-byte response cached as a valid exclusion list, and since `size` may be the only cross-check an artifact carries, `size: 0` would make that exact failure verify as correct.",
           "type": "integer",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
         },
         "locators": {
           "description": "Ordered candidate sources; earlier entries are preferred. Each must pin a version upstream understands -- a Figshare article id alone follows whatever becomes current, so use ``figshare://<id>/v<n>``.",

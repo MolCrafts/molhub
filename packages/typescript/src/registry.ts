@@ -4,6 +4,7 @@ import { Coordinate } from "./coordinate.js";
 import type { ArtifactKind } from "./coordinate.js";
 import { InvalidManifest, UnknownArtifact } from "./errors.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
+import { artifactsByRole } from "./manifest.js";
 import { profileIssues } from "./profiles.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
@@ -49,13 +50,7 @@ export class Registry {
       if (previous !== undefined && compare(previous, entry.coordinate) > 0) {
         throw new InvalidManifest("Registry entries are not ordered by coordinate.");
       }
-      const roles = new Set<string>();
-      for (const { role } of entry.artifacts) {
-        if (roles.has(role)) {
-          throw new InvalidManifest(`${entry.coordinate} declares role ${JSON.stringify(role)} twice.`);
-        }
-        roles.add(role);
-      }
+      const roles = artifactsByRole(entry);
       if (entry.profile?.kind === "model") {
         const [issue] = profileIssues(entry.profile, roles);
         if (issue) throw new InvalidManifest(`[${issue.code}] ${entry.coordinate}${issue.path}: ${issue.message}`);

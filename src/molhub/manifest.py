@@ -52,7 +52,7 @@ import yaml
 from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.manifest_yaml import ManifestLoader
 from molhub.profiles import DatasetProfile, ModelProfile, PluginProfile, Profile
-from molhub.sources import Digest, InvalidDigest, Locator
+from molhub.sources import Digest, InvalidDigest, Locator, RemoteFile, SourceError
 
 __all__ = ["Artifact", "TargetDeclaration", "Manifest", "InvalidManifest"]
 
@@ -123,10 +123,15 @@ class Artifact:
         scope = f"{where} artifact {role!r}"
 
         raw_digest = data.get("digest")
+        if "digest" in data and not isinstance(raw_digest, str):
+            raise InvalidManifest(f"{scope} expects 'digest' to be a string.")
         try:
-            digest = Digest.parse(str(raw_digest)) if raw_digest else None
+            digest = Digest.parse(raw_digest) if raw_digest is not None else None
         except InvalidDigest as error:
             raise InvalidManifest(f"{scope} has an unusable digest: {error}") from error
+
+        if digest is not None and str(digest) != raw_digest:
+            raise InvalidManifest(f"{scope} expects a canonical lowercase digest.")
 
         raw_locators = _require(data, "locators", scope)
         if isinstance(raw_locators, str) or not isinstance(raw_locators, Sequence):
@@ -135,16 +140,13 @@ class Artifact:
             raise InvalidManifest(f"{scope} lists no locators.")
         locators = tuple(Locator.parse(str(entry)) for entry in raw_locators)
 
-        raw_size = data.get("size")
-        size = int(raw_size) if raw_size is not None else None
-        if size is not None and size <= 0:
-            raise InvalidManifest(
-                f"{scope} declares size {size}, but zero is not a smaller artifact — "
-                f"it is the shape of a failed transfer. Since a size may be the only "
-                f"cross-check an artifact carries, accepting it would let an empty "
-                f"download verify as correct, which is the failure this registry "
-                f"exists to prevent."
-            )
+        try:
+            size = RemoteFile.require_size(data["size"]) if "size" in data else None
+        except SourceError as error:
+            message = f"{scope} declares size {data['size']!r}. {error}"
+            if data["size"] == 0:
+                message += " A zero-byte download indicates a failed transfer."
+            raise InvalidManifest(message) from error
         if digest is None and size is None:
             raise InvalidManifest(
                 f"{scope} records neither a digest nor a size, leaving nothing to "

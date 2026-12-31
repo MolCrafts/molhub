@@ -196,6 +196,7 @@ $defs:
         description: Byte count, or `null`. Never `null` when `digest` is.
         type: [integer, "null"]
         exclusiveMinimum: 0
+        maximum: 9007199254740991  # Largest safe integer shared with JavaScript.
 
   # BEGIN shared profiles
   # Evaluate only the selected profile so errors name fields of the right kind.

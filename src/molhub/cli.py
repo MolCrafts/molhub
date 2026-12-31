@@ -292,7 +292,7 @@ def fetch(
     registry: _RegistryOption = None,
     home: _HomeOption = None,
 ) -> None:
-    """Download COORDINATE's files, checking any digest the manifest records."""
+    """Download COORDINATE's files, checking any published size and digest."""
     home = _apply_home(home)
     hub = _hub(registry, blobs=BlobStore(home) if home is not None else None)
     manifest = _resolve(hub, coordinate)
