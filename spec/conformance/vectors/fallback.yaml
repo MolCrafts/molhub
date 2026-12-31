@@ -9,10 +9,17 @@ cases:
   - name: bad status falls through
     locators: [mock://a, mock://b]
     responses:
-      mock://a: { status: 202, body_utf8: "" }
+      mock://a: { status: 202, body_utf8: wait }
       mock://b: { status: 200, body_utf8: good }
     expect: { body_utf8: good, network_calls: 2, files_written: 1 }
   - name: digest mismatch falls through
+    locators: [mock://a, mock://b]
+    digest: sha256:770e607624d689265ca6c44884d0807d9b054d23c473c106c72be9de08b7376c
+    responses:
+      mock://a: { status: 200, body_utf8: wrong }
+      mock://b: { status: 200, body_utf8: good }
+    expect: { body_utf8: good, network_calls: 2, files_written: 1 }
+  - name: correct size with wrong digest falls through
     size: 4
     locators: [mock://a, mock://b]
     digest: sha256:770e607624d689265ca6c44884d0807d9b054d23c473c106c72be9de08b7376c
