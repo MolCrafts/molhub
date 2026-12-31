@@ -9,9 +9,10 @@ from pathlib import Path
 
 import yaml
 
+import molhub
 from molhub import ModelProfile, Molhub, SnapshotError
 from molhub.dataset.qm9 import QM9
-from molhub.manifest import InvalidManifest, Manifest
+from molhub.manifest import Artifact, InvalidManifest, Manifest, TargetDeclaration
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "packages/registry-tools/test/fixtures/profiles"
@@ -62,6 +63,8 @@ EXPECTED = {
 }
 
 if __name__ == "__main__":
+    assert molhub.Manifest is Manifest
+    assert molhub.Artifact is Artifact
     hub = Molhub(SOURCE)
     worker = pickle.loads(pickle.dumps(QM9(hub=hub)))
     assert isinstance(worker, QM9)
@@ -74,6 +77,13 @@ if __name__ == "__main__":
     assert json.dumps(restored.profile.to_mapping(), sort_keys=True) == json.dumps(
         MODEL, sort_keys=True
     )
+
+    copy = pickle.loads(pickle.dumps(restored))
+    assert copy == restored
+    assert type(copy) is Manifest
+    assert type(copy.artifact("main")) is Artifact
+    assert type(copy.targets) is TargetDeclaration
+    assert copy.to_entry() == restored.to_entry()
 
     template = (SOURCE / "model/lab/demo/v1.yaml").read_text()
     for case in json.loads((ROOT / "spec/conformance/profile-yaml.json").read_text()):
