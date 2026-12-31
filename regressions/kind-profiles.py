@@ -56,9 +56,31 @@ EXPECTED = {
 }
 
 if __name__ == "__main__":
-    profile = Molhub(SOURCE).resolve(PIN).profile
+    hub = Molhub(SOURCE)
+    profile = hub.resolve(PIN).profile
     assert isinstance(profile, ModelProfile)
     assert profile.to_mapping() == MODEL
+    snapshot_json = json.dumps(hub.registry.snapshot(), allow_nan=False)
+    # No envelope edits or profile conversions between Python export and JS admission.
+    admitted = subprocess.check_output(
+        [
+            "node",
+            "--input-type=module",
+            "-e",
+            """
+import { Registry } from "@molcrafts/molhub/core";
+import { readFileSync } from "node:fs";
+const registry = new Registry(JSON.parse(readFileSync(0, "utf8")));
+const values = Object.fromEntries(registry.entries.map(({coordinate,kind}) =>
+  [kind,registry.resolve(coordinate).profile]));
+process.stdout.write(JSON.stringify(values));
+""",
+        ],
+        cwd=ROOT,
+        input=snapshot_json,
+        text=True,
+    )
+    assert json.dumps(json.loads(admitted), sort_keys=True) == json.dumps(EXPECTED, sort_keys=True)
     with tempfile.TemporaryDirectory() as folder:
         subprocess.run(
             [
@@ -73,6 +95,7 @@ if __name__ == "__main__":
             check=True,
         )
         snapshot = str(Path(folder) / "registry.json")
+        assert json.loads(snapshot_json) == json.loads(Path(snapshot).read_text())
         for command, registry in [
             (["molhub"], str(SOURCE)),
             (["node", "packages/typescript/dist/cli.js"], snapshot),

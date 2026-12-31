@@ -22,7 +22,8 @@ class ManifestLoader(yaml.SafeLoader):
         seen = set()
         for key, _ in node.value:
             if not isinstance(key, yaml.ScalarNode) or key.tag not in (
-                self.DEFAULT_SCALAR_TAG, "tag:yaml.org,2002:merge"
+                self.DEFAULT_SCALAR_TAG,
+                "tag:yaml.org,2002:merge",
             ):
                 raise yaml.YAMLError(f"expected a string key at {key.start_mark}")
             if key.value in seen:
@@ -56,7 +57,9 @@ class ManifestLoader(yaml.SafeLoader):
             if self._based.fullmatch(value):
                 return str(int(value, 0))
         elif tag == "float":
-            if self._special.fullmatch(value) or (self._real.fullmatch(value) and math.isfinite(float(value))):
+            if self._special.fullmatch(value) or (
+                self._real.fullmatch(value) and math.isfinite(float(value))
+            ):
                 return value
         elif tag == "bool" and self._boolean.fullmatch(value):
             return value

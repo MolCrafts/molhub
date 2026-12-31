@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@rstest/core";
 
-import { ManifestValidator, serializeManifest, toRegistryEntry } from "../src/index.js";
+import { ManifestValidator, serializeManifest, toRegistryEntry } from "../src/manifest.js";
+import { MODEL_PROFILE as profile } from "./fixtures.js";
 
 const DOCUMENT = {
   kind: "dataset",
@@ -88,5 +89,43 @@ describe("ManifestValidator", () => {
       artifacts: [{ ...DOCUMENT.artifacts[0], digest: "md5:0" }],
     });
     expect(result.ok).toBe(false);
+  });
+});
+
+describe("model profiles", () => {
+  const model = { ...DOCUMENT, kind: "model", profile };
+
+  it("rejects nonfinite and unsafe values with a parameter diagnostic", () => {
+    const validator = new ManifestValidator();
+    for (const x of [Number.NaN, Number.POSITIVE_INFINITY, -9007199254740992]) {
+      const document = { ...model, profile: { ...profile, hyperparameters: { x } } };
+      const result = validator.validate(document);
+      expect(result.ok).toBe(false);
+      expect(result.issues.some((issue) => issue.path === "/profile/hyperparameters/x")).toBe(true);
+      expect(result.issues.some((issue) => issue.message.includes("digest"))).toBe(false);
+    }
+  });
+
+  it("reports only the bad pin in the selected profile branch", () => {
+    const document = {
+      ...model,
+      profile: { ...profile, training_datasets: ["dataset:lab/train"] },
+    };
+    const result = new ManifestValidator().validate(document);
+    expect(result.issues).toMatchObject([
+      { code: "invalid_profile", path: "/profile/training_datasets/0" },
+    ]);
+  });
+
+  it("refuses a parameter Map before projection", () => {
+    const document = {
+      ...model,
+      profile: { ...profile, hyperparameters: new Map([["layers", 6]]) },
+    };
+    const result = new ManifestValidator().validate(document);
+    expect(result.ok).toBe(false);
+    expect(result.issues).toMatchObject([
+      { code: "invalid_profile", path: "/profile/hyperparameters" },
+    ]);
   });
 });

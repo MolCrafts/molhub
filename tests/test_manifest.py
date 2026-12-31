@@ -268,7 +268,26 @@ profile:
         assert manifest.profile.hyperparameters["enabled"] is False
         with pytest.raises(InvalidManifest, match="checkpoint_roles"):
             replace(manifest, artifacts={})
+        main = manifest.artifact("main")
+        with pytest.raises(InvalidManifest, match="disagrees"):
+            replace(manifest, artifacts={"main": replace(main, role="last")})
+        for role in (1, True, ""):
+            with pytest.raises(InvalidManifest, match="role"):
+                replace(main, role=role)
+        with pytest.raises(InvalidManifest, match="role"):
+            Manifest.from_yaml(text.replace("role: main", "role: 1").replace("[main]", '["1"]'))
+        original = {"main": main}
+        detached = replace(manifest, artifacts=original)
+        original.clear()
+        assert detached.to_entry()["artifacts"][0]["role"] == "main"
+        with pytest.raises(TypeError):
+            detached.artifacts["main"] = replace(main, role="other")
         with pytest.raises(InvalidManifest, match="profile.kind"):
             replace(manifest, coordinate=replace(manifest.coordinate, kind="dataset"))
         with pytest.raises(InvalidManifest, match="hyperparameters"):
             Manifest.from_yaml(text.replace("1e-3", ".inf"))
+
+    @pytest.mark.parametrize("value", ["!!bool 0", "!!int nope", "!!float invalid", "!!null 1"])
+    def test_explicit_tag_error_is_a_manifest_diagnostic(self, value):
+        with pytest.raises(InvalidManifest, match="not valid YAML"):
+            Manifest.from_yaml(manifest_yaml() + f"extra: {value}\n")

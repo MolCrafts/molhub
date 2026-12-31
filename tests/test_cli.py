@@ -913,69 +913,59 @@ class TestInfoOnAWholeViewDataset:
 
 
 class TestProfileInfo:
-    @pytest.mark.parametrize("kind", ["model", "plugin"])
-    def test_no_automatic_revision(self, kind, tmp_path):
-        result = runner.invoke(app, ["info", f"{kind}:lab/test", "--registry", str(tmp_path)])
-        assert result.exit_code == 1
-        assert "explicit @version" in result.output
-
-    @pytest.mark.parametrize("kind", ["dataset", "model", "plugin"])
-    def test_metadata_only(self, kind, monkeypatch, tmp_path):
-        import json
+    @pytest.fixture
+    def boundaries(self, monkeypatch):
         from unittest.mock import Mock
 
-        from molhub.molhub import Molhub
-
-        profile = {
-            "dataset": dict(
-                kind="dataset",
-                domains=[],
-                tasks=[],
-                splits=[],
-                authors=[],
-                roles=[],
-                sample_count=0,
-            ),
-            "model": dict(
-                kind="model",
-                framework="torch",
-                format="pt",
-                task="energy",
-                elements=[],
-                inputs=[dict(name="x", type="tensor")],
-                outputs=[dict(name="y", type="scalar")],
-                hyperparameters={"bias": False},
-                training_datasets=[],
-                checkpoint_roles=["main"],
-                evaluations=[],
-            ),
-            "plugin": dict(
-                kind="plugin",
-                host="hub",
-                host_version="*",
-                entry_points=["missing:run"],
-                package="missing",
-                capabilities=[],
-                permissions=[],
-            ),
-        }[kind]
-        from .conftest import manifest_yaml
-
-        (tmp_path / "v2.yaml").write_text(
-            manifest_yaml(kind=kind) + "profile: " + json.dumps(profile)
-        )
-        monkeypatch.setattr(Molhub, "fetch", Mock(side_effect=AssertionError("fetch")))
+        hub = Mock()
+        requested = Mock()
+        resolve = Mock()
+        monkeypatch.setattr("molhub.cli._hub", Mock(return_value=hub))
+        monkeypatch.setattr("molhub.cli._resolve", resolve)
+        monkeypatch.setattr("molhub.cli.DatasetName", Mock(return_value=requested))
         monkeypatch.setattr(
             "molhub.cli.DatasetBuilder", Mock(side_effect=AssertionError("builder"))
         )
-        args = [
-            "info",
-            "qm9" if kind == "dataset" else f"{kind}:molcrafts/qm9@v2",
-            "--registry",
-            str(tmp_path),
-        ]
+        return hub, requested, resolve
+
+    @pytest.mark.parametrize("kind", ["model", "plugin"])
+    def test_no_automatic_revision(self, kind, boundaries):
+        _, requested, resolve = boundaries
+        requested.revision = None
+        requested.unversioned = f"{kind}:lab/test"
+        result = runner.invoke(app, ["info", requested.unversioned])
+        assert result.exit_code == 1
+        assert "explicit @version" in result.output
+        requested.resolve.assert_not_called()
+        resolve.assert_not_called()
+
+    @pytest.mark.parametrize("kind", ["dataset", "model", "plugin"])
+    def test_metadata_only(self, kind, boundaries):
+        import json
+        from types import SimpleNamespace
+
+        hub, requested, resolve = boundaries
+        requested.unversioned = f"{kind}:molcrafts/qm9"
+        requested.revision = None if kind == "dataset" else "v2"
+        pin = f"{requested.unversioned}@v2"
+        requested.resolve.return_value = SimpleNamespace(kind=kind, canonical=pin)
+        manifest = resolve.return_value
+        manifest.title = "Test"
+        manifest.description = manifest.license = manifest.doi = None
+        profile = {
+            "kind": kind,
+            **({"hyperparameters": {"bias": False}} if kind == "model" else {}),
+        }
+        manifest.profile.to_mapping.return_value = profile
+        manifest.artifacts = {
+            "main": SimpleNamespace(filename="qm9.tar.bz2", size=4, digest=None, locators=[])
+        }
+        args = ["info", "qm9" if kind == "dataset" else pin]
         result = runner.invoke(app, args)
         assert result.exit_code == 0, result.output
+        requested.resolve.assert_called_once_with(hub.registry)
+        resolve.assert_called_once_with(hub, pin)
         assert json.loads(result.stdout.split("profile    ")[1]) == profile
         assert "qm9.tar.bz2" not in result.stdout
         assert "qm9.tar.bz2" in runner.invoke(app, [*args, "--files"]).stdout
+        hub.fetch.assert_not_called()

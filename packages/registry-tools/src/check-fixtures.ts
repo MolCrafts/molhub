@@ -22,13 +22,13 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type MolhubRegistry, Registry } from "@molcrafts/molhub/core";
 import yaml from "js-yaml";
 import { RegistryBuilder } from "./lib/builder.js";
-import { TOOL_ROOT } from "./lib/repo.js";
+import { REPO_ROOT, TOOL_ROOT } from "./lib/repo.js";
 
 /** A registry the gate must refuse, and the words it must refuse it with. */
 interface RejectedFixture {
@@ -169,6 +169,32 @@ function main(): number {
       seed: 0,
       day: "2026-01-01",
     });
+
+    // Feed the same raw parameter spellings to both readers, including merge
+    // sources. Reuse a single scratch manifest so every build sees one case.
+    const cases: { yaml: string; expect?: unknown; error?: string }[] = JSON.parse(
+      readFileSync(join(REPO_ROOT, "spec/conformance/profile-yaml.json"), "utf8"),
+    );
+    const raw = join(scratch, "raw");
+    const relative = "model/lab/demo/v1.yaml";
+    mkdirSync(join(raw, "model/lab/demo"), { recursive: true });
+    const template = readFileSync(join(source, relative), "utf8");
+    for (const item of cases) {
+      writeFileSync(
+        join(raw, relative),
+        template.replace(/^ {2}hyperparameters:.*$/m, () => `  hyperparameters: ${item.yaml}`),
+      );
+      if (item.error) {
+        const output = join(scratch, "rejected");
+        assert.throws(() => builder.build(raw, output), new RegExp(item.error));
+        assert(!existsSync(output));
+        continue;
+      }
+      const built = builder.build(raw, join(scratch, "accepted"));
+      const json = JSON.parse(readFileSync(built.jsonPath, "utf8"));
+      assert.deepEqual(json.entries[0].profile.hyperparameters, item.expect);
+      assert.deepEqual(yaml.load(readFileSync(built.yamlPath, "utf8")), json);
+    }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

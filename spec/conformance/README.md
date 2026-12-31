@@ -21,3 +21,9 @@ The shared cases cover coordinate normalization, digest parsing and hashing,
 the complete cache-relative path, manifest validation, typed profiles and projection,
 registry resolution and search ordering, and ordered source fallback. Driver discovery and browser/Node
 module boundaries remain language-specific and are covered by their own tests.
+
+`required-cases.json` pins the exact inventory by filename and case name. Add each new
+identity there alongside its vector. Both runners compare discovered case identities
+with this inventory and the tests registered for them. `profile-yaml.json` separately
+pins raw parameter spellings for Python's manifest loader and registry-tools, before
+any mapping key can be converted to a JavaScript property name.

@@ -1,31 +1,7 @@
 import { expect, it } from "@rstest/core";
-import { ManifestValidator, Registry, toRegistryEntry } from "../src/index.js";
 import { profileIssues } from "../src/profiles.js";
-import type { ManifestDocument, ModelProfile } from "../src/types.js";
-
-const profile: ModelProfile = {
-  kind: "model",
-  framework: "torch",
-  format: "pt",
-  task: "energy",
-  elements: [],
-  inputs: [{ name: "xyz", type: "tensor" }],
-  outputs: [{ name: "energy", type: "scalar" }],
-  training_datasets: [],
-  checkpoint_roles: ["main"],
-  evaluations: [],
-  hyperparameters: {},
-};
-const model: ManifestDocument = {
-  kind: "model",
-  namespace: "lab",
-  name: "test",
-  version: "1",
-  title: "Test",
-  doi: "10.0000/test",
-  artifacts: [{ role: "main", filename: "test.pt", locators: ["zenodo://1/test.pt"], size: 3 }],
-  profile,
-};
+import type { ModelProfile } from "../src/types.js";
+import { MODEL_PROFILE as profile } from "./fixtures.js";
 
 it("checks each reference against this artifact's roles", () => {
   expect(profileIssues(profile, new Set(["main"]))).toEqual([]);
@@ -34,25 +10,32 @@ it("checks each reference against this artifact's roles", () => {
   ]);
 });
 
-it("rejects nonfinite or unsafe parameters on both paths", () => {
-  const validator = new ManifestValidator();
-  for (const x of [Number.NaN, Number.POSITIVE_INFINITY, -9007199254740992]) {
-    const document = { ...model, profile: { ...profile, hyperparameters: { x } } };
-    const result = validator.validate(document);
-    expect(result.ok).toBe(false);
-    expect(result.issues.some((issue) => issue.path === "/profile/hyperparameters/x")).toBe(true);
-    expect(result.issues.some((issue) => issue.message.includes("digest"))).toBe(false);
-    expect(() => new Registry({ entries: [toRegistryEntry(document)] })).toThrow(/profile/);
+it("rejects parameter containers with hidden or lossy state", () => {
+  for (const parameters of [
+    new Map([["layers", 6]]),
+    new Set([1]),
+    new Date(0),
+    new Uint8Array([2]),
+    Object.create({ layers: 6 }),
+    Object.defineProperty({}, "hidden", { value: 6 }),
+    { [Symbol("layers")]: 6 },
+    {
+      get layers() {
+        return 6;
+      },
+    },
+  ]) {
+    const hyperparameters = parameters as ModelProfile["hyperparameters"];
+    expect(profileIssues({ ...profile, hyperparameters }, new Set(["main"]))).toMatchObject([
+      { code: "invalid_profile", path: "/profile/hyperparameters" },
+    ]);
   }
 });
 
-it("reports only the bad pin in the selected profile branch", () => {
-  const document = { ...model, profile: { ...profile, training_datasets: ["dataset:lab/train"] } };
-  const result = new ManifestValidator().validate(document);
-  expect(result.issues).toMatchObject([
-    { code: "invalid_profile", path: "/profile/training_datasets/0" },
-  ]);
-  expect(() => new Registry({ entries: [toRegistryEntry(document)] })).toThrow(
-    "/entries/0/profile/training_datasets/0",
-  );
+it("accepts JSON records including null-prototype objects", () => {
+  const expected = { "001": 42, seed: 0, bias: false, label: "007", rate: 1e-3 };
+  for (const hyperparameters of [expected, Object.assign(Object.create(null), expected)]) {
+    expect(profileIssues({ ...profile, hyperparameters }, new Set(["main"]))).toEqual([]);
+    expect(JSON.parse(JSON.stringify(hyperparameters))).toStrictEqual(expected);
+  }
 });

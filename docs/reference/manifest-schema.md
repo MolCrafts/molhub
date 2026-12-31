@@ -39,7 +39,8 @@ profile:
 All model fields shown are required. Each input and output needs a name and type.
 Units are optional. Both lists must contain at least one item. Checkpoint roles must
 be nonempty, unique and present among this manifest's artifacts. An evaluation requires
-a metric, finite numeric value and published reference. Optional fields are `unit`,
+a metric, a finite number and a published reference. Both clients read large evaluation
+values as IEEE 754 binary64, so integers above 9007199254740991 can round. Optional fields are `unit`,
 `split` and `dataset`. Training and evaluation dataset references use full, pinned
 dataset coordinates. Validation checks syntax and kind locally without looking up the pins.
 
@@ -47,7 +48,12 @@ Hyperparameter names are nonempty strings. Values can be strings, booleans or fi
 numbers. Integer values must be within ±9007199254740991. Null, arrays and nested
 objects are invalid. In manifest YAML, `on` and `yes` are text, `false` is boolean,
 and `1e-3` is numeric. Quote names and values that look numeric or boolean to keep
-them as strings, including identifiers with leading zeros.
+them as strings, including identifiers with leading zeros. Mapping keys must be strings.
+For example, use `{"001": 64, "false": 0.2}` to preserve those parameter names.
+Both block and flow mappings support YAML merges. Explicit scalar tags follow YAML
+core rules. `!!int 012` means decimal 12, `0o12` means octal 12 (decimal 10), and
+`!!bool 0` is invalid. Each artifact role must be a unique, nonempty string.
+In Python the artifact mapping key must equal the file's declared role.
 
 - A dataset requires `kind: dataset` and string arrays `domains`, `tasks`, `splits`,
   `roles` and `authors`. The string array `elements` and counts `sample_count` and

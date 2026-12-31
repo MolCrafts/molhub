@@ -310,6 +310,22 @@ assert model.artifact(model.profile.checkpoint_roles[0]).filename == "demo.bin"
 
 See [kind profiles](manifest-schema.md#kind-profiles) for scalar limits and evidence fields.
 
+`Registry.snapshot()` exports the shared aggregate as an object whose only key is
+`entries`. The entries are ordered by coordinate. Pass the exported JSON directly
+to the TypeScript registry. Use `molhub.snapshot()` for the built-in catalog.
+
+<!-- test: exec -->
+```python
+import json
+from molhub import Registry
+
+catalog = Registry.load("packages/registry-tools/test/fixtures/profiles")
+snapshot_json = json.dumps(catalog.snapshot(), allow_nan=False)
+assert [e["profile"]["kind"] for e in json.loads(snapshot_json)["entries"]] == [
+    "dataset", "model", "plugin"
+]
+```
+
 ## Sources
 
 ::: molhub.sources.Source

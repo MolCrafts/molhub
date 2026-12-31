@@ -23,6 +23,11 @@ reads as `undefined`. See [kind profiles](manifest-schema.md#kind-profiles) for
 scalar limits, pinned references and checkpoint rules. This Node example runs
 from the built repository root without fetching artifacts.
 
+Use a plain object with enumerable string data properties for `hyperparameters`.
+A `Map`, `Set`, date, accessor or hidden field cannot preserve that contract.
+The core `Registry` constructor accepts the parsed `{ entries }` document from
+Python's `Registry.snapshot()` directly.
+
 <!-- test: exec=node -->
 ```ts
 import { ManifestValidator, toRegistryEntry } from "@molcrafts/molhub/core";

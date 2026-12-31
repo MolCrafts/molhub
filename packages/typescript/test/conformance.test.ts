@@ -56,7 +56,9 @@ function cases(name: string): VectorCase[] {
   return vector(name).cases;
 }
 
-const inventory: string[] = JSON.parse(requireText(path.join(vectorRoot, "../required-cases.json")));
+const inventory: string[] = JSON.parse(
+  requireText(path.join(vectorRoot, "../required-cases.json")),
+);
 
 function checkCoverage(corpus: string[], tests: string[]) {
   expect([...corpus].sort()).toEqual(inventory);
@@ -246,11 +248,14 @@ it("collects every language-neutral vector case", async () => {
   names.sort();
   const corpus = names.flatMap((file) => cases(file).map((item) => `${file}:${item.name}`));
   expect([...new Set(registered.map((id) => id.split(":")[0]))].sort()).toEqual(names.sort());
-  checkCoverage(corpus, names.flatMap(file => registered.filter(id => id.startsWith(`${file}:`))));
+  checkCoverage(
+    corpus,
+    names.flatMap((file) => registered.filter((id) => id.startsWith(`${file}:`))),
+  );
 });
 
 it("detects a deleted case even when every remaining case is registered", () => {
-  const reduced = inventory.filter(id => id !== "manifest.yaml:missing checkpoint");
+  const reduced = inventory.filter((id) => id !== "manifest.yaml:missing checkpoint");
   expect(() => checkCoverage(reduced, reduced)).toThrow();
 });
 

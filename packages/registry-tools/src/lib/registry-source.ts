@@ -96,7 +96,9 @@ export class RegistrySource {
           const separator = /(?:\s|#[^\r\n]*[\r\n])*:/y;
           separator.lastIndex = state.position;
           if (separator.test(state.input)) {
-            throw new Error(`Expected a string key on line ${state.line + 1}. Quote numeric and boolean names.`);
+            throw new Error(
+              `Expected a string key on line ${state.line + 1}. Quote numeric and boolean names.`,
+            );
           }
         },
       });

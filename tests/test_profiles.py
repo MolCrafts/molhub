@@ -60,6 +60,14 @@ class TestModelProfile:
 
 
 class TestEvaluation:
+    def test_oversized_integer_is_a_validation_error(self):
+        with pytest.raises(ValueError, match="finite"):
+            Evaluation("total", 10**400, "paper")
+
+    def test_binary64_evidence(self):
+        evaluation = Evaluation("total", 9007199254740993, "paper")
+        assert evaluation.to_mapping()["value"] == 9007199254740992
+
     @pytest.mark.parametrize("value", [float("inf"), float("nan"), "1", False])
     def test_finite_metric(self, value):
         with pytest.raises(ValueError, match="finite"):

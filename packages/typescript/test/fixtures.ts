@@ -1,4 +1,4 @@
-import type { MolhubRegistry } from "../src/types.js";
+import type { ModelProfile, MolhubRegistry } from "../src/types.js";
 
 export const REGISTRY: MolhubRegistry = {
   entries: [
@@ -26,4 +26,18 @@ export const REGISTRY: MolhubRegistry = {
       ],
     },
   ],
+};
+
+export const MODEL_PROFILE: ModelProfile = {
+  kind: "model",
+  framework: "torch",
+  format: "pt",
+  task: "energy",
+  elements: [],
+  inputs: [{ name: "xyz", type: "tensor" }],
+  outputs: [{ name: "energy", type: "scalar" }],
+  training_datasets: [],
+  checkpoint_roles: ["main"],
+  evaluations: [],
+  hyperparameters: {},
 };
