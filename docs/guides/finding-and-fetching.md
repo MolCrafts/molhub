@@ -400,6 +400,10 @@ example, `checkpoint=/home/alice/best.pt`, `--output=../results`,
 Serialized argument lists such as `["train", "--token", "demo"]` and
 shell fallbacks such as `${DB_SECRET-demo}` are checked too. Tokenizer
 arguments such as `["--mask-token","[MASK]"]` are allowed.
+Markdown backticks and quotation marks count as boundaries. For example,
+`` checkpoint=`../weights.pt` `` and `` `--token demo` `` are rejected, as are
+quoted bearer credentials. Safe inline code such as `` `train.xyz` `` retains
+its original formatting.
 A descriptive label such as `Training file: train.xyz` or
 `Training file: https://example.org/config.json` is preserved. A `file:`
 URI, absolute path or traversal after the label still fails admission.

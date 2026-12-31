@@ -45,7 +45,16 @@ function unsafeField(name: string, value?: unknown): boolean {
   );
 }
 
-function unsafeAssignment(text: string): boolean {
+function unsafeText(value: string): boolean {
+  // Treat Markdown delimiters as quotes only while scanning. Evidence stays verbatim.
+  const text = value.replace(/`+|[‘’“”]/g, '"');
+  if (
+    localPath.test(text.replace(energyUnit, "(unit)")) ||
+    /(?:^|[\s"'=,;:(\[])bearer(?:["']\s*,\s*|["']?\s+)\S/i.test(text) ||
+    /-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----/.test(text) ||
+    text.includes("\0")
+  )
+    return true;
   for (const pattern of [assignment, argument, shellExpansion]) {
     for (const match of text.matchAll(pattern)) {
       if (unsafeField(match[1] ?? "")) return true;
@@ -100,21 +109,12 @@ export function checkLockValue(value: unknown, safety = true): void {
   } else if (typeof value === "string") {
     if (/\p{Cs}/u.test(value)) throw new ProjectError("invalid_lock");
     if (!safety) return;
-    if (unsafeAssignment(value)) throw new ProjectError("unsafe_lock");
+    if (unsafeText(value)) throw new ProjectError("unsafe_lock");
     // Decode URL spans only. Scientific descriptions can contain literal percentages.
     for (const match of value.matchAll(/(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s]+/g)) {
       const url = decode(match[0]);
-      if (auth.test(url) || unsafeAssignment(url) || localPath.test(url) || url.includes("\0"))
-        throw new ProjectError("unsafe_lock");
+      if (auth.test(url) || unsafeText(url)) throw new ProjectError("unsafe_lock");
     }
-    const text = value;
-    if (
-      localPath.test(text.replace(energyUnit, "(unit)")) ||
-      /(?:^|\s)bearer\s+\S/i.test(text) ||
-      /-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----/.test(text) ||
-      text.includes("\0")
-    )
-      throw new ProjectError("unsafe_lock");
   } else if (value !== null && typeof value !== "boolean" && !Number.isFinite(value))
     throw new ProjectError("invalid_lock");
 }

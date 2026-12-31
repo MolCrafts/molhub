@@ -872,3 +872,74 @@ cases:
   old: Molecular potential
   new: Energy (eV /atom) in /tmp/results
   error: unsafe_lock
+- name: Markdown absolute path
+  action: admission
+  old: Molecular potential
+  new: 'Training file: `/home/alice/train.xyz`'
+  error: unsafe_lock
+- name: Markdown checkpoint traversal
+  action: admission
+  old: Molecular potential
+  new: checkpoint=`../weights.pt`
+  error: unsafe_lock
+- name: Markdown traversal terminator
+  action: admission
+  old: Molecular potential
+  new: output=`runs/..`
+  error: unsafe_lock
+- name: Markdown token argument
+  action: admission
+  old: Molecular potential
+  new: 'training option: `--token demo`'
+  error: unsafe_lock
+- name: Markdown quoted option
+  action: admission
+  old: Molecular potential
+  new: run ``--password`` demo
+  error: unsafe_lock
+- name: Markdown credential field
+  action: admission
+  old: Molecular potential
+  new: '`db_secret` = demo'
+  error: unsafe_lock
+- name: Markdown bearer
+  action: admission
+  old: Molecular potential
+  new: 'header: `Bearer demo`'
+  error: unsafe_lock
+- name: quoted bearer
+  action: admission
+  old: Molecular potential
+  new: 'header: \"Bearer demo\"'
+  error: unsafe_lock
+- name: quoted bearer prefix
+  action: admission
+  old: Molecular potential
+  new: 'header: ''Bearer'' demo'
+  error: unsafe_lock
+- name: quoted typographic argument
+  action: admission
+  old: Molecular potential
+  new: run “--token demo”
+  error: unsafe_lock
+- name: encoded Markdown credential
+  action: admission
+  old: Molecular potential
+  new: source https://example.org/model?args=%60--token%20demo%60
+  error: unsafe_lock
+- name: Markdown filename
+  action: admission
+  old: Molecular potential
+  new: 'Training file: `train.xyz`'
+- name: Markdown remote locator
+  action: admission
+  old: Molecular potential
+  new: 'Training file: `https://example.org/train.xyz`'
+- name: Markdown tokenizer arguments
+  action: admission
+  old: Molecular potential
+  new: run `--mask-token [MASK] --additional-special-token <atom>`
+- name: Markdown scientific units
+  action: admission
+  old: Molecular potential
+  new: Energy `(eV /atom)` for `50%Fe`

@@ -116,7 +116,16 @@ class LockJson:
         )
 
     @classmethod
-    def _unsafe_assignment(cls, text: str) -> bool:
+    def _unsafe_text(cls, value: str) -> bool:
+        # Treat Markdown delimiters as quotes only while scanning. Evidence stays verbatim.
+        text = re.sub(r"`+|[‘’“”]", '"', value)
+        if (
+            _PATH.search(_ENERGY_UNIT.sub("(unit)", text))
+            or re.search(r"""(?:^|[\s"'=,;:(\[])bearer(?:["']\s*,\s*|["']?\s+)\S""", text, re.I)
+            or re.search(r"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----", text)
+            or "\0" in text
+        ):
+            return True
         return any(
             cls._unsafe_field(match[1])
             for pattern in (_ASSIGNMENT, _ARGUMENT, _SHELL_EXPANSION)
@@ -140,26 +149,13 @@ class LockJson:
             value.encode("utf-8")
             if not safety:
                 return
-            if cls._unsafe_assignment(value):
+            if cls._unsafe_text(value):
                 raise ProjectError("unsafe_lock")
             # Decode only URL spans. A literal percentage in prose is not a URL escape.
             for match in _URL.finditer(value):
                 url = unquote(match[0], errors="strict")
-                if (
-                    _AUTH.search(url)
-                    or cls._unsafe_assignment(url)
-                    or _PATH.search(url)
-                    or "\0" in url
-                ):
+                if _AUTH.search(url) or cls._unsafe_text(url):
                     raise ProjectError("unsafe_lock")
-            text = value
-            if (
-                _PATH.search(_ENERGY_UNIT.sub("(unit)", text))
-                or re.search(r"(?:^|\s)bearer\s+\S", text, re.I)
-                or re.search(r"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----", text)
-                or "\0" in text
-            ):
-                raise ProjectError("unsafe_lock")
         elif value is not None and (
             type(value) not in (int, float, bool) or not math.isfinite(value)
         ):

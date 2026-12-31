@@ -474,5 +474,7 @@ script-path fields and credentials supplied as command arguments or shell
 defaults also raise `unsafe_lock`. This includes serialized argument lists
 and shell fallbacks with or without a colon. A label such as
 `Training file: train.xyz` is preserved. A `file:` URI is rejected.
+Checks also apply inside Markdown code spans and quoted text, including
+bearer credentials. Safe descriptions retain their original delimiters.
 Admission precedes drift and
 refresh checks. Rejection leaves the previous lock and its mtime intact.

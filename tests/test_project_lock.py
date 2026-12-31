@@ -112,6 +112,14 @@ class TestLockJson:
             "${DB_SECRET-demo}",
             "file:///home/me/run",
             "Training file: ../train.xyz",
+            "Training file: `/home/alice/train.xyz`",
+            "checkpoint=`../weights.pt`",
+            "run `--token demo`",
+            "`..`",
+            "`db_secret` = demo",
+            "`Bearer demo`",
+            "'Bearer demo'",
+            "run ``--password`` demo",
             "--token demo",
             "${DB_SECRET:=demo}",
             "local:///mnt/data/qm9",
@@ -133,6 +141,7 @@ class TestLockJson:
                 "transcript": "50%Fe",
                 "description": "Training file: train.xyz",
                 "args": '["--mask-token","[MASK]"]',
+                "example": "Input `train.xyz` with `--mask-token [MASK]`",
                 "units": "Energy per atom (eV /atom)",
             }
         )
