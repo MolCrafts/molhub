@@ -10,7 +10,14 @@ export class InvalidCoordinate extends MolhubError {
 }
 export class InvalidLocator extends MolhubError {}
 export class InvalidDigest extends MolhubError {}
-export class InvalidManifest extends MolhubError {}
+export class InvalidManifest extends MolhubError {
+  constructor(
+    message: string,
+    readonly code?: "invalid_profile",
+  ) {
+    super(code ? `[${code}] ${message}` : message);
+  }
+}
 export class UnknownArtifact extends MolhubError {
   readonly code = "unknown_artifact";
 }

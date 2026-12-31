@@ -202,10 +202,16 @@ describe("registry conformance", () => {
         const entries = (document.registry as MolhubRegistry).entries.map((entry) =>
           entry.kind === "model" ? { ...entry, profile: testCase.profile } : entry,
         );
-        expect(testCase.expect.error).toBe("invalid_profile");
-        expect(() => new Registry({ entries })).toThrow(InvalidManifest);
-        expect(() => new Registry({ entries })).toThrow(/profile/);
-        return;
+        try {
+          new Registry({ entries });
+        } catch (error) {
+          expect(error).toBeInstanceOf(InvalidManifest);
+          if (!(error instanceof InvalidManifest)) throw error;
+          expect(error.code).toBe(testCase.expect.error);
+          expect(error.message).toContain("/profile");
+          return;
+        }
+        throw new Error("Expected registry rejection.");
       }
       if (testCase.action === "resolve") {
         const entry = registry.resolve(testCase.coordinate);

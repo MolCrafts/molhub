@@ -28,7 +28,8 @@ export class Registry {
         const issue = parameterIssue(entry);
         if (issue)
           throw new InvalidManifest(
-            `[${issue.code}] /entries/${index}${issue.path}: ${issue.message}`,
+            `/entries/${index}${issue.path}: ${issue.message}`,
+            "invalid_profile",
           );
       }
     }
@@ -37,7 +38,7 @@ export class Registry {
         error.instancePath.includes("/profile"),
       );
       if (profile)
-        throw new InvalidManifest(`[invalid_profile] ${profile.instancePath}: ${profile.message}`);
+        throw new InvalidManifest(`${profile.instancePath}: ${profile.message}`, "invalid_profile");
       throw new InvalidManifest("Registry does not match spec/registry.schema.yaml.");
     }
     Registry.checkCoordinates(document.entries);
@@ -68,7 +69,8 @@ export class Registry {
         const [issue] = profileIssues(entry.profile, roles);
         if (issue)
           throw new InvalidManifest(
-            `[${issue.code}] ${entry.coordinate}${issue.path}: ${issue.message}`,
+            `${entry.coordinate}${issue.path}: ${issue.message}`,
+            "invalid_profile",
           );
       }
       for (const artifact of entry.artifacts) {

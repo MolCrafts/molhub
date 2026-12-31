@@ -68,15 +68,30 @@ export class ManifestValidator {
   static parseYaml(text: string): unknown {
     // js-yaml checks ordinary duplicates but expands each merge immediately.
     // Record explicit << keys on their enclosing node before expansion.
-    const hasMerge: boolean[] = [];
+    const merges: ("none" | "pending" | "seen")[] = [];
     return yaml.load(text, {
       schema: MANIFEST_YAML,
       listener(event, state) {
         if (event === "open") {
-          hasMerge.push(false);
+          merges.push("none");
           return;
         }
-        hasMerge.pop();
+        merges.pop();
+        const parent = merges.length - 1;
+        if (merges[parent] === "pending") {
+          // The sibling immediately after a merge key is its resolved value.
+          // js-yaml otherwise copies nested array indexes as mapping keys.
+          const sources = Array.isArray(state.result) ? state.result : [state.result];
+          for (const source of sources) {
+            if (source === null || typeof source !== "object" || Array.isArray(source)) {
+              throw new yaml.YAMLException(
+                `expected a mapping for merging on line ${state.line + 1}.`,
+              );
+            }
+          }
+          merges[parent] = "seen";
+          return;
+        }
         // The close event precedes js-yaml's conversion of mapping keys to
         // JS property names. It also sees aliases and explicit scalar tags.
         const merge = "tag" in state && state.tag === "tag:yaml.org,2002:merge";
@@ -85,13 +100,12 @@ export class ManifestValidator {
         separator.lastIndex = state.position;
         if (!separator.test(state.input)) return;
         if (merge) {
-          const parent = hasMerge.length - 1;
-          if (hasMerge[parent]) {
+          if (merges[parent] === "seen") {
             throw new yaml.YAMLException(
               `Duplicate merge key << (duplicate key '<<') on line ${state.line + 1}.`,
             );
           }
-          hasMerge[parent] = true;
+          merges[parent] = "pending";
         } else {
           throw new yaml.YAMLException(
             `Expected a string key on line ${state.line + 1}. Quote numeric and boolean names.`,

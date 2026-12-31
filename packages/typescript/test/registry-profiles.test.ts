@@ -68,9 +68,17 @@ it("rejects parameter getters without reading them", () => {
     { ...profile, hyperparameters: Object.defineProperty({}, "layers", getter) },
   ]) {
     const entry = { ...model, profile: candidate };
-    const admit = () => new Registry({ entries: [fixture, entry] });
-    expect(admit).toThrow(InvalidManifest);
-    expect(admit).toThrow("[invalid_profile] /entries/1/profile/hyperparameters");
+    try {
+      new Registry({ entries: [fixture, entry] });
+    } catch (error) {
+      expect(error).toBeInstanceOf(InvalidManifest);
+      expect(error).toMatchObject({ code: "invalid_profile" });
+      expect((error as Error).message).toContain(
+        "[invalid_profile] /entries/1/profile/hyperparameters",
+      );
+      continue;
+    }
+    throw new Error("Expected accessor rejection.");
   }
   expect(calls).toBe(0);
 });

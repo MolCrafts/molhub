@@ -28,6 +28,19 @@ const DOCUMENT = {
 } as const;
 
 describe("ManifestValidator", () => {
+  it("checks resolved merge sources before sequence indexes become keys", () => {
+    const text = "elements: &elements [O, H]\nhyperparameters: {<<: [*elements]}";
+    expect(() => ManifestValidator.parseYaml(text)).toThrow("expected a mapping for merging");
+  });
+
+  it("accepts an alias to an ordered sequence of mappings", () => {
+    const text =
+      "defaults: &defaults [{seed: 1}, {seed: 2}]\nparameters: {<<: *defaults, bias: false}";
+    expect(ManifestValidator.parseYaml(text)).toMatchObject({
+      parameters: { seed: 1, bias: false },
+    });
+  });
+
   it("validates and projects the canonical contract", () => {
     const result = new ManifestValidator().validate(DOCUMENT);
     expect(result.ok).toBe(true);

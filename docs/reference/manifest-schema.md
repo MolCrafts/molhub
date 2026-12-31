@@ -76,7 +76,9 @@ and `1e-3` is numeric. Quote names and values that look numeric or boolean to ke
 them as strings, including identifiers with leading zeros. Mapping keys must be strings.
 For example, use `{"001": 64, "false": 0.2}` to preserve those parameter names.
 Both block and flow mappings support one merge key per mapping. Use `<<: [*a, *b]`
-to combine defaults from two anchors. Earlier sources win conflicts and explicit
+to combine defaults from two anchors. A merge accepts a mapping or an ordered
+sequence of mappings. Aliases follow the same rule. A nested sequence such as
+`<<: [[O, H]]` is invalid. Earlier sources win conflicts and explicit
 fields override inherited values. Sources may themselves use merges. A quoted
 `"<<"` is a literal string key. Repeating the merge key is invalid.
 

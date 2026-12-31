@@ -28,6 +28,9 @@ A `Map`, `Set`, date, accessor or hidden field cannot preserve that contract.
 Both admission paths reject getters on `hyperparameters` or its fields without calling them.
 The core `Registry` constructor accepts the parsed `{ entries }` document from
 Python's `Registry.snapshot()` directly.
+If a profile has invalid fields, an unsupported parameter record or an unknown
+checkpoint role, the constructor throws `InvalidManifest` with
+`error.code === "invalid_profile"`. The message includes the affected path.
 
 <!-- test: exec=node -->
 ```ts
