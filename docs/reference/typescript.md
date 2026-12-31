@@ -52,6 +52,7 @@ console.log(profile.entry_points);
 
 ## Project intent on Node
 
+<!-- test: exec=node -->
 ```ts
 import { ProjectManifest } from "@molcrafts/molhub/node";
 
