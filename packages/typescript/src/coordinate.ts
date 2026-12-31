@@ -20,13 +20,13 @@ export class Coordinate {
       ["namespace", namespace],
       ["name", name],
     ] as const) {
-      if (!SEGMENT.test(value)) {
+      if (typeof value !== "string" || !SEGMENT.test(value)) {
         throw new InvalidCoordinate(
           `Invalid ${label} ${JSON.stringify(value)}; use lowercase letters, digits, and hyphens.`,
         );
       }
     }
-    if (!VERSION.test(version)) {
+    if (typeof version !== "string" || !VERSION.test(version)) {
       throw new InvalidCoordinate(`Invalid version ${JSON.stringify(version)}.`);
     }
     this.kind = kind;
@@ -36,6 +36,7 @@ export class Coordinate {
   }
 
   static parse(text: string): Coordinate {
+    if (typeof text !== "string") throw new InvalidCoordinate("Expected a coordinate string.");
     const candidate = text.trim();
     if (!candidate) throw new InvalidCoordinate("Coordinate must not be empty.");
 

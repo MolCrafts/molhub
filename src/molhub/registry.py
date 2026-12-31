@@ -24,7 +24,9 @@ import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.protocols import Validator
 
-from molhub.coordinate import Coordinate
+from molhub.comparison import VersionComparison
+from molhub.coordinate import Coordinate, InvalidCoordinate
+from molhub.family import ArtifactFamily, UnknownArtifact
 from molhub.manifest import InvalidManifest, Manifest
 from molhub.snapshot_errors import SnapshotError
 from molhub.sources.errors import InvalidLocator
@@ -33,19 +35,6 @@ __all__ = ["RegistrySource", "Registry", "UnknownArtifact"]
 
 JSON_LIMIT = 32 * 1024 * 1024
 ENV_VAR = "MOLHUB_REGISTRY"
-
-
-class UnknownArtifact(KeyError):
-    """No manifest in the registry matches the requested coordinate."""
-
-    code = "unknown_artifact"
-
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-        self._message = message
-
-    def __str__(self) -> str:
-        return self._message
 
 
 class RegistrySource:
@@ -156,7 +145,8 @@ class Registry:
             if len(set(roles)) != len(roles):
                 raise SnapshotError("duplicate_role", key)
             if any(a > b for a, b in pairwise(roles)) or any(
-                not re.fullmatch(r"[A-Za-z0-9._@-]+", role) or role in {".", "..", "__proto__"}
+                not re.fullmatch(r"[A-Za-z0-9._@\u00a0-\ud7ff\ue000-\U0010ffff-]+", role)
+                or role in {".", "..", "__proto__"}
                 for role in roles
             ):
                 raise SnapshotError("invalid_registry", "Unsafe or unordered role")
@@ -165,16 +155,7 @@ class Registry:
             if re.search(r"[\r\n\u2028\u2029]", entry["doi"] or ""):
                 raise SnapshotError("invalid_registry", "Invalid DOI")
             try:
-                # Aggregate fields are nullable. Authored artifacts omit absent values.
-                manifest = Manifest.from_mapping(
-                    {
-                        **entry,
-                        "artifacts": [
-                            {k: v for k, v in a.items() if v is not None}
-                            for a in entry["artifacts"]
-                        ],
-                    }
-                )
+                manifest = Manifest.from_mapping(entry)
             except (InvalidManifest, InvalidLocator, ValueError, OverflowError) as exc:
                 raise SnapshotError("invalid_registry") from exc
             if key <= previous or key != manifest.coordinate.canonical or "\n" in key:
@@ -244,34 +225,39 @@ class Registry:
         except KeyError:
             raise UnknownArtifact(self._not_found_message(coord)) from None
 
+    def families(self) -> list[ArtifactFamily]:
+        """List every family in code-point order without changing search order."""
+        groups: dict[str, list[str]] = {}
+        for manifest in self._by_coordinate.values():
+            pin = manifest.coordinate
+            groups.setdefault(pin.unversioned, []).append(pin.version)
+        return [ArtifactFamily.from_labels(key, groups[key]) for key in sorted(groups)]
+
+    def family(self, unversioned: str, head: str | None = None) -> ArtifactFamily | None:
+        """Look up a full family ID, returning None if absent. A head must exist."""
+        # Validate with the coordinate grammar, but reject shorthand expansion.
+        if (
+            not isinstance(unversioned, str)
+            or Coordinate.parse(f"{unversioned}@0").unversioned != unversioned
+        ):
+            raise InvalidCoordinate("Expected kind:namespace/name.")
+        labels = [
+            m.coordinate.version
+            for m in self._by_coordinate.values()
+            if m.coordinate.unversioned == unversioned
+        ]
+        if not labels and head is None:
+            return None
+        return ArtifactFamily.from_labels(unversioned, labels, head)
+
     def versions(self, unversioned: str) -> tuple[str, ...]:
-        """Every version this registry declares for one artifact.
+        """List opaque then numeric labels in family order, or () if absent."""
+        family = self.family(unversioned)
+        return tuple(v.label for v in family.versions) if family else ()
 
-        The scan :meth:`get`'s not-found message already performs, said out
-        loud: defaulting a revision means asking which versions exist, and a
-        caller that asked before the miss should get the same answer the miss
-        would have suggested.
-
-        Args:
-            unversioned: An artifact without its version, in
-                :attr:`Coordinate.unversioned` form — ``dataset:themol/mbis``.
-                Not a :class:`~molhub.coordinate.Coordinate`, which cannot be
-                built without the version this asks about.
-
-        Returns:
-            The declared version labels, sorted lexically; empty when the
-            registry declares none. Ordering versions *meaningfully* is the
-            caller's problem — :class:`~molhub.loader.naming.DatasetName` does
-            it numerically and refuses when it cannot — so this reports rather
-            than ranks.
-        """
-        return tuple(
-            sorted(
-                manifest.coordinate.version
-                for manifest in self._by_coordinate.values()
-                if manifest.coordinate.unversioned == unversioned
-            )
-        )
+    def compare(self, left: Coordinate | str, right: Coordinate | str) -> VersionComparison:
+        """Compare the declared metadata of two pins without fetching files."""
+        return VersionComparison.between(self.get(left).to_entry(), self.get(right).to_entry())
 
     def _not_found_message(self, coord: Coordinate) -> str:
         siblings = self.versions(coord.unversioned)

@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
+from molhub.comparison import FamilyMismatch
 from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.manifest import InvalidManifest, Manifest
-from molhub.registry import Registry
+from molhub.registry import Registry, UnknownArtifact
 from molhub.snapshot_errors import SnapshotError
 from molhub.sources import (
     AllLocatorsFailed,
@@ -32,9 +35,9 @@ def _document(name: str) -> dict[str, Any]:
 
 
 def _cases(name: str) -> list[pytest.param]:
+    cases = _document(name)["cases"]
     return [
-        pytest.param({**case, "vector_file": name}, id=case["name"])
-        for case in _document(name)["cases"]
+        pytest.param({**case, "vector_file": name}, id=f"{name}:{case['name']}") for case in cases
     ]
 
 
@@ -96,16 +99,61 @@ def test_manifest_vectors(case: dict[str, Any]) -> None:
     assert manifest.coordinate.canonical == "dataset:molcrafts/example@v1"
 
 
+@pytest.mark.parametrize("case", _cases("authored.yaml"))
+def test_authored_vectors(case: dict[str, Any]) -> None:
+    try:
+        manifest = Manifest.from_yaml(case["yaml"])
+    except InvalidManifest:
+        assert case["expect"] == {"error": "invalid_manifest"}
+        return
+    entry = manifest.to_entry()
+    assert Manifest.from_mapping(manifest.to_mapping()).to_entry() == entry
+    assert {
+        "coordinate": entry["coordinate"],
+        "targets": entry["targets"]["graph_level"],
+        "artifacts": entry["artifacts"],
+    } == case["expect"]
+
+
 @pytest.mark.parametrize("case", _cases("registry.yaml"))
 def test_registry_vectors(case: dict[str, Any]) -> None:
-    source = _document("registry.yaml")
-    registry = Registry.from_document(source["registry"])
+    registry = _registry("registry.yaml")
     if case["action"] == "resolve":
         assert registry.get(case["coordinate"]).coordinate.canonical == case["expect"]["coordinate"]
     else:
+        assert case["action"] == "search"
         result = registry.search(kind=case.get("kind"), query=case.get("query"))
         coordinates = [manifest.coordinate.canonical for manifest in result]
         assert coordinates == case["expect"]["coordinates"]
+
+
+def _registry(name: str) -> Registry:
+    source = _document(name)
+    return Registry.from_document(source["registry"])
+
+
+@pytest.mark.parametrize("case", _cases("family_versions.yaml"))
+def test_family_vectors(case: dict[str, Any]) -> None:
+    registry = _registry("family_versions.yaml")
+    actual: object
+    try:
+        match case["action"]:
+            case "families":
+                actual = [asdict(group) for group in registry.families()]
+            case "family":
+                group = registry.family(case["family"], case.get("head"))
+                actual = asdict(group) if group else None
+            case "versions":
+                actual = list(registry.versions(case["family"]))
+            case "compare":
+                actual = asdict(registry.compare(case["left"], case["right"]))
+            case "search":
+                actual = [entry.coordinate.canonical for entry in registry.search()]
+            case _:
+                pytest.fail(case["action"])
+    except (InvalidCoordinate, UnknownArtifact, FamilyMismatch) as error:
+        actual = {"error": error.code}
+    assert actual == case["expect"]
 
 
 class _VectorSource:
@@ -168,9 +216,11 @@ def test_fallback_vectors(case: dict[str, Any], tmp_path: Path) -> None:
 
 
 PINNED_COUNTS = {
+    "authored.yaml": 31,
+    "family_versions.yaml": 31,
     "coordinate.yaml": 6,
     "digest.yaml": 4,
-    "cache_layout.yaml": 3,
+    "cache_layout.yaml": 4,
     "manifest.yaml": 15,
     "registry.yaml": 5,
     "registry-snapshots.yaml": 25,
@@ -186,6 +236,19 @@ def _check_coverage(file, corpus, registered):
 
 
 def test_every_vector_case_is_collected(request) -> None:
+    required = json.loads((VECTOR_ROOT.parent / "required-cases.json").read_text())
+    expected = [
+        f"{path.name}:{case['name']}"
+        for path in VECTOR_ROOT.glob("*.yaml")
+        for case in _document(path.name)["cases"]
+    ]
+    collected = [
+        item.callspec.id
+        for item in request.session.items
+        if item.path == request.node.path and hasattr(item, "callspec")
+    ]
+    assert set(required) <= set(expected)
+    assert sorted(collected) == sorted(expected)
     names = {path.name for path in VECTOR_ROOT.glob("*.yaml")}
     assert names == set(PINNED_COUNTS)
     registered = {}

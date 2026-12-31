@@ -24,7 +24,7 @@ from molhub.config import config
 
 __all__ = ["BlobStore"]
 
-_UNSAFE = re.compile(r"[^A-Za-z0-9._@-]+")
+_UNSAFE = re.compile(r"[^A-Za-z0-9._@\u00a0-\ud7ff\ue000-\U0010ffff-]+")
 
 
 class BlobStore:

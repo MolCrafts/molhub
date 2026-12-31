@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 import pytest
 
 from molhub.manifest import InvalidManifest
@@ -169,3 +172,27 @@ def test_duplicate_overlay_names_both_paths(tmp_path):
         Registry.load(tmp_path)
     for path in paths:
         assert str(path) in str(failure.value)
+
+
+class TestRegistryFamilies:
+    def test_empty_registry(self, monkeypatch):
+        registry = Registry()
+        assert registry.families() == []
+        project = Mock(side_effect=UnknownArtifact("missing head"))
+        monkeypatch.setattr("molhub.registry.ArtifactFamily.from_labels", project)
+        monkeypatch.setattr(
+            "molhub.registry.Coordinate.parse", lambda _: SimpleNamespace(unversioned="model:lab/a")
+        )
+        with pytest.raises(UnknownArtifact, match="missing head"):
+            registry.family("model:lab/a", "2")
+        project.assert_called_once_with("model:lab/a", [], "2")
+
+    def test_missing_pin_uses_navigation_order(self, monkeypatch):
+        registry = Registry()
+        versions = Mock(return_value=("beta", "2", "10"))
+        monkeypatch.setattr(registry, "versions", versions)
+        pin = SimpleNamespace(
+            canonical="dataset:molcrafts/qm9@missing", unversioned="dataset:molcrafts/qm9"
+        )
+        assert "beta, 2, 10" in registry._not_found_message(pin)
+        versions.assert_called_once_with(pin.unversioned)

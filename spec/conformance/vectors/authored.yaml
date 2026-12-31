@@ -1,0 +1,211 @@
+description: Raw authored YAML must retain identity and metadata through projection
+cases:
+  - name: chemistry labels and quoted locator whitespace
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect:
+      coordinate: dataset:lab/gas@NO
+      targets: [ "NO" ]
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "], format: null, media_type: null, digest: null}
+  - name: quoted numeric version
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: "1.10", title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect:
+      coordinate: dataset:lab/gas@1.10
+      targets: [ "NO" ]
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "], format: null, media_type: null, digest: null}
+  - name: unquoted decimal version
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: 1.10, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: integer identity
+    yaml: |
+      {kind: dataset, namespace: 1, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: boolean title
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: false, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: scalar targets
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: NO}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: numeric target
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [0]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: fractional size
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 1.5, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: boolean size
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: true, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: numeric locator
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: [123]}]}
+    expect: {error: invalid_manifest}
+  - name: numeric role
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: 12, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: plain calendar label
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: 2026-01-01, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect:
+      coordinate: dataset:lab/gas@2026-01-01
+      targets: []
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "], format: null, media_type: null, digest: null}
+  - name: quoted calendar label
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: "2026-01-01", title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect:
+      coordinate: dataset:lab/gas@2026-01-01
+      targets: []
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "], format: null, media_type: null, digest: null}
+  - name: explicit decimal byte count
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: !!int 012, locators: ["zenodo://123/a.csv "]}]}
+    expect:
+      coordinate: dataset:lab/gas@v1
+      targets: []
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "], format: null, media_type: null, digest: null}
+  - name: chained artifact overrides
+    yaml: |
+      kind: dataset
+      namespace: lab
+      name: gas
+      version: v1
+      title: Gas
+      doi: 10.1234/gas
+      artifacts:
+        - &a {role: main, filename: a.csv, size: 12, locators: [zenodo://123/a.csv]}
+        - &b {<<: *a, role: extra, filename: b.csv, locators: [zenodo://123/b.csv]}
+        - {<<: *b, role: third, filename: c.csv, locators: [zenodo://123/c.csv]}
+    expect:
+      coordinate: dataset:lab/gas@v1
+      targets: []
+      artifacts:
+        - {role: extra, filename: b.csv, size: 12, locators: [zenodo://123/b.csv], format: null, media_type: null, digest: null}
+        - {role: main, filename: a.csv, size: 12, locators: [zenodo://123/a.csv], format: null, media_type: null, digest: null}
+        - {role: third, filename: c.csv, size: 12, locators: [zenodo://123/c.csv], format: null, media_type: null, digest: null}
+  - name: duplicate explicit role key
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, role: extra, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null description
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, description: null, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null license
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, license: null, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null targets
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, targets: null, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null doi
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: null, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null format
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, format: null, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null media_type
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, media_type: null, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null digest
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, digest: null, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null size
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: null, digest: md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: quoted overflowing numeric label
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: "1e999", title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect:
+      coordinate: dataset:lab/gas@1e999
+      targets: []
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "], format: null, media_type: null, digest: null}
+  - name: overflowing numeric label
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: 1e999, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: opaque exponent and boolean text
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: "50e2025", title: Gas, doi: 10.1234/gas, targets: {graph_level: ["true", "false"]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: [zenodo://123/a.csv]}]}
+    expect:
+      coordinate: dataset:lab/gas@50e2025
+      targets: ["true", "false"]
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: [zenodo://123/a.csv], format: null, media_type: null, digest: null}
+  - name: duplicate flow merge keys
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{<<: {size: 12}, <<: {size: 24}, role: main, filename: a.csv, locators: [zenodo://123/a.csv]}]}
+    expect: {error: invalid_manifest}
+  - name: nested flow merge sequences
+    yaml: |
+      kind: dataset
+      namespace: lab
+      name: gas
+      version: v1
+      title: Gas
+      doi: 10.1234/gas
+      artifacts:
+        - {<<: [{<<: [{size: 12}, {size: 24}]}, {size: 36}], role: main, filename: a.csv, locators: [zenodo://123/a.csv]}
+    expect:
+      coordinate: dataset:lab/gas@v1
+      targets: []
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: [zenodo://123/a.csv], format: null, media_type: null, digest: null}
+  - name: duplicate block merge keys
+    yaml: |
+      kind: dataset
+      namespace: lab
+      name: gas
+      version: v1
+      title: Gas
+      doi: 10.1234/gas
+      artifacts:
+        - &train {role: train, filename: train.csv, format: csv, size: 1200, locators: [zenodo://123/train.csv]}
+        - &test {role: test, filename: test.csv, format: csv, size: 300, locators: [zenodo://123/test.csv]}
+        - <<: *train
+          <<: *test
+          role: validation
+          filename: validation.csv
+          locators: [zenodo://123/validation.csv]
+    expect: {error: invalid_manifest}
+  - name: ordered block merge sequence
+    yaml: |
+      kind: dataset
+      namespace: lab
+      name: gas
+      version: v1
+      title: Gas
+      doi: 10.1234/gas
+      artifacts:
+        - &train {role: train, filename: train.csv, format: csv, size: 1200, locators: [zenodo://123/train.csv]}
+        - &test {role: test, filename: test.csv, format: csv, size: 300, locators: [zenodo://123/test.csv]}
+        - <<: [*train, *test]
+          role: validation
+          filename: validation.csv
+          locators: [zenodo://123/validation.csv]
+    expect:
+      coordinate: dataset:lab/gas@v1
+      targets: []
+      artifacts:
+        - {role: test, filename: test.csv, size: 300, locators: [zenodo://123/test.csv], format: csv, media_type: null, digest: null}
+        - {role: train, filename: train.csv, size: 1200, locators: [zenodo://123/train.csv], format: csv, media_type: null, digest: null}
+        - {role: validation, filename: validation.csv, size: 1200, locators: [zenodo://123/validation.csv], format: csv, media_type: null, digest: null}

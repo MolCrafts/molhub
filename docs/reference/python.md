@@ -320,3 +320,27 @@ accepts the entries-only aggregate returned by `molhub.snapshot()` or
 `Registry.snapshot()`. Pass the same document to Node or browser clients.
 Known platforms require pinned locators, including a versioned Figshare
 article, a Hugging Face commit and a GitHub commit or versioned release asset.
+
+## Family navigation and version comparisons
+
+Use the registry on a `Molhub` instance for metadata-only operations.
+
+<!-- test: exec -->
+```python
+from molhub import Molhub
+
+registry = Molhub().registry
+family_id = "dataset:molcrafts/polymer-tg"
+assert family_id in [group.family for group in registry.families()]
+assert "v1" in registry.versions(family_id)
+group = registry.family(family_id, head="v1")
+assert group.head_coordinate == family_id + "@v1"
+diff = registry.compare("polymer-tg@v1", "polymer-tg@v7")
+assert any(change.path == ["doi"] for change in diff.changes)
+```
+
+`family` returns an `ArtifactFamily` or `None`, and `versions` returns a tuple
+of labels, empty for an absent family. A head override changes navigation only.
+An unknown override or pin raises `UnknownArtifact`. Malformed IDs or pins raise
+`InvalidCoordinate`. Comparing different families raises `FamilyMismatch`.
+See [ordering and change records](../guides/finding-and-fetching.md#browse-a-family-before-fetching).

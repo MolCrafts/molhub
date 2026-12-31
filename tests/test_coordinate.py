@@ -129,3 +129,15 @@ class TestCoordinateDerivations:
         # building the cache key from it collapsed both into one segment and
         # broke the layout the TypeScript client shares on the same machine.
         assert Coordinate.parse("qm9@v2").cache_path().split("/")[:2] == ["dataset", "molcrafts"]
+
+
+class TestRuntimeCoordinates:
+    @pytest.mark.parametrize("value", [None, 12, [], {}, "lab\n/a@v1", "a\n@v1"])
+    def test_bad_runtime_pin(self, value):
+        with pytest.raises(InvalidCoordinate) as caught:
+            Coordinate.coerce(value)
+        assert caught.value.code == "invalid_coordinate"
+
+    def test_complete_version_segment(self):
+        with pytest.raises(InvalidCoordinate):
+            Coordinate("model", "lab", "a", "v1\n")

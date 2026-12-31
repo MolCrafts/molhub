@@ -7,6 +7,7 @@ shows a Python traceback instead of an exit code.
 from __future__ import annotations
 
 import re
+from unittest.mock import Mock
 
 import pytest
 from typer.testing import CliRunner
@@ -935,3 +936,22 @@ class TestRegistryCommands:
             assert "source=explicit" in result.output and "revision=" in result.output
         result = runner.invoke(app, ["info", "bad@@v1", *flags, *idx])
         assert result.exit_code == 1 and "invalid_coordinate" in result.output
+
+
+class TestFamilyCommands:
+    def test_navigation_text(self, monkeypatch):
+        hub = Mock()
+        hub.registry.family.return_value = Mock(
+            head="v2",
+            basis="numeric",
+            versions=[Mock(label="v2", coordinate="dataset:molcrafts/qm9@v2", superseded=False)],
+        )
+        monkeypatch.setattr("molhub.cli._hub", lambda ctx, registry, *, offline: hub)
+        result = runner.invoke(app, ["versions", "dataset:molcrafts/qm9"])
+        hub.registry.family.assert_called_once_with("dataset:molcrafts/qm9")
+        assert result.exit_code == 0
+        assert "dataset:molcrafts/qm9@v2  head (numeric)" in result.stdout
+
+    @pytest.mark.parametrize("args", [["compare", "a@2"], ["versions", "a", "b"]])
+    def test_rejects_bad_arity(self, args):
+        assert runner.invoke(app, args).exit_code == 2

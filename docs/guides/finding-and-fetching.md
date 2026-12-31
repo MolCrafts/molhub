@@ -76,7 +76,7 @@ looks complete. Revision text is limited to 128 bytes and JSON to 32 MiB.
 After a pin, ordinary update saves the alias ETag or Last-Modified for the
 next conditional check even when the revision stays the same.
 Entries and roles must be ordered and unique. Roles are cache segments using
-ASCII letters, digits and `._@-`, excluding `.`, `..` and `__proto__`.
+ASCII letters, digits, `._@-` and Unicode characters from U+00A0 onward, excluding `.`, `..` and `__proto__`.
 
 Status reports source, revision, entry count, schema identifier, fetch time,
 JSON ETag and, on check, current revision and whether it differs. Unknowns are
@@ -202,3 +202,37 @@ atom-level electrostatics an export could only drop — so those are read with
 `load` rather than materialized. The writer's format string is left as
 recorded: molhub checks that the sealed manifest names the split, the unit
 count and a block digest.
+
+## Browse a family before fetching
+
+Run `molhub versions` to see the pinned head of each family. Supply the full family
+ID to see every pin. Only a pinned coordinate can be passed to resolve or fetch.
+
+```bash
+molhub versions dataset:molcrafts/polymer-tg
+molhub compare polymer-tg@v1 polymer-tg@v7 --json
+```
+
+The same commands work with `molhub-js` and `--registry registry.json` for a local
+aggregate. Python's `--registry` takes a YAML directory. Neither command reads
+artifact bytes. A registry URL still requires network access.
+
+Opaque labels come first in Unicode code-point order. Decimal labels with an
+optional lowercase `v` and dot-separated components follow in numeric order.
+Shorter equal prefixes come first, then original spelling breaks numeric ties.
+For example, `beta`, `1.2`, `1.10`, `2`, `10`, `v10` have head `v10`. Only
+strictly smaller numeric versions are superseded. An opaque-only family uses
+its last label as a display fallback. A head never changes a pin or loader policy.
+
+Both commands accept `--json`. A comparison contains canonical `left` and
+`right` pins and ordered `changes`. Each change has a string-array `path`,
+an `operation` (added, removed or changed), and `before` and `after` values.
+Missing evidence is null, including empty descriptions and licenses. Whitespace
+counts. Targets and source priorities retain their order. Added or removed
+roles include the entire declaration. Published digests and locator whitespace
+are compared as written. Fetch trims outer locator whitespace for resolution
+and retains the original spelling in errors. Editing a comparison result leaves registry evidence
+and fetch priority unchanged. Duplicate roles make a comparison invalid.
+On failure the commands exit 1 and write a JSON `error` to stderr for malformed
+inputs (`invalid_coordinate`), absent pins (`unknown_artifact`) or pins from
+different families (`family_mismatch`).
