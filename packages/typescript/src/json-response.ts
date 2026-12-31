@@ -6,29 +6,38 @@ export class BoundedJsonReader {
   }
 
   async read(response: Response): Promise<unknown> {
+    const text = await this.readText(response, new TextDecoder());
+    try {
+      return JSON.parse(text);
+    } catch (error) {
+      throw new Error("Response body is not valid JSON.", { cause: error });
+    }
+  }
+
+  async readText(response: Response, decoder: TextDecoder): Promise<string> {
     const declared = Number(response.headers.get("content-length") ?? 0);
     if (Number.isFinite(declared) && declared > this.maximumBytes) {
       throw new Error(`JSON response exceeds ${this.maximumBytes} bytes.`);
     }
     if (!response.body) throw new Error("JSON response has no body.");
     const reader = response.body.getReader();
-    const decoder = new TextDecoder();
     let total = 0;
     let text = "";
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > this.maximumBytes) {
-        await reader.cancel();
-        throw new Error(`JSON response exceeds ${this.maximumBytes} bytes.`);
-      }
-      text += decoder.decode(value, { stream: true });
-    }
     try {
-      return JSON.parse(text + decoder.decode());
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) return text + decoder.decode();
+        total += value.byteLength;
+        if (total > this.maximumBytes) {
+          throw new Error(`JSON response exceeds ${this.maximumBytes} bytes.`);
+        }
+        text += decoder.decode(value, { stream: true });
+      }
     } catch (error) {
-      throw new Error("Response body is not valid JSON.", { cause: error });
+      await reader.cancel();
+      throw error;
+    } finally {
+      reader.releaseLock();
     }
   }
 }

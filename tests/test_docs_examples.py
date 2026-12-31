@@ -269,7 +269,6 @@ class FixtureHome:
         path = self.registry / "dataset" / NAMESPACE / NAME / f"{VERSION}.yaml"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
-            "schema_version: 1\n"
             "kind: dataset\n"
             f"namespace: {NAMESPACE}\n"
             f"name: {NAME}\n"

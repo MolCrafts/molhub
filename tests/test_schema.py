@@ -191,9 +191,73 @@ class TestSchemaRejectsWhatTheParserRejects:
         base["artifacts"][0]["media_type"] = "text/csv; charset=utf-8"
         self._both_reject(validator, base)
 
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("notafield", 1),
+            ("schema_version", 1),
+            ("kind", []),
+            ("namespace", 1),
+            ("name", 1),
+            ("version", 1.0),
+            ("title", 1),
+            ("description", False),
+            ("description", None),
+            ("license", []),
+            ("license", None),
+            ("doi", None),
+            ("doi", 1),
+            ("doi", ""),
+            ("doi", "10.123/no"),
+            ("doi", "10.1234/"),
+            ("targets", ["energy"]),
+            ("targets", []),
+            ("targets", None),
+            ("targets", {"extra": "value"}),
+            ("targets", {"graph_level": "energy"}),
+            ("targets", {"atom_level": [42]}),
+            ("targets", {"atom_level": None}),
+            ("artifacts", "wrong"),
+            ("artifacts", {}),
+            ("artifacts", [None]),
+            ("artifacts", [[]]),
+            ("artifacts", [42]),
+        ],
+    )
+    def test_invalid_declaration(self, validator, base, field, value):
+        base[field] = value
+        self._both_reject(validator, base)
 
-class TestSchemaCatchesWhatTheParserTolerates:
-    """The schema is stricter on purpose; CI should reject sloppiness early."""
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("extra", 1),
+            ("filename", 123),
+            ("filename", ""),
+            ("filename", None),
+            ("role", 123),
+            ("format", None),
+            ("format", 123),
+            ("format", ""),
+            ("media_type", None),
+            ("media_type", 123),
+            ("media_type", ""),
+            ("digest", ""),
+            ("locators", "fake://one"),
+            ("locators", [False]),
+            ("locators", ["/just/a/path"]),
+            ("locators", ["Fake://main"]),
+            ("locators", ["1bad://main"]),
+            ("locators", ["fake://"]),
+        ],
+    )
+    def test_invalid_artifact_field(self, validator, base, field, value):
+        base["artifacts"][0][field] = value
+        self._both_reject(validator, base)
+
+
+class TestStandaloneSchemaRejections:
+    """Check schema diagnostics independently of the parser."""
 
     @pytest.fixture
     def base(self):

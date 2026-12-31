@@ -54,6 +54,7 @@ from molhub.profiles import (
     PluginProfile,
     Profile,
 )
+from molhub.project import ProjectError, ProjectFile, ProjectManifest
 from molhub.registry import Registry, UnknownArtifact
 
 __all__ = [
@@ -86,6 +87,9 @@ __all__ = [
     "ModelProfile",
     "PluginProfile",
     "Profile",
+    "ProjectError",
+    "ProjectFile",
+    "ProjectManifest",
     "Registry",
     "ArtifactFamily",
     "FamilyVersion",

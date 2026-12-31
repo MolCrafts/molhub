@@ -11,13 +11,13 @@ manifests (tests and a local overlay). The project itself ships none.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from molhub.comparison import VersionComparison
 from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.family import ArtifactFamily, UnknownArtifact
-from molhub.manifest import Manifest
+from molhub.manifest import InvalidManifest, Manifest
 
 __all__ = ["RegistrySource", "Registry", "UnknownArtifact"]
 
@@ -84,7 +84,17 @@ class Registry:
         """The package catalog: every ``MANIFEST`` declared in Python."""
         from molhub.catalog import builtin_manifests
 
-        return cls({manifest.coordinate.canonical: manifest for manifest in builtin_manifests()})
+        return cls._from_manifests(builtin_manifests())
+
+    @classmethod
+    def _from_manifests(cls, manifests: Iterable[Manifest]) -> "Registry":
+        index = {}
+        for manifest in manifests:
+            pin = manifest.coordinate.canonical
+            if pin in index:
+                raise InvalidManifest(f"Registry contains {pin} twice.")
+            index[pin] = manifest
+        return cls(index)
 
     def snapshot(self) -> dict[str, object]:
         """JSON-serialisable aggregate for the frontend and other non-Python clients.
@@ -118,11 +128,7 @@ class Registry:
             source = RegistrySource.resolve()
         if not isinstance(source, RegistrySource):
             source = RegistrySource.resolve(source)
-        manifests = {}
-        for path in source.manifest_paths():
-            manifest = Manifest.from_path(path)
-            manifests[manifest.coordinate.canonical] = manifest
-        return cls(manifests)
+        return cls._from_manifests(Manifest.from_path(path) for path in source.manifest_paths())
 
     def get(self, coordinate: Coordinate | str) -> Manifest:
         """Return the manifest for *coordinate*.

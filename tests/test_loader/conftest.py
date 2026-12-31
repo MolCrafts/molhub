@@ -346,7 +346,6 @@ def manifest_yaml(
         hot ``index`` role and two ``shard-*`` roles, in that order.
     """
     return (
-        "schema_version: 1\n"
         "kind: dataset\n"
         f"namespace: {namespace}\n"
         f"name: {name}\n"
@@ -701,7 +700,6 @@ def verified_manifest_yaml(
         for index, (role, path) in enumerate(files.items())
     )
     return (
-        "schema_version: 1\n"
         "kind: dataset\n"
         f"namespace: {namespace}\n"
         f"name: {name}\n"
@@ -1114,7 +1112,6 @@ def qm9_manifest_yaml() -> str:
     """
     targets = ", ".join(QM9_TARGETS)
     return (
-        "schema_version: 1\n"
         "kind: dataset\n"
         "namespace: molcrafts\n"
         "name: qm9\n"
@@ -1164,7 +1161,6 @@ def write_polymer_tg_csv(path: Path, rows: Sequence[tuple[str, float]] = POLYMER
 def polymer_tg_manifest_yaml() -> str:
     """A manifest for ``dataset:molcrafts/polymer-tg@1``, one ``main`` CSV role."""
     return (
-        "schema_version: 1\n"
         "kind: dataset\n"
         "namespace: molcrafts\n"
         "name: polymer-tg\n"

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { Catalog } from "./catalog.js";
 import { type ArtifactKind, Coordinate } from "./coordinate.js";
 import { Fetcher, type FetcherOptions } from "./fetcher.js";
-import { BoundedJsonReader } from "./json-response.js";
+import { RegistryJson } from "./registry-json.js";
 import { Registry } from "./registry.js";
 import type { MolhubRegistry } from "./types.js";
 
@@ -55,11 +55,9 @@ async function loadRegistry(
   if (/^https?:\/\//.test(input)) {
     const response = await fetcher(input, { headers: { accept: "application/json" } });
     if (!response.ok) throw new Error(`Registry ${input} returned HTTP ${response.status}.`);
-    return new Registry(
-      (await new BoundedJsonReader(32 * 1024 * 1024).read(response)) as MolhubRegistry,
-    );
+    return new Registry(await new RegistryJson().read(response));
   }
-  return new Registry(JSON.parse(await readFile(input, "utf8")) as MolhubRegistry);
+  return new Registry(await new RegistryJson().read(await readFile(input)));
 }
 
 export { Coordinate, type ArtifactKind } from "./coordinate.js";
@@ -80,5 +78,8 @@ export {
   type Source,
 } from "./source.js";
 export type * from "./types.js";
+export { ProjectFile } from "./project/file.js";
+export { ProjectManifest } from "./project/manifest.js";
+export { ProjectError } from "./project/toml.js";
 export { ArtifactFamily, type FamilyVersion } from "./family.js";
 export { VersionComparison, type MetadataChange } from "./comparison.js";

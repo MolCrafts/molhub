@@ -3,9 +3,10 @@ import type { ValidateFunction } from "ajv";
 import { VersionComparison } from "./comparison.js";
 import { Coordinate } from "./coordinate.js";
 import type { ArtifactKind } from "./coordinate.js";
-import { InvalidCoordinate, InvalidManifest, UnknownArtifact } from "./errors.js";
+import { InvalidCoordinate, InvalidLocator, InvalidManifest, UnknownArtifact } from "./errors.js";
 import { ArtifactFamily } from "./family.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
+import { Locator } from "./locator.js";
 import { artifactsByRole, compareCodePoints } from "./manifest.js";
 import { parameterIssue, profileIssues } from "./profiles.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
@@ -69,6 +70,16 @@ export class Registry {
           throw new InvalidManifest(
             `[${issue.code}] ${entry.coordinate}${issue.path}: ${issue.message}`,
           );
+      }
+      for (const artifact of entry.artifacts) {
+        for (const text of artifact.locators) {
+          try {
+            Locator.parse(text.trimEnd());
+          } catch (error) {
+            if (!(error instanceof InvalidLocator)) throw error;
+            throw new InvalidManifest(`${entry.coordinate} ${artifact.role}: ${error.message}`);
+          }
+        }
       }
       seen.add(entry.coordinate);
       previous = entry.coordinate;

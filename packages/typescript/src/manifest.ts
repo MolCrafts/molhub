@@ -121,8 +121,33 @@ export class ManifestValidator {
       });
     }
 
-    const roles = new Set<string>();
+    issues.push(...ManifestValidator.roleIssues(document.artifacts));
     for (const [artifactIndex, artifact] of document.artifacts.entries()) {
+      for (const [locatorIndex, text] of artifact.locators.entries()) {
+        issues.push(
+          ...this.locatorIssues(text, `/artifacts/${artifactIndex}/locators/${locatorIndex}`),
+        );
+      }
+    }
+    if (document.profile?.kind === "model") {
+      const roles = new Set(document.artifacts.map((artifact) => artifact.role));
+      issues.push(...profileIssues(document.profile, roles));
+    }
+    return issues.length === 0 ? { ok: true, value: document, issues: [] } : { ok: false, issues };
+  }
+
+  /** Check role identity before indexing either authored or snapshot artifacts. */
+  static roleIssues(artifacts: readonly { readonly role: string }[]): ManifestIssue[] {
+    const issues: ManifestIssue[] = [];
+    const roles = new Set<string>();
+    for (const [artifactIndex, artifact] of artifacts.entries()) {
+      if (/\p{Cs}/u.test(artifact.role)) {
+        issues.push({
+          code: "schema",
+          path: `/artifacts/${artifactIndex}/role`,
+          message: "Expected a Unicode role name.",
+        });
+      }
       if (roles.has(artifact.role)) {
         issues.push({
           code: "duplicate_role",
@@ -131,14 +156,8 @@ export class ManifestValidator {
         });
       }
       roles.add(artifact.role);
-      for (const [locatorIndex, text] of artifact.locators.entries()) {
-        issues.push(
-          ...this.locatorIssues(text, `/artifacts/${artifactIndex}/locators/${locatorIndex}`),
-        );
-      }
     }
-    if (document.profile?.kind === "model") issues.push(...profileIssues(document.profile, roles));
-    return issues.length === 0 ? { ok: true, value: document, issues: [] } : { ok: false, issues };
+    return issues;
   }
 
   private locatorIssues(text: string, path: string): ManifestIssue[] {
@@ -301,14 +320,7 @@ export function compareCodePoints(left: string, right: string): number {
 
 /** Index aggregate evidence without letting a later role hide an earlier file. */
 export function artifactsByRole(entry: RegistryEntry): Map<string, RegistryArtifact> {
-  const roles = new Map<string, RegistryArtifact>();
-  for (const artifact of entry.artifacts) {
-    if (roles.has(artifact.role)) {
-      throw new InvalidManifest(
-        `${entry.coordinate} declares role ${JSON.stringify(artifact.role)} twice.`,
-      );
-    }
-    roles.set(artifact.role, artifact);
-  }
-  return roles;
+  const [issue] = ManifestValidator.roleIssues(entry.artifacts);
+  if (issue) throw new InvalidManifest(`${entry.coordinate} ${issue.message}`);
+  return new Map(entry.artifacts.map((artifact) => [artifact.role, artifact]));
 }

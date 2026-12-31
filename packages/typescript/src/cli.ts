@@ -8,16 +8,20 @@ import {
   FamilyMismatch,
   InvalidCoordinate,
   Molhub,
+  ProjectError,
+  ProjectFile,
+  ProjectManifest,
   UnknownArtifact,
 } from "./node.js";
 
 type Arguments = (
   | { readonly command: "compare"; readonly value: string; readonly right: string }
   | {
-      readonly command: "search" | "info" | "fetch" | "versions";
+      readonly command: "search" | "info" | "fetch" | "versions" | "init" | "add" | "remove";
       readonly value: string | undefined;
     }
 ) & {
+  readonly roles: string[];
   readonly json: boolean;
   readonly registry: string | undefined;
   readonly kind: ArtifactKind | undefined;
@@ -27,6 +31,9 @@ type Arguments = (
 
 const USAGE = [
   "Usage:",
+  "  molhub-js init",
+  "  molhub-js add <coordinate> [--role name ...] [--registry snapshot.json]",
+  "  molhub-js remove <coordinate> [--registry snapshot.json]",
   "  molhub-js versions [kind:namespace/name] [--json] [--registry snapshot.json]",
   "  molhub-js compare <left@version> <right@version> [--json] [--registry snapshot.json]",
   "  molhub-js search [query] [--kind dataset|model|plugin] [--registry snapshot.json]",
@@ -37,14 +44,38 @@ const USAGE = [
 
 try {
   const args = parseArguments(process.argv.slice(2));
-  const hub = new Molhub(args.registry ? { registry: args.registry } : {});
-  if (args.command === "versions") {
+  let client: Molhub | undefined;
+  const hub = () => {
+    client ??= new Molhub(args.registry ? { registry: args.registry } : {});
+    return client;
+  };
+  if (args.command === "init") {
+    await new ProjectFile().init();
+  } else if (args.command === "add" || args.command === "remove") {
+    const project = new ProjectFile();
+    const original = await project.read();
+    const intent = ProjectManifest.parse(original);
+    const coordinate = requiredValue(args);
+    const edited =
+      args.command === "add"
+        ? intent.add(coordinate, args.roles.length ? args.roles : undefined)
+        : intent.remove(coordinate);
+    const resolved = await edited.resolve(async (pin) => {
+      try {
+        return (await hub().resolve(pin)).artifacts.map((artifact) => artifact.role);
+      } catch (error) {
+        if (error instanceof UnknownArtifact) return undefined;
+        throw new ProjectError("project_io_error", String(error));
+      }
+    });
+    await project.write(resolved, original);
+  } else if (args.command === "versions") {
     if (args.value === undefined) {
-      const groups = await hub.families();
+      const groups = await hub().families();
       if (args.json) console.log(JSON.stringify(groups));
       else for (const group of groups) console.log(`${group.head_coordinate}  (${group.basis})`);
     } else {
-      const group = await hub.family(args.value);
+      const group = await hub().family(args.value);
       if (args.json) console.log(JSON.stringify(group));
       else if (!group) console.log("No versions registered.");
       else
@@ -55,7 +86,7 @@ try {
         }
     }
   } else if (args.command === "compare") {
-    const diff = await hub.compare(args.value, args.right);
+    const diff = await hub().compare(args.value, args.right);
     if (args.json) console.log(JSON.stringify(diff));
     else {
       console.log(`${diff.left} -> ${diff.right}`);
@@ -66,7 +97,7 @@ try {
       }
     }
   } else if (args.command === "search") {
-    const entries = await hub.search({
+    const entries = await hub().search({
       ...(args.value ? { query: args.value } : {}),
       ...(args.kind ? { kind: args.kind } : {}),
     });
@@ -77,7 +108,7 @@ try {
       process.stdout.write(`${entry.coordinate.padEnd(width)}  ${entry.title}${license}\n`);
     }
   } else if (args.command === "info") {
-    const entry = await hub.resolve(requiredValue(args));
+    const entry = await hub().resolve(requiredValue(args));
     process.stdout.write(`${entry.coordinate}\n`);
     field("title", entry.title);
     field("about", entry.description);
@@ -111,8 +142,8 @@ try {
     }
   } else {
     const coordinate = requiredValue(args);
-    const entry = await hub.resolve(coordinate);
-    const files = await hub.fetch(coordinate);
+    const entry = await hub().resolve(coordinate);
+    const files = await hub().fetch(coordinate);
     for (const [role, source] of Object.entries(files)) {
       let destination = source;
       if (args.into) {
@@ -143,6 +174,8 @@ function field(label: string, value: string | null): void {
 }
 
 function requiredValue(args: Arguments): string {
+  if (args.value === "" && (args.command === "add" || args.command === "remove"))
+    throw new ProjectError("invalid_coordinate");
   if (!args.value) throw new Error(`${args.command} requires a coordinate.`);
   return args.value;
 }
@@ -153,6 +186,9 @@ function parseArguments(argv: readonly string[]): Arguments {
     command !== "search" &&
     command !== "info" &&
     command !== "fetch" &&
+    command !== "init" &&
+    command !== "add" &&
+    command !== "remove" &&
     command !== "versions" &&
     command !== "compare"
   ) {
@@ -165,9 +201,11 @@ function parseArguments(argv: readonly string[]): Arguments {
   let right: string | undefined;
   let json = false;
   let files = false;
+  const roles: string[] = [];
   for (let index = 1; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === undefined) continue;
+    if (command === "init") throw new Error(USAGE);
     if (token === "--json" && (command === "versions" || command === "compare")) {
       json = true;
       continue;
@@ -186,9 +224,11 @@ function parseArguments(argv: readonly string[]): Arguments {
       continue;
     }
     const next = argv[index + 1];
-    if (!next || next.startsWith("--")) throw new Error(`${token} requires a value.`);
+    if (next === undefined || next.startsWith("--") || (next === "" && token !== "--role"))
+      throw new Error(`${token} requires a value.`);
     index += 1;
     if (token === "--registry") registry = next;
+    else if (token === "--role" && command === "add") roles.push(next);
     else if (token === "--kind" && command === "search") {
       if (next !== "dataset" && next !== "model" && next !== "plugin") {
         throw new Error(`Unknown artifact kind ${JSON.stringify(next)}.`);
@@ -197,7 +237,7 @@ function parseArguments(argv: readonly string[]): Arguments {
     } else if (token === "--into" && command === "fetch") into = next;
     else throw new Error(`Unknown option ${token} for ${command}.`);
   }
-  const options = { json, registry, kind, into, files };
+  const options = { json, registry, kind, into, files, roles };
   if (command === "compare") {
     if (value === undefined || right === undefined)
       throw new Error("compare requires two coordinates.");

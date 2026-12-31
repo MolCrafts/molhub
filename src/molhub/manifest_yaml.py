@@ -29,7 +29,9 @@ class ManifestLoader(yaml.SafeLoader):
                 merge = value
                 continue
             if not isinstance(key, yaml.ScalarNode) or key.tag != self.DEFAULT_SCALAR_TAG:
-                raise yaml.YAMLError(f"expected a string key at {key.start_mark}")
+                raise yaml.YAMLError(
+                    f"Manifest keys must be strings. Found a non-string key at {key.start_mark}"
+                )
             if key.value in explicit:
                 raise yaml.YAMLError(f"duplicate key {key.value!r} at {key.start_mark}")
             explicit[key.value] = (key, value)
