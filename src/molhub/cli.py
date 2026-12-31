@@ -337,6 +337,10 @@ def search(
     home: _HomeOption = None,
 ) -> None:
     """List pinned artifacts matching QUERY, including profile strings. --json emits pins."""
+    # Typer can consume the following option as a missing filter value.
+    for name, value in ctx.params.items():
+        if name not in {"query", "registry"} and isinstance(value, str) and value.startswith("--"):
+            raise typer.BadParameter(f"--{name} requires a value.")
     _apply_home(home)
     hub = _hub(ctx, registry, offline=offline)
     try:
