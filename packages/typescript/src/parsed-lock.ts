@@ -88,6 +88,10 @@ const scientificSlash =
 // Exclude only the unit expression from path detection, keeping surrounding prose.
 const energyUnit = /\((?:[mkM]?eV|[mkM]?J|k?cal|Ha|Ry)[ \t]+\/(?:atoms?|molecules?|mol)\)/g;
 const localPath = /[/\\](?!\s)|[a-zA-Z]:[/\\](?!\/)|file:(?!"\s)(?=\S)|local:\/\/\//iy;
+// As in LockJson, preserve & and ; in the outer path, but keep nested
+// remote paths from absorbing a separate local query value.
+const urlFields = /(^[^?#]+|[&;])/;
+const remotePath = /(?<![a-zA-Z])([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/\s?#]+)(\/[^\s?#]*)/g;
 const auth =
   /:\/\/[^/\s?#]*@|[?&;#](?:[^=&\s]*(?:token|signature|credential|secret|password|(?:api|access|auth|secret|account)[_-]?key(?:[_-]?id)?)|sig|key|auth|authorization|policy|key-pair-id)=/i;
 const badName = /[/\\:*?"<>|\p{Cc}]|[. ]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu;
@@ -133,10 +137,15 @@ export function checkLockValue(value: unknown, safety = true): void {
     const scan = value
       .replace(space, " ")
       .replace(/(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s]+/g, (raw) => {
-        const marked = raw.replace(
-          /^([^:]+:\/\/[^/\s?#]+)(\/[^\s?#]*)/,
-          (_, authority: string, path: string) => authority + path.replaceAll("/", "|"),
-        );
+        const marked = raw
+          .split(urlFields)
+          .map((field) =>
+            field.replace(
+              remotePath,
+              (_, authority: string, path: string) => authority + path.replaceAll("/", "|"),
+            ),
+          )
+          .join("");
         if (
           auth.test(decode(raw)) ||
           (marked.includes("%") && unsafeText(decode(marked).replace(space, " ")))

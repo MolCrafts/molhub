@@ -408,8 +408,12 @@ Scientific titles such as `Energy (eV)/atom` and `CCSD(T)/6-31G(d)` retain
 their slashes. Compound units such as `Forces (kcal/mol)/Å` and basis sets
 such as `CCSD(T)/cc-pV[D,T]Z` and `CCSD(T)/cc-pV{T,Q}Z` also work.
 Remote paths such as `https://data.example.org/training%20set(v2)/weights.pt`
-and `https://repo.example.org/models_v2_/best.pt` are preserved. Decoded
-traversal and credentials are rejected. Unicode whitespace, Chinese quotation
+and `https://repo.example.org/models_v2_/best.pt` are preserved. Python and
+Node also preserve proxy locators such as
+`https://lab.example.org/download?url=https://data.example.org/set(v2)/weights.pt`.
+Both reject decoded traversal, signed URLs and local query values such as
+`&dest=/tmp/results` before writing any files.
+Unicode whitespace, Chinese quotation
 marks and fullwidth commas can separate a credential option from its value.
 Tokenizer options such as `--mask-token「demo」` remain valid.
 

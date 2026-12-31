@@ -253,6 +253,46 @@ def workflow(root, command, peer, url):
         assert not list((home / "tmp").iterdir())
         assert json.loads(lock.read_bytes()) == document
 
+    # Both CLIs read the same four files and lock. Run this symmetric check once.
+    if command == COMMANDS[0]:
+        Source.calls.clear()
+        plan = SYNC["plan"]
+        warm = root / "shared"
+        env["MOLHUB_HOME"] = str(warm)
+        expected = {}
+        for row, body in zip(plan, SYNC["cases"][0]["bodies"], strict=True):
+            cached_file = warm / row["path"]
+            cached_file.parent.mkdir(parents=True, exist_ok=True)
+            cached_file.write_bytes(body.encode())
+            expected[row["path"].removeprefix("files/")] = body.encode()
+        golden = DATA["golden"].replace("md5:" + "a" * 32, SYNC["digest"])
+        golden = golden.replace('"zenodo://2/qm9.xyz","https://example.org/qm9"', f'"{url}/qm9"')
+        proxies = [case for case in DATA["cases"] if case["name"].startswith("proxy ")]
+        assert len(proxies) == 8
+        for index, case in enumerate(proxies):
+            locator = case["new"].replace("https://lab.example.org", url)
+            text = golden.replace(case["old"], locator)
+            lock.write_text(text)
+            for cli in COMMANDS:
+                target = root / f"proxy-{index}-{cli[0]}"
+                error = case.get("error")
+                run(cli, "verify", error=error, states={})
+                run(cli, "sync", "--offline", "--into", str(target), error=error, states={})
+                if error:
+                    assert error == "unsafe_lock" and not target.exists()
+                else:
+                    assert {
+                        path.relative_to(target).as_posix(): path.read_bytes()
+                        for path in target.rglob("*")
+                        if path.is_file()
+                    } == expected
+                assert lock.read_text() == text and not Source.calls
+        assert {
+            path.relative_to(warm / "files").as_posix(): path.read_bytes()
+            for path in warm.rglob("*")
+            if path.is_file()
+        } == expected
+
 
 with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Source) as server:
     Thread(target=server.serve_forever, daemon=True).start()

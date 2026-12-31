@@ -71,6 +71,9 @@ _ENERGY_UNIT = re.compile(r"\((?:[mkM]?eV|[mkM]?J|k?cal|Ha|Ry)[ \t]+/(?:atoms?|m
 _PATH = re.compile(r"[/\\](?!\s)|[a-zA-Z]:[/\\](?!/)|file:(?!\"\s)(?=\S)|local:///", re.I)
 _PARENT = re.compile(r"(?<![\w.-])\.\.(?![\w.-])")
 _URL = re.compile(r"(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*://[^\s]+")
+# Keep the outer path intact (including & and ;). In the query, stop each
+# nested URL at the next field so a separate local value stays visible.
+_URL_FIELDS = re.compile(r"(^[^?#]+|[&;])")
 # A slash following punctuation inside a remote path is still a separator.
 # Keep it a non-word boundary so traversal and credentials remain visible.
 _REMOTE_PATH = re.compile(r"(?<![a-zA-Z])([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s?#]+)(/[^\s?#]*)")
@@ -133,7 +136,10 @@ class LockJson:
     def _scan_url(cls, match: re.Match[str]) -> str:
         """Mark remote separators before decoding can introduce whitespace."""
         raw = match[0]
-        marked = _REMOTE_PATH.sub(lambda m: m[1] + m[2].replace("/", "|"), raw)
+        marked = "".join(
+            _REMOTE_PATH.sub(lambda m: m[1] + m[2].replace("/", "|"), field)
+            for field in _URL_FIELDS.split(raw)
+        )
         if _AUTH.search(unquote(raw, errors="strict")):
             raise ProjectError("unsafe_lock")
         if "%" in marked and cls._unsafe_text(_SPACE.sub(" ", unquote(marked, errors="strict"))):

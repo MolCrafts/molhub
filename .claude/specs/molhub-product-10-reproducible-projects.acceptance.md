@@ -90,5 +90,9 @@ unsafe_destination，未创建外部文件。锁用例保留科学单位、基�
 ac-004、ac-005 的暂存目录阻塞用例见两端 sync 单测和 `regressions/project-sync.py`，
 同时检查缓存命中、损坏项、缺失项、零请求和独立复制。ac-008 的共享 admission
 用例覆盖复合单位、成对基组括号、Unicode 标点、含 %20 的权重定位符及相邻危险文本。
+ac-002、ac-004 和 ac-008 的代理定位符用例见 `project-lock.yaml` 与
+`regressions/project-sync.py`。两端解析和生成时保留嵌套 URL 中的 set(v2)、set_、
+%20 和多镜像查询。双 CLI 从同一预热缓存验证四个角色并离线复制，检查有序报告、
+文件字节和零请求。嵌套目录穿越、签名及独立的本地路径参数在写入前被拒绝。
 `regressions/project-lock.mjs` 验证 Node 快照不可篡改、离线状态不等待远程加载、
 失败后重试及回滚与更新交错。

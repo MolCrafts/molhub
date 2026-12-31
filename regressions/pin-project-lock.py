@@ -4,7 +4,7 @@ import json
 import subprocess
 import tomllib
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -213,8 +213,17 @@ def violation(text):
                     return "invalid_lock"
                 if url.startswith("local:///"):
                     return "unsafe_lock"
-                if "@" in url or "?" in url or url != url.strip():
+                parsed = urlsplit(url)
+                if parsed.username is not None or url != url.strip():
                     return "unsafe_lock"
+                for key, value in parse_qsl(parsed.query):
+                    if key in {"access_key", "token", "X-Amz-Signature"} or value.startswith("/"):
+                        return "unsafe_lock"
+                    nested = urlsplit(value)
+                    if ".." in nested.path.split("/") or "X-Amz-Signature" in dict(
+                        parse_qsl(nested.query)
+                    ):
+                        return "unsafe_lock"
     raise AssertionError("missing negative control")
 
 

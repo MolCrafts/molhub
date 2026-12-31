@@ -1260,3 +1260,39 @@ cases:
   old: Molecular potential
   new: 'https://data.example.org/training%20set(v2)/weights.pt?file_name=%2Fhome%2Falice%2Ftrain.xyz'
   error: unsafe_lock
+- name: proxy parenthesized component
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/set(v2)/weights.pt'
+- name: proxy underscore suffix
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/set_/weights.pt'
+- name: proxy encoded space
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/training%20set(v2)/weights.pt'
+- name: proxy multiple mirrors
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/a&b(v2)/download?url=https://data.example.org/set_/weights.pt&mirror=https://backup.example.org/set(v2)/weights.pt'
+- name: proxy nested traversal
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/training%20set(v2)/%2e%2e/weights.pt'
+  error: unsafe_lock
+- name: proxy nested signature
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/set_/weights.pt?X-Amz-%53ignature=demo'
+  error: unsafe_lock
+- name: proxy local query
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/set(v2)/weights.pt&dest=/home/alice/train.xyz'
+  error: unsafe_lock
+- name: proxy encoded local query
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/set_/weights.pt&dest=%2Fhome%2Falice%2Ftrain.xyz'
+  error: unsafe_lock
