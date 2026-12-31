@@ -1,0 +1,170 @@
+"""Exercise both lock CLIs with local snapshots and a request-counting loopback server."""
+
+import json
+import os
+import subprocess
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from threading import Thread
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = yaml.safe_load((ROOT / "spec/conformance/vectors/project-lock.yaml").read_text())
+REVISION = "a" * 40
+
+
+class Requests(BaseHTTPRequestHandler):
+    calls = 0
+
+    def do_GET(self):
+        type(self).calls += 1
+        self.send_error(503)
+
+    do_HEAD = do_GET
+
+
+def workflow(root, command, url):
+    root.mkdir()
+    home = root / "home"
+    snapshot = home / "registry"
+    retained = snapshot / "snapshots" / f"{REVISION}.json"
+    retained.parent.mkdir(parents=True)
+    retained.write_text(DATA["registry_json"])
+    generation = snapshot / ("g-" + REVISION + "-" + "b" * 32)
+    generation.mkdir()
+    (generation / "current.json").hardlink_to(retained)
+    (generation / "SOURCE_REVISION").write_text(REVISION + "\n")
+    (generation / "metadata.json").write_text(
+        json.dumps(
+            dict(
+                revision=REVISION,
+                schema=json.loads(DATA["golden"])["registry"]["schema"],
+                url=url,
+                fetched_at="2026-01-01T00:00:00Z",
+                etag=None,
+                alias=None,
+                alias_etag=None,
+                alias_modified=None,
+            )
+        )
+    )
+    (snapshot / "active").symlink_to(generation.name)
+    local = root / "local.json"
+    local.write_text(DATA["registry_json"])
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MOLHUB_REGISTRY")}
+    env.update(MOLHUB_HOME=str(home), MOLHUB_REGISTRY_ORIGIN=url)
+    intent = root / "molhub.toml"
+    lock = root / "molhub.lock"
+
+    def run(*args, error=None, structured=True):
+        before = (lock.read_bytes(), lock.stat().st_mtime_ns) if lock.exists() else None
+        result = subprocess.run(
+            [*command, *args, *(["--json"] if structured else [])],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            timeout=20,
+        )
+        assert b"Traceback" not in result.stderr, result
+        if error:
+            assert result.returncode != 0, result
+            if structured:
+                assert json.loads(result.stderr) == {"error": error}, result
+            else:
+                assert result.stderr.startswith(error.encode()), result
+            assert before == (
+                (lock.read_bytes(), lock.stat().st_mtime_ns) if lock.exists() else None
+            )
+            return None
+        assert result.returncode == 0, result
+        if args[0] == "lock":
+            assert lock.read_bytes() == result.stdout
+        return json.loads(result.stdout)
+
+    assert not run("status")["intent_present"]
+    run("lock", error="project_missing")
+    intent.write_text(DATA["intent"])
+    remote = run("status", "--registry", url)
+    assert not remote["registry_available"] and not remote["lock_present"]
+    assert remote["unresolved"] == ["dataset:molcrafts/qm9@v2"] and not remote["missing"]
+    flags = ["--registry", str(local)]
+    run("lock", *flags)
+    assert lock.read_bytes() == DATA["golden"].encode()
+    stamp = lock.stat().st_mtime_ns
+    run("lock", *flags)
+    run("lock", "--offline")
+    assert lock.stat().st_mtime_ns == stamp
+    assert run("status") == DATA["status"]
+    assert not run("status", "--registry", url)["registry_available"]
+    cached = home / DATA["status"]["cache"][0]["path"]
+    cached.parent.mkdir(parents=True)
+    cached.write_bytes(b"bad")
+    assert run("status")["cache"][0]["state"] == "size_mismatch"
+    cached.write_bytes(b"123456")
+    assert run("status")["cache"][0]["state"] == "present"
+    intent.write_text(DATA["intent"].replace('["weights"]', '["config"]'))
+    run("lock", error="refresh_required")
+    assert run("status")["roles_changed"] == ["model:acme/mace@1"]
+    intent.write_text(DATA["intent"])
+    run("lock", "--refresh")
+    refreshed = DATA["golden"].replace('"source_revision":null', f'"source_revision":"{REVISION}"')
+    assert lock.read_bytes() == refreshed.encode()
+    assert run("status", *flags)["available_revision"] is None
+    for defect, code in [
+        ("profile", "invalid_profile"),
+        ("checkpoint", "invalid_profile"),
+        ("duplicate", "duplicate_role"),
+        ("missing", "unknown_artifact"),
+        ("changed", "registry_drift"),
+        ("secret", "unsafe_lock"),
+    ]:
+        registry = json.loads(DATA["registry_json"])
+        model = registry["entries"][1]
+        if defect == "profile":
+            model["profile"] = None
+        elif defect == "checkpoint":
+            model["profile"]["checkpoint_roles"] = ["absent"]
+        elif defect == "duplicate":
+            model["artifacts"].append(model["artifacts"][-1])
+        elif defect == "missing":
+            registry["entries"].pop()
+        elif defect == "secret":
+            model["profile"]["hyperparameters"]["api_key"] = "secret"
+        else:
+            model["profile"]["hyperparameters"]["bias"] = 0
+        local.write_text(json.dumps(registry))
+        run("lock", "--refresh", *flags, error=code)
+        if defect == "profile":
+            run("lock", *flags, error=code, structured=False)
+        if defect == "missing":
+            assert run("status", *flags)["missing"] == [model["coordinate"]]
+        if defect == "changed":
+            assert run("status", *flags)["drift"] == [model["coordinate"]]
+    intent.write_text(DATA["intent"].replace('["weights"]', '["absent"]'))
+    run("lock", error="unknown_role")
+    assert run("status")["missing_roles"] == ["model:acme/mace@1"]
+    intent.write_text("schema_version = 1\n")
+    assert len(run("status")["removed"]) == 2
+    assert run("lock")["artifacts"] == []
+    lock.write_bytes(b"\xff")
+    run("lock", "--registry", url, error="invalid_lock")
+    print(command[0], "lock and offline status passed")
+
+
+with tempfile.TemporaryDirectory() as directory, HTTPServer(("127.0.0.1", 0), Requests) as server:
+    Thread(target=server.serve_forever, daemon=True).start()
+    endpoint = f"http://127.0.0.1:{server.server_port}"
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [
+                pool.submit(workflow, Path(directory) / cmd[0], cmd, endpoint)
+                for cmd in (["molhub"], ["node", str(ROOT / "packages/typescript/dist/cli.js")])
+            ]
+            for job in jobs:
+                job.result()
+    finally:
+        server.shutdown()
+    assert Requests.calls == 0

@@ -91,3 +91,29 @@ it("preserves plain and null-prototype parameters", () => {
     expect(JSON.parse(JSON.stringify(admitted.profile)).hyperparameters).toStrictEqual(expected);
   }
 });
+
+it("detaches every nested piece of lock evidence", () => {
+  const input = {
+    ...structuredClone(model),
+    profile: {
+      ...profile,
+      hyperparameters: { layers: 3 },
+      checkpoint_roles: ["main"],
+      evaluations: [{ metric: "MAE", value: 0.3, reference: "paper" }],
+    },
+  };
+  const expected = structuredClone(input);
+  const registry = new Registry({ entries: [input] });
+  for (const entry of [
+    input,
+    registry.resolve(model.coordinate),
+    registry.evidence(model.coordinate),
+  ]) {
+    const view = entry as typeof input;
+    view.profile.hyperparameters.layers = 9;
+    view.profile.checkpoint_roles.pop();
+    view.profile.evaluations.pop();
+    view.artifacts[0]?.locators.splice(0);
+  }
+  expect(registry.evidence(model.coordinate)).toEqual(expected);
+});

@@ -13,9 +13,16 @@ export class RegistryJson {
   }
 
   static parse(bytes: Uint8Array): MolhubRegistry {
-    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return RegistryJson.decode(bytes) as MolhubRegistry;
+  }
+
+  static decode(bytes: string | Uint8Array): unknown {
+    const text =
+      typeof bytes === "string"
+        ? bytes
+        : new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
     RegistryJson.checkKeys(text);
-    return JSON.parse(text) as MolhubRegistry;
+    return JSON.parse(text);
   }
 
   // JSON.parse owns syntax but keeps only the last occurrence of a key.

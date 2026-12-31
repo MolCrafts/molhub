@@ -310,3 +310,44 @@ and fetch priority unchanged. Duplicate roles make a comparison invalid.
 On failure the commands exit 1 and write a JSON `error` to stderr for malformed
 inputs (`invalid_coordinate`), absent pins (`unknown_artifact`) or pins from
 different families (`family_mismatch`).
+
+## Lock a project and inspect differences
+
+In a fresh directory using the bundled catalog, run the following with
+either CLI. Substitute `molhub-js` for `molhub` on Node.
+
+```sh
+molhub init
+molhub add qm9@v2 --role main
+molhub lock
+molhub status
+molhub lock --refresh
+```
+
+Commit both `molhub.toml` and `molhub.lock`. Locking reads registry metadata
+only. Pass `--registry registry.json` consistently to add, lock and status
+to use an explicit aggregate. `--offline` prevents remote metadata reads.
+`lock --json` prints the effective lock. Both commands accept `--json`
+for structured errors on stderr.
+
+Each lock entry lists `selected_roles` separately from the complete published
+manifest, including unselected files, ordered sources, DOI and optional profile.
+Only published digests appear. The registry revision is `null` for explicit
+inputs and the bundled catalog. An official cached snapshot supplies its commit.
+Changing just that revision leaves the file untouched until `--refresh`.
+Changing intent at the same time requires `--refresh` or fails with `refresh_required`.
+A missing pin or role (`unknown_artifact` or `unknown_role`) or changed evidence
+for a retained pin (`registry_drift`) always stops publication. Investigate
+the source or select a different version. Remove obsolete pins explicitly.
+An invalid or unsafe lock is never overwritten. Keep credentials, signed URLs,
+execution hooks and local paths out of metadata. Plugin declarations stay inert.
+
+`status` reports JSON without network requests. Check `intent_present`,
+`lock_present`, `registry_available`, `locked_revision` and `available_revision`
+first. Arrays list `added`, `removed`, `roles_changed`, `unresolved` (roles
+awaiting expansion), `missing` pins, pins with `missing_roles` and `drift`.
+An unloaded remote registry gives unavailable metadata and no inferred missing
+pins. `cache` lists paths relative to the cache root (`--home` overrides it)
+for locked selections. `present` checks only nonempty regular files and any
+declared size. `missing` and `size_mismatch` require attention. This command
+does no digest verification, downloading or repair.

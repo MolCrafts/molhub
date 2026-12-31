@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,9 @@ from jsonschema import Draft202012Validator
 from molhub.comparison import FamilyMismatch
 from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.manifest import InvalidManifest, Manifest
-from molhub.project import ProjectError, ProjectManifest
+from molhub.project import ProjectError, ProjectLock, ProjectManifest
+from molhub.project.file import AtomicFile
+from molhub.project.status import ProjectStatus
 from molhub.registry import Registry, UnknownArtifact
 from molhub.snapshot_errors import SnapshotError
 from molhub.sources import (
@@ -244,6 +247,7 @@ PINNED_COUNTS = {
     "manifest.yaml": 49,
     "registry.yaml": 10,
     "project_intent.yaml": 39,
+    "project-lock.yaml": 38,
     "registry-snapshots.yaml": 25,
     "http-locators.yaml": 32,
     "fallback.yaml": 16,
@@ -389,3 +393,68 @@ def test_project_schema() -> None:
     validator = Draft202012Validator(schema)
     for case in _document("project_intent.yaml")["schema_cases"]:
         assert validator.is_valid(case["document"]) == case["valid"]
+
+
+@pytest.mark.parametrize("case", _cases("project-lock.yaml"))
+def test_project_lock_vectors(case, tmp_path, monkeypatch):
+    fixture = _document("project-lock.yaml")
+    golden = fixture["golden"]
+    revision = case.get("revision")
+    candidate = (
+        golden.replace('"source_revision":null', f'"source_revision":"{revision}"')
+        if revision
+        else golden
+    )
+    if "old" in case:
+        assert case["old"] in candidate
+        candidate = candidate.replace(case["old"], case["new"], 1)
+    original = ProjectLock.parse(golden)
+    assert original.to_json() == golden
+    action = case["action"]
+    if action == "interrupt":
+        target = tmp_path / "molhub.lock"
+        target.write_text(golden)
+        new = golden.replace('"source_revision":null', '"source_revision":"' + "b" * 40 + '"')
+        replace = os.replace
+
+        def interrupt(src, dst):
+            if case["after"]:
+                replace(src, dst)
+            raise OSError("interrupted")
+
+        monkeypatch.setattr(os, "replace", interrupt)
+        with pytest.raises(ProjectError) as error:
+            AtomicFile(target).publish(new, create=False)
+        assert error.value.code == case["error"]
+        assert target.read_bytes() == (new if case["after"] else golden).encode()
+        assert list(tmp_path.iterdir()) == [target]
+        return
+    if action in {"generate", "status"}:
+        registry = Registry.from_bytes(fixture["registry_json"].encode())
+        intent = ProjectManifest.parse(fixture["intent"])
+        if action == "status":
+            assert (
+                ProjectStatus(BlobStore(tmp_path)).compare(
+                    intent, original, registry.evidence, "a" * 40
+                )
+                == fixture["status"]
+            )
+        else:
+            assert (
+                ProjectLock.resolve(intent, registry.evidence, revision).to_json().encode()
+                == candidate.encode()
+            )
+        return
+    if action == "parse":
+        with pytest.raises(ProjectError) as error:
+            ProjectLock.parse(candidate)
+        assert error.value.code == case["error"]
+        return
+    assert action == "transition"
+    lock = ProjectLock.parse(candidate)
+    try:
+        result = lock.replaces(original, refresh=case.get("refresh", False))
+    except ProjectError as exc:
+        assert exc.code == case["error"]
+    else:
+        assert result is case["write"]

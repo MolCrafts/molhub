@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -48,6 +49,19 @@ class TestRegistrySourceResolution:
 
 
 class TestRegistryAdmission:
+    def test_detached_evidence(self):
+        path = Path(__file__).parents[1] / "spec/conformance/vectors/project-lock.yaml"
+        raw = yaml.safe_load(path.read_text())["registry_json"]
+        data = json.loads(raw)
+        registry = Registry.from_document(data)
+        pin = data["entries"][1]["coordinate"]
+        for entry in (data["entries"][1], registry.evidence(pin)):
+            entry["profile"]["checkpoint_roles"].clear()
+            entry["profile"]["evaluations"][0]["value"] = 0
+            entry["profile"]["hyperparameters"].clear()
+            entry["artifacts"][0]["locators"].clear()
+        assert registry.evidence(pin) == json.loads(raw)["entries"][1]
+
     def test_nested_profile_error_reports_instance_path(self):
         vectors = Path(__file__).parents[1] / "spec/conformance/vectors/registry.yaml"
         document = yaml.safe_load(vectors.read_text())["registry"]

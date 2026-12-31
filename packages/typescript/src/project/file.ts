@@ -26,15 +26,19 @@ export class ProjectFile {
 
   /** Fail if any path already exists at molhub.toml. */
   async init(): Promise<void> {
-    await this.publish(ProjectManifest.empty().toToml(), true);
+    await new AtomicFile(this.path).publish(ProjectManifest.empty().toToml(), true);
   }
 
   async write(manifest: ProjectManifest, original: string): Promise<void> {
     const text = manifest.toToml();
-    if (text !== original) await this.publish(text, false);
+    if (text !== original) await new AtomicFile(this.path).publish(text, false);
   }
+}
 
-  private async publish(text: string, create: boolean): Promise<void> {
+/** Publish a complete project document in the destination directory. */
+export class AtomicFile {
+  constructor(readonly path: string) {}
+  async publish(text: string, create: boolean): Promise<void> {
     const temp = `${this.path}.${randomUUID()}.tmp`;
     try {
       const file = await open(temp, "wx", 0o600);

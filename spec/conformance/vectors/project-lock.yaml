@@ -1,0 +1,375 @@
+intent: |
+  schema_version = 1
+  [[artifacts]]
+  coordinate = "model:acme/mace@1"
+  roles = ["weights"]
+  [[artifacts]]
+  coordinate = "dataset:molcrafts/qm9@v2"
+registry_json: |
+  {
+    "entries": [
+      {
+        "coordinate": "dataset:molcrafts/qm9@v2",
+        "kind": "dataset",
+        "namespace": "molcrafts",
+        "name": "qm9",
+        "version": "v2",
+        "title": "QM9",
+        "description": "",
+        "license": "CC0-1.0",
+        "doi": "10.0000/qm9",
+        "targets": {
+          "graph_level": [
+            "energy"
+          ],
+          "atom_level": []
+        },
+        "artifacts": [
+          {
+            "role": "main",
+            "filename": "qm9.xyz",
+            "format": "extxyz",
+            "media_type": "chemical/x-xyz",
+            "locators": [
+              "zenodo://2/qm9.xyz",
+              "https://example.org/qm9"
+            ],
+            "digest": null,
+            "size": 6
+          },
+          {
+            "role": "",
+            "filename": ".csv",
+            "format": "extxyz",
+            "media_type": "chemical/x-xyz",
+            "locators": [
+              "zenodo://2/qm9.xyz",
+              "https://example.org/qm9"
+            ],
+            "digest": "md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "size": null
+          },
+          {
+            "role": "🧪",
+            "filename": "🧪.csv",
+            "format": "extxyz",
+            "media_type": "chemical/x-xyz",
+            "locators": [
+              "zenodo://2/qm9.xyz",
+              "https://example.org/qm9"
+            ],
+            "digest": "md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "size": null
+          }
+        ]
+      },
+      {
+        "coordinate": "model:acme/mace@1",
+        "kind": "model",
+        "namespace": "acme",
+        "name": "mace",
+        "version": "1",
+        "title": "MACE potential",
+        "profile": {
+          "kind": "model",
+          "framework": "torch",
+          "format": "pt",
+          "task": "energy",
+          "elements": [],
+          "inputs": [
+            {
+              "name": "xyz",
+              "type": "tensor"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "energy",
+              "type": "scalar"
+            }
+          ],
+          "hyperparameters": {
+            "bias": false,
+            "label": "2",
+            "seed": 0,
+            "learning_rate": 1e-06,
+            "min": 1e-07,
+            "zero": -0.0,
+            "10": true,
+            "2": "二",
+            "🧪": 1.25,
+            "": 0.4,
+            "token_count": 3,
+            "activation": "relu"
+          },
+          "training_datasets": [
+            "dataset:molcrafts/qm9@v2"
+          ],
+          "checkpoint_roles": [
+            "weights"
+          ],
+          "evaluations": [
+            {
+              "metric": "MAE",
+              "value": 0.00345,
+              "reference": "paper"
+            }
+          ]
+        },
+        "description": "Molecular potential",
+        "license": "Apache-2.0",
+        "doi": "10.0000/mace",
+        "targets": {
+          "graph_level": [
+            "energy"
+          ],
+          "atom_level": [
+            "forces"
+          ]
+        },
+        "artifacts": [
+          {
+            "role": "config",
+            "filename": "config.json",
+            "format": "mace-model",
+            "media_type": "application/octet-stream",
+            "locators": [
+              "zenodo://1/config.json"
+            ],
+            "digest": null,
+            "size": 5
+          },
+          {
+            "role": "weights",
+            "filename": "mace.model",
+            "format": "mace-model",
+            "media_type": "application/octet-stream",
+            "locators": [
+              "zenodo://1/mace.model"
+            ],
+            "digest": null,
+            "size": 5
+          }
+        ]
+      }
+    ]
+  }
+golden: |
+  {"artifacts":[{"coordinate":"dataset:molcrafts/qm9@v2","manifest":{"artifacts":[{"filename":"qm9.xyz","format":"extxyz","locators":["zenodo://2/qm9.xyz","https://example.org/qm9"],"media_type":"chemical/x-xyz","role":"main","size":6},{"digest":"md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","filename":".csv","format":"extxyz","locators":["zenodo://2/qm9.xyz","https://example.org/qm9"],"media_type":"chemical/x-xyz","role":"","size":null},{"digest":"md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","filename":"🧪.csv","format":"extxyz","locators":["zenodo://2/qm9.xyz","https://example.org/qm9"],"media_type":"chemical/x-xyz","role":"🧪","size":null}],"coordinate":"dataset:molcrafts/qm9@v2","description":"","doi":"10.0000/qm9","kind":"dataset","license":"CC0-1.0","name":"qm9","namespace":"molcrafts","targets":{"atom_level":[],"graph_level":["energy"]},"title":"QM9","version":"v2"},"selected_roles":["main","","🧪"]},{"coordinate":"model:acme/mace@1","manifest":{"artifacts":[{"filename":"config.json","format":"mace-model","locators":["zenodo://1/config.json"],"media_type":"application/octet-stream","role":"config","size":5},{"filename":"mace.model","format":"mace-model","locators":["zenodo://1/mace.model"],"media_type":"application/octet-stream","role":"weights","size":5}],"coordinate":"model:acme/mace@1","description":"Molecular potential","doi":"10.0000/mace","kind":"model","license":"Apache-2.0","name":"mace","namespace":"acme","profile":{"checkpoint_roles":["weights"],"elements":[],"evaluations":[{"metric":"MAE","reference":"paper","value":0.00345}],"format":"pt","framework":"torch","hyperparameters":{"10":true,"2":"二","activation":"relu","bias":false,"label":"2","learning_rate":0.000001,"min":1e-7,"seed":0,"token_count":3,"zero":0,"":0.4,"🧪":1.25},"inputs":[{"name":"xyz","type":"tensor"}],"kind":"model","outputs":[{"name":"energy","type":"scalar"}],"task":"energy","training_datasets":["dataset:molcrafts/qm9@v2"]},"targets":{"atom_level":["forces"],"graph_level":["energy"]},"title":"MACE potential","version":"1"},"selected_roles":["weights"]}],"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"schema_version":1}
+status:
+  intent_present: true
+  lock_present: true
+  registry_available: true
+  locked_revision: null
+  available_revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  added: []
+  removed: []
+  roles_changed: []
+  unresolved: []
+  missing: []
+  missing_roles: []
+  drift: []
+  cache:
+  - path: files/dataset/molcrafts/qm9@v2/main
+    state: missing
+  - path: files/dataset/molcrafts/qm9@v2/
+    state: missing
+  - path: files/dataset/molcrafts/qm9@v2/🧪
+    state: missing
+  - path: files/model/acme/mace@1/weights
+    state: missing
+cases:
+- name: canonical bytes
+  action: generate
+- name: selected revision
+  action: generate
+  revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- name: offline status
+  action: status
+- name: unchanged
+  action: transition
+  write: false
+- name: escaped duplicate
+  action: parse
+  old: '"title":'
+  new: '"ti\u0074le":"x","title":'
+  error: invalid_lock
+- name: unknown schema
+  action: parse
+  old: '"schema_version":1'
+  new: '"schema_version":2'
+  error: invalid_lock
+- name: null digest
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"digest":null,"filename":"qm9.xyz"'
+  error: invalid_lock
+- name: empty digest
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"digest":"","filename":"qm9.xyz"'
+  error: invalid_lock
+- name: absent evidence
+  action: parse
+  old: '"size":6'
+  new: '"size":null'
+  error: invalid_lock
+- name: unsafe traversal
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"filename":"../abc"'
+  error: unsafe_lock
+- name: drive
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"filename":"C:\\tmp"'
+  error: unsafe_lock
+- name: absolute
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"filename":"/etc/passwd"'
+  error: unsafe_lock
+- name: UNC
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"filename":"\\\\host\\file"'
+  error: unsafe_lock
+- name: unsafe cache role
+  action: parse
+  old: '"role":"config"'
+  new: '"role":"../weights"'
+  error: unsafe_lock
+- name: duplicate cache role
+  action: parse
+  old: '"role":"config"'
+  new: '"role":"weights"'
+  error: invalid_lock
+- name: encoded signature
+  action: parse
+  old: example.org/qm9
+  new: example.org/qm9?X-Amz-%53ignature=abc
+  error: unsafe_lock
+- name: secret
+  action: parse
+  old: token_count
+  new: api_token
+  error: unsafe_lock
+- name: execution
+  action: parse
+  old: activation
+  new: post_install
+  error: unsafe_lock
+- name: credentials
+  action: parse
+  old: example.org
+  new: alice:pwd@example.org
+  error: unsafe_lock
+- name: locator whitespace
+  action: parse
+  old: example.org/qm9
+  new: 'example.org/qm9 '
+  error: unsafe_lock
+- name: unselected checkpoint
+  action: parse
+  old: '"checkpoint_roles":["weights"]'
+  new: '"checkpoint_roles":["missing"]'
+  error: invalid_lock
+- name: unknown role
+  action: parse
+  old: '"selected_roles":["weights"]'
+  new: '"selected_roles":["absent"]'
+  error: invalid_lock
+- name: bad revision
+  action: parse
+  old: '"source_revision":null'
+  new: '"source_revision":"abc"'
+  error: invalid_lock
+- name: nonfinite
+  action: parse
+  old: '"value":0.00345'
+  new: '"value":1e999'
+  error: invalid_lock
+- name: lone surrogate
+  action: parse
+  old: '"title":"QM9"'
+  new: '"title":"\ud800"'
+  error: invalid_lock
+- name: role order
+  action: parse
+  old: '"main","","🧪"'
+  new: '"main","🧪",""'
+  error: invalid_lock
+- name: profile drift
+  action: transition
+  refresh: false
+  revision: null
+  old: '"bias":false'
+  new: '"bias":0'
+  error: registry_drift
+- name: refresh drift
+  action: transition
+  refresh: true
+  revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  old: '0.00345'
+  new: '0.00346'
+  error: registry_drift
+- name: unselected drift
+  action: transition
+  refresh: true
+  revision: null
+  old: config.json
+  new: config.yaml
+  error: registry_drift
+- name: locator priority
+  action: transition
+  refresh: false
+  revision: null
+  old: '"zenodo://2/qm9.xyz","https://example.org/qm9"'
+  new: '"https://example.org/qm9","zenodo://2/qm9.xyz"'
+  error: registry_drift
+- name: empty versus null
+  action: transition
+  refresh: false
+  revision: null
+  old: '"description":""'
+  new: '"description":null'
+  error: registry_drift
+- name: defer revision
+  action: transition
+  refresh: false
+  revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  write: false
+- name: refresh revision
+  action: transition
+  refresh: true
+  revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  write: true
+- name: intent only
+  action: transition
+  refresh: false
+  revision: null
+  old: '"selected_roles":["weights"]'
+  new: '"selected_roles":["config"]'
+  write: true
+- name: combined changes
+  action: transition
+  refresh: false
+  revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  old: '"selected_roles":["weights"]'
+  new: '"selected_roles":["config"]'
+  error: refresh_required
+- name: combined refresh
+  action: transition
+  refresh: true
+  revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  old: '"selected_roles":["weights"]'
+  new: '"selected_roles":["config"]'
+  write: true
+- name: interrupted before
+  action: interrupt
+  after: false
+  error: project_io_error
+- name: interrupted after
+  action: interrupt
+  after: true
+  error: project_io_error

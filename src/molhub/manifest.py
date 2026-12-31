@@ -135,6 +135,28 @@ class Artifact:
         if not isinstance(self.role, str) or not self.role:
             raise InvalidManifest("Artifact role must be a nonempty string.")
 
+        if self.digest is not None and not isinstance(self.digest, Digest):
+            raise InvalidManifest("Expected a published Digest.")
+        if self.size is None and self.digest is None:
+            raise InvalidManifest("Artifact records neither a digest nor a size.")
+        if self.size is not None:
+            try:
+                object.__setattr__(self, "size", RemoteFile.require_size(self.size))
+            except SourceError as error:
+                raise InvalidManifest(f"Invalid size: {error}") from error
+        if not isinstance(self.locators, tuple) or not self.locators:
+            raise InvalidManifest("Artifact must declare locators.")
+        for locator in self.locators:
+            if not isinstance(locator, Locator) or not re.fullmatch(
+                r"[a-z][a-z0-9+.-]*://[^\r\n\u2028\u2029]+", str(locator)
+            ):
+                raise InvalidManifest("Invalid locator.")
+            try:
+                if self._locator(str(locator)) != locator:
+                    raise InvalidManifest("Inconsistent locator.")
+            except InvalidLocator as error:
+                raise InvalidManifest(f"Invalid locator: {error}") from error
+
     @staticmethod
     def _locator(text: str) -> Locator:
         """Apply the platform pin rules at admission, leaving custom schemes opaque."""
@@ -237,7 +259,7 @@ class Artifact:
             if not re.fullmatch(r"[a-z][a-z0-9+.-]*://[^\r\n\u2028\u2029]+", entry):
                 raise InvalidManifest(f"{scope} has an invalid locator {entry!r}.")
             try:
-                locator = cls._locator(entry)
+                locator = Locator.parse(entry)
             except InvalidLocator as error:
                 raise InvalidManifest(f"{scope} has an invalid locator: {error}") from error
             locators.append(locator)

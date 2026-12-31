@@ -14,6 +14,7 @@ import json
 import os
 import re
 from collections.abc import Iterator
+from copy import deepcopy
 from dataclasses import replace
 from functools import cache
 from itertools import pairwise
@@ -94,6 +95,7 @@ class Registry:
     """
 
     def __init__(self, manifests: dict[str, Manifest] | None = None) -> None:
+        self._published: dict[str, dict[str, Any]] = {}
         self._by_coordinate: dict[str, Manifest] = dict(manifests or {})
 
     @classmethod
@@ -186,7 +188,28 @@ class Registry:
                 raise SnapshotError("invalid_registry", "Inconsistent or unordered coordinate")
             manifests[key] = manifest
             previous = key
-        return cls(manifests)
+        registry = cls(manifests)
+        registry._published = {e["coordinate"]: deepcopy(e) for e in document["entries"]}
+        return registry
+
+    def evidence(self, pin: str) -> dict[str, Any] | None:
+        """Return detached aggregate evidence, preserving empty and null fields."""
+        if pin in self._published:
+            return deepcopy(self._published[pin])
+        manifest = self._by_coordinate.get(pin)
+        return manifest.to_entry() if manifest else None
+
+    @staticmethod
+    def decode(raw: bytes) -> Any:
+        """Decode UTF-8 JSON without losing duplicate fields."""
+
+        def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            fields = dict(pairs)
+            if len(fields) != len(pairs):
+                raise ValueError("Duplicate JSON key")
+            return fields
+
+        return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
 
     @classmethod
     def from_bytes(cls, raw: bytes, *, official: bool = False) -> Registry:
@@ -194,16 +217,8 @@ class Registry:
         if len(raw) > JSON_LIMIT:
             raise SnapshotError("registry_too_large")
 
-        def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-            fields = dict(pairs)
-            if len(fields) != len(pairs):
-                raise SnapshotError("invalid_registry", "Duplicate JSON key")
-            return fields
-
         try:
-            registry = cls.from_document(
-                json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
-            )
+            registry = cls.from_document(cls.decode(raw))
         except (ValueError, RecursionError) as exc:
             raise SnapshotError("invalid_registry") from exc
         if official and not registry:

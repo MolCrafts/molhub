@@ -1,0 +1,189 @@
+"""Offline product-10 oracle. Run with Python 3.12 and Node, without either SDK."""
+
+import json
+import subprocess
+import tomllib
+from pathlib import Path
+
+import yaml
+from jsonschema import Draft202012Validator
+
+SPEC = Path(__file__).resolve().parents[1] / "spec"
+DATA = yaml.safe_load((SPEC / "conformance/vectors/project-lock.yaml").read_text())
+REGISTRY = yaml.safe_load((SPEC / "registry.schema.yaml").read_text())
+LOCK = Draft202012Validator(yaml.safe_load((SPEC / "project-lock.schema.yaml").read_text()))
+
+
+def canonical(value):
+    # Python supplies scalar order, Node supplies only ECMAScript scalar spelling.
+    scalars = []
+
+    def collect(item):
+        if isinstance(item, dict):
+            for key in sorted(item):
+                scalars.append(key)
+                collect(item[key])
+        elif isinstance(item, list):
+            for child in item:
+                collect(child)
+        else:
+            scalars.append(item)
+
+    collect(value)
+    encoded = iter(
+        json.loads(
+            subprocess.check_output(
+                [
+                    "node",
+                    "-e",
+                    "console.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0,'utf8')).map(x=>JSON.stringify(x))))",
+                ],
+                input=json.dumps(scalars).encode(),
+            )
+        )
+    )
+
+    def render(item):
+        if isinstance(item, dict):
+            return (
+                "{"
+                + ",".join(next(encoded) + ":" + render(item[key]) for key in sorted(item))
+                + "}"
+            )
+        if isinstance(item, list):
+            return "[" + ",".join(render(child) for child in item) + "]"
+        return next(encoded)
+
+    return render(value) + "\n"
+
+
+def selection():
+    registry = json.loads(DATA["registry_json"])
+    Draft202012Validator(REGISTRY).validate(registry)
+    requested = {
+        row["coordinate"]: row.get("roles") for row in tomllib.loads(DATA["intent"])["artifacts"]
+    }
+    rows = []
+    for entry in registry["entries"]:
+        pin = entry["coordinate"]
+        files = entry["artifacts"]
+        roles = sorted(requested.pop(pin) or [file["role"] for file in files])
+        for file in files:
+            if file["digest"] is None:
+                del file["digest"]
+        rows.append(dict(coordinate=pin, selected_roles=roles, manifest=entry))
+    assert not requested
+    doc = dict(
+        schema_version=1,
+        registry=dict(schema=REGISTRY["$id"], source_revision=None),
+        artifacts=rows,
+    )
+    LOCK.validate(doc)
+    return doc
+
+
+def distinct(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("duplicate key")
+    return dict(pairs)
+
+
+def violation(text):
+    try:
+        doc = json.loads(text, object_pairs_hook=distinct)
+        json.dumps(doc, allow_nan=False, ensure_ascii=False).encode()
+    except ValueError:
+        return "invalid_lock"
+    if not LOCK.is_valid(doc):
+        return "invalid_lock"
+    for row in doc["artifacts"]:
+        entry = row["manifest"]
+        names = [a["role"] for a in entry["artifacts"]]
+        if names != sorted(set(names)):
+            return "invalid_lock"
+        roles = row["selected_roles"]
+        profile = entry.get("profile", {})
+        if roles != sorted(roles) or (set(roles) | set(profile.get("checkpoint_roles", []))) - set(
+            names
+        ):
+            return "invalid_lock"
+        if {"api_token", "post_install"} & profile.get("hyperparameters", {}).keys():
+            return "unsafe_lock"
+        for file in entry["artifacts"]:
+            if any(c in file[k] for k in ("filename", "role") for c in "/\\:"):
+                return "unsafe_lock"
+            for url in file["locators"]:
+                if "@" in url or "?" in url or url != url.strip():
+                    return "unsafe_lock"
+    raise AssertionError("missing negative control")
+
+
+def check(case, doc):
+    golden = DATA["golden"]
+    revision = case.get("revision")
+    text = golden
+    if revision:
+        text = text.replace('"source_revision":null', '"source_revision":"' + revision + '"')
+    if "old" in case:
+        assert case["old"] in text
+        text = text.replace(case["old"], case["new"], 1)
+    match case["action"]:
+        case "generate":
+            expected = {**doc, "registry": {**doc["registry"], "source_revision": revision}}
+            assert canonical(expected) == text
+            return text
+        case "status":
+            paths = [
+                {
+                    "path": "files/" + r["coordinate"].replace(":", "/") + "/" + role,
+                    "state": "missing",
+                }
+                for r in doc["artifacts"]
+                for role in r["selected_roles"]
+            ]
+            assert DATA["status"] == dict(
+                intent_present=True,
+                lock_present=True,
+                registry_available=True,
+                locked_revision=None,
+                available_revision="a" * 40,
+                added=[],
+                removed=[],
+                roles_changed=[],
+                missing=[],
+                unresolved=[],
+                missing_roles=[],
+                drift=[],
+                cache=paths,
+            )
+            return DATA["status"]
+        case "parse":
+            return violation(text)
+        case "transition":
+            changed = json.loads(text)
+            LOCK.validate(changed)
+            before, after = doc["artifacts"], changed["artifacts"]
+            if any(
+                json.dumps(a["manifest"]) != json.dumps(b["manifest"])
+                for a, b in zip(before, after, strict=True)
+            ):
+                return "registry_drift"
+            if revision and not case["refresh"]:
+                return "refresh_required" if before != after else False
+            return text != golden
+        case "interrupt":
+            assert type(case["after"]) is bool
+            return "project_io_error"
+        case _:
+            raise AssertionError(case)
+
+
+if __name__ == "__main__":
+    document = selection()
+    for item in DATA["cases"]:
+        result = check(item, document)
+        if "error" in item:
+            assert result == item["error"], item
+        if "write" in item:
+            assert result is item["write"], item
+        print(json.dumps({"name": item["name"], "expect": result}, ensure_ascii=False))

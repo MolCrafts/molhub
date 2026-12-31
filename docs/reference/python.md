@@ -407,3 +407,30 @@ of labels, empty for an absent family. A head override changes navigation only.
 An unknown override or pin raises `UnknownArtifact`. Malformed IDs or pins raise
 `InvalidCoordinate`. Comparing different families raises `FamilyMismatch`.
 See [ordering and change records](../guides/finding-and-fetching.md#browse-a-family-before-fetching).
+
+## Project locks
+
+<!-- test: exec -->
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from molhub import Molhub, ProjectLock, ProjectLocker, ProjectManifest
+from molhub.sources import BlobStore
+
+with TemporaryDirectory() as folder:
+    locker = ProjectLocker(Path(folder))
+    locker.intent.init()
+    snapshots = Molhub(offline=True).snapshots
+    draft = ProjectManifest().add("qm9@v2", ["main"])
+    intent = draft.resolve(lambda pin: snapshots.registry.get(pin).artifacts.keys())
+    locker.intent.write(intent, locker.intent.read())
+    lock = locker.lock(snapshots)
+    assert ProjectLock.parse(lock.to_json()).document == lock.document
+    print(locker.status(snapshots, BlobStore()))
+```
+
+`ProjectLock.parse` accepts UTF-8 bytes or text. Its `document` is a detached
+view. For in-memory resolution use `ProjectLock.resolve(draft, registry.evidence, revision)`
+with a selected registry and its commit or `None`. `locker.read()` returns
+`None` if absent. Pass `refresh=True` to `locker.lock` to accept a revision
+change. See [update and status rules](../guides/finding-and-fetching.md#lock-a-project-and-inspect-differences).

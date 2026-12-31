@@ -154,6 +154,24 @@ class TestManifestFields:
             manifest.artifact("nope")
 
 
+class TestArtifact:
+    @pytest.mark.parametrize(
+        ("locator", "size"),
+        [
+            ("fake://a", None),
+            ("fake://a", True),
+            ("hf://ns/repo@main/X", 1),
+            ("figshare://123/file", 1),
+            ("fake:// ", 1),
+        ],
+    )
+    def test_direct_construction(self, locator, size):
+        from molhub.sources import Locator
+
+        with pytest.raises(InvalidManifest):
+            Artifact("main", "file", (Locator.parse(locator),), size=size)
+
+
 class TestArtifactCrossCheck:
     """An artifact must record at least one thing to check a transfer against.
 

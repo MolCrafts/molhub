@@ -86,7 +86,25 @@ function typescriptValidator(source: string, sourceName: string): string {
   ].join("\n");
 }
 
+const lockName = "project-lock.schema.yaml";
+const lockPath = path.join(root, "spec", lockName);
+const header = (await readFile(lockPath, "utf8")).split("$defs:")[0];
+const { $defs } = yaml.load(registrySource) as {
+  $defs: { artifact: { required: string[]; properties: { digest: { oneOf: {type: string}[]; description: string } }; anyOf: object[] } };
+};
+const file = $defs.artifact;
+file.required = file.required.filter((field) => field !== "digest");
+file.anyOf[0] = { required: ["digest"] };
+const digest = file.properties.digest;
+digest.oneOf = digest.oneOf.filter((rule) => rule.type !== "null");
+digest.description = "Published digest, omitted when unavailable.";
+const lockSource = header + yaml.dump({ $defs }, { noRefs: true });
+const tsDir = path.dirname(typescriptRegistryPath);
 const outputs = [
+  { path: lockPath, contents: lockSource },
+  { path: path.join(path.dirname(pythonPath), lockName), contents: lockSource },
+  { path: path.join(tsDir, "generated-project-lock-schema.ts"), contents: typescriptBundle(lockSource, lockName, "PROJECT_LOCK_SCHEMA") },
+  { path: path.join(tsDir, "generated-project-lock-validator.ts"), contents: typescriptValidator(lockSource, lockName) },
   { path: registrySourcePath, contents: registrySource },
   { path: pythonPath, contents: manifestSource },
   { path: path.join(path.dirname(pythonPath), "registry.schema.yaml"), contents: registrySource },

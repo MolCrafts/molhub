@@ -23,7 +23,7 @@ export class ProjectManifest {
     return new ProjectManifest(new Map(), true);
   }
 
-  private static pin(text: string, stored = false): string {
+  static pin(text: string, stored = false): string {
     let pin: Coordinate;
     try {
       pin = Coordinate.parse(text);
@@ -110,6 +110,16 @@ export class ProjectManifest {
       items.set(pin, { roles: item.expand ? available : item.roles, expand: false });
     }
     return new ProjectManifest(items, true);
+  }
+
+  /** Detached draft selections. Null means pending expansion. */
+  get selections() {
+    return new Map(
+      [...this.items].map(
+        ([pin, item]) =>
+          [pin, item.expand ? null : [...item.roles].sort(compareCodePoints)] as const,
+      ),
+    );
   }
 
   get entries() {

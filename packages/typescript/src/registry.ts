@@ -49,7 +49,9 @@ export class Registry {
     }
     Registry.checkCoordinates(document.entries);
     this.entries = document.entries;
-    this.#byCoordinate = new Map(document.entries.map((entry) => [entry.coordinate, entry]));
+    this.#byCoordinate = new Map(
+      structuredClone(document.entries).map((entry) => [entry.coordinate, entry]),
+    );
   }
 
   private static checkCoordinates(entries: readonly RegistryEntry[]): void {
@@ -116,10 +118,15 @@ export class Registry {
     }
   }
 
+  /** Snapshot evidence stays independent of caller-owned and public views. */
+  evidence(pin: string): RegistryEntry | undefined {
+    return structuredClone(this.#byCoordinate.get(pin));
+  }
+
   resolve(value: string | Coordinate): RegistryEntry {
     const coordinate = value instanceof Coordinate ? value : Coordinate.parse(value);
     const entry = this.#byCoordinate.get(coordinate.canonical);
-    if (entry) return entry;
+    if (entry) return structuredClone(entry);
     const versions = this.versions(coordinate.unversioned);
     throw new UnknownArtifact(
       versions.length > 0

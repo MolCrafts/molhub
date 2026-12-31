@@ -4,6 +4,8 @@
     "ignore": [
       "src/generated-manifest-schema.ts",
       "src/generated-bundle.ts",
+      "src/generated-project-lock-schema.ts",
+      "src/generated-project-lock-validator.ts",
       "src/generated-registry-schema.ts",
       "src/generated-manifest-validator.ts",
       "src/generated-registry-validator.ts"

@@ -149,6 +149,15 @@ class ProjectManifest:
             items.append(_Selection(item.coordinate, roles, False))
         return ProjectManifest(tuple(items))
 
+    pin = staticmethod(_Selection.pin)
+
+    @property
+    def selections(self) -> dict[str, list[str] | None]:
+        """Detached draft selections. None means pending expansion."""
+        return {
+            item.coordinate: None if item.expand else sorted(item.roles) for item in self._items
+        }
+
     @property
     def entries(self) -> list[dict[str, object]]:
         """Return normalized entries with explicit roles."""

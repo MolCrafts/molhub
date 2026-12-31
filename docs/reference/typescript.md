@@ -125,3 +125,39 @@ operations. Core `Registry` provides them synchronously. An absent family gives
 `null` and an empty label list. An explicit head affects navigation only and
 must exist. Invalid IDs, missing pins or overrides, and mismatched families
 throw errors with a stable `code`. See [ordering and change records](../guides/finding-and-fetching.md#browse-a-family-before-fetching).
+
+## Project locks
+
+The browser and core exports include `ProjectLock.parse` (UTF-8 bytes or
+text), `PROJECT_LOCK_SCHEMA` and the `LockDocument` type. Reading `document`
+returns a detached view. Only Node exposes the filesystem locker.
+
+<!-- test: exec=node -->
+```ts
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ProjectLock } from "@molcrafts/molhub";
+import { FileStore, Molhub, ProjectLocker, ProjectManifest } from "@molcrafts/molhub/node";
+
+const dir = await mkdtemp(join(tmpdir(), "molhub-"));
+try {
+  const store = new FileStore();
+  const hub = new Molhub({ store, offline: true });
+  const locker = new ProjectLocker(dir);
+  await locker.intent.init();
+  const draft = ProjectManifest.empty().add("qm9@v2", ["main"]);
+  const intent = await draft.resolve(async pin =>
+    (await hub.resolve(pin)).artifacts.map(file => file.role));
+  await locker.intent.write(intent, await locker.intent.read());
+  const lock = await locker.lock(hub.snapshots);
+  console.log(ProjectLock.parse(lock.toJson()).document);
+  console.log(await locker.status(hub.snapshots, store));
+} finally {
+  await rm(dir, { recursive: true });
+}
+```
+
+`await locker.read()` returns `null` if absent. Use
+`await locker.lock(hub.snapshots, { refresh: true })` for revision changes.
+See [update and status rules](../guides/finding-and-fetching.md#lock-a-project-and-inspect-differences).

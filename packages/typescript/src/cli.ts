@@ -9,9 +9,11 @@ import {
   FamilyMismatch,
   FileStore,
   InvalidCoordinate,
+  InvalidManifest,
   Molhub,
   ProjectError,
   ProjectFile,
+  ProjectLocker,
   ProjectManifest,
   SnapshotError,
   UnknownArtifact,
@@ -30,6 +32,8 @@ type Arguments = (
         | "fetch"
         | "versions"
         | "registry"
+        | "lock"
+        | "status"
         | "init"
         | "add"
         | "remove";
@@ -41,6 +45,7 @@ type Arguments = (
   readonly action: string | undefined;
   readonly revision: string | undefined;
   readonly home: string | undefined;
+  readonly refresh: boolean;
   readonly check: boolean;
   readonly offline: boolean;
   readonly registry: string | undefined;
@@ -51,6 +56,8 @@ type Arguments = (
 
 const USAGE = [
   "Usage (all commands accept --offline and --home path):",
+  "  molhub-js lock [--refresh] [--registry source] [--json]  (record immutable evidence)",
+  "  molhub-js status [--registry source] [--json]  (offline project and cache differences)",
   "  molhub-js registry status [--check]",
   "  molhub-js registry update [--revision commit]  (requires MOLHUB_REGISTRY_ORIGIN, identity encoding)",
   "  molhub-js registry rollback <commit>",
@@ -72,8 +79,9 @@ if (process.argv.slice(2).includes("--help")) {
 
 try {
   const args = parseArguments(process.argv.slice(2));
+  const store = new FileStore(args.home);
   const hub = new Molhub({
-    store: new FileStore(args.home),
+    store,
     offline: args.offline,
     ...(args.registry !== undefined ? { registry: args.registry } : {}),
   });
@@ -87,6 +95,11 @@ try {
       status = await hub.snapshots.rollback(args.value);
     else throw new Error(USAGE);
     process.stdout.write(`${JSON.stringify(status)}\n`);
+  } else if (args.command === "lock") {
+    const result = await new ProjectLocker().lock(hub.snapshots, { refresh: args.refresh });
+    if (args.json) process.stdout.write(result.toJson());
+  } else if (args.command === "status") {
+    console.log(JSON.stringify(await new ProjectLocker().status(hub.snapshots, store)));
   } else if (args.command === "init") {
     await new ProjectFile().init();
   } else if (args.command === "add" || args.command === "remove") {
@@ -212,7 +225,10 @@ try {
 } catch (error) {
   if (
     process.argv.includes("--json") &&
-    (error instanceof InvalidCoordinate ||
+    (error instanceof ProjectError ||
+      error instanceof SnapshotError ||
+      error instanceof InvalidManifest ||
+      error instanceof InvalidCoordinate ||
       error instanceof UnknownArtifact ||
       error instanceof FamilyMismatch)
   ) {
@@ -243,12 +259,15 @@ function parseArguments(input: readonly string[]): Arguments {
   const action = command === "registry" ? argv[1] : undefined;
   let revision: string | undefined;
   let home: string | undefined;
+  let refresh = false;
   let check = false;
   if (
     command !== "registry" &&
     command !== "search" &&
     command !== "info" &&
     command !== "fetch" &&
+    command !== "lock" &&
+    command !== "status" &&
     command !== "init" &&
     command !== "add" &&
     command !== "remove" &&
@@ -269,11 +288,22 @@ function parseArguments(input: readonly string[]): Arguments {
     const token = argv[index];
     if (token === undefined) continue;
     if (command === "init") throw new Error(USAGE);
-    if (token === "--json" && (command === "versions" || command === "compare")) {
+    if (command === "lock" && token === "--refresh") {
+      refresh = true;
+      continue;
+    }
+    if (
+      token === "--json" &&
+      (command === "lock" ||
+        command === "status" ||
+        command === "versions" ||
+        command === "compare")
+    ) {
       json = true;
       continue;
     }
     if (!token.startsWith("--")) {
+      if (command === "lock" || command === "status") throw new Error(USAGE);
       if (command === "compare" && value !== undefined && right === undefined) {
         right = token;
         continue;
@@ -311,6 +341,7 @@ function parseArguments(input: readonly string[]): Arguments {
     revision,
     home,
     check,
+    refresh,
     offline,
     json,
     registry,

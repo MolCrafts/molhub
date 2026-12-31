@@ -69,7 +69,7 @@ from molhub.loader.info import ByteSize, DatasetInfo
 from molhub.loader.naming import DatasetName
 from molhub.manifest import InvalidManifest
 from molhub.molhub import Molhub
-from molhub.project import ProjectError, ProjectFile, ProjectManifest
+from molhub.project import ProjectError, ProjectFile, ProjectLocker, ProjectManifest
 from molhub.registry import UnknownArtifact
 from molhub.snapshot_errors import SnapshotError
 from molhub.sources import BlobStore, Digest, Fetcher, SourceError
@@ -333,6 +333,65 @@ def search(
 
 
 _JsonOption = Annotated[bool, typer.Option("--json", help="Emit structured JSON.")]
+
+
+def _project_failure(exc: ProjectError | SnapshotError | InvalidManifest, structured: bool):
+    typer.echo(
+        json.dumps({"error": exc.code})
+        if structured
+        else f"{exc.code}: {exc}"
+        if isinstance(exc, InvalidManifest)
+        else str(exc),
+        err=True,
+    )
+
+
+@app.command()
+def lock(
+    ctx: typer.Context,
+    refresh: Annotated[
+        bool,
+        typer.Option(
+            "--refresh", help="Accept a new registry revision only if retained evidence agrees."
+        ),
+    ] = False,
+    registry: _RegistryOption = None,
+    home: _HomeOption = None,
+    offline: _Offline = False,
+    structured: _JsonOption = False,
+):
+    """Write molhub.lock from pinned intent without downloading artifacts."""
+    try:
+        snapshots = _hub(ctx, registry, offline=offline, home=home).snapshots
+        result = ProjectLocker().lock(snapshots, refresh=refresh)
+        if structured:
+            typer.echo(result.to_json(), nl=False)
+    except (ProjectError, SnapshotError, InvalidManifest) as exc:
+        _project_failure(exc, structured)
+        raise typer.Exit(1) from exc
+
+
+@app.command()
+def status(
+    ctx: typer.Context,
+    registry: _RegistryOption = None,
+    home: _HomeOption = None,
+    offline: _Offline = False,
+    structured: _JsonOption = False,
+):
+    """Report intent, locked evidence, local registry and cache state offline as JSON."""
+    try:
+        snapshots = _hub(ctx, registry, offline=True, home=home).snapshots
+        typer.echo(
+            json.dumps(
+                ProjectLocker().status(snapshots, BlobStore(home)),
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+        )
+    except (ProjectError, SnapshotError, InvalidManifest) as exc:
+        _project_failure(exc, structured)
+        raise typer.Exit(1) from exc
 
 
 def _catalog_error(

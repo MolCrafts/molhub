@@ -1,8 +1,12 @@
+import fs from "node:fs/promises";
 import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { ProjectLock } from "../src/browser.js";
+import { AtomicFile } from "../src/project/file.js";
+import { ProjectStatus } from "../src/project/status.js";
 
-import { afterEach, describe, expect, it } from "@rstest/core";
+import { afterEach, describe, expect, it, rstest } from "@rstest/core";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import yaml from "js-yaml";
 import { Molhub as Browser } from "../src/browser.js";
@@ -77,6 +81,7 @@ const pinnedCounts: Record<string, number> = {
   "registry-snapshots.yaml": 25,
   "http-locators.yaml": 32,
   "project_intent.yaml": 39,
+  "project-lock.yaml": 38,
 };
 
 function checkCoverage(corpus: string[], tests: string[]) {
@@ -495,6 +500,78 @@ describe("project intent", () => {
         resolved.entries,
       );
       expect(validate({ schema_version: 1, artifacts: resolved.entries })).toBe(true);
+    });
+  }
+});
+
+describe("portable project locks", () => {
+  const file = "project-lock.yaml";
+  const fixture = vector(file);
+  const golden: string = fixture.golden;
+  for (const row of cases(file)) {
+    register(file, row.name, async () => {
+      const original = ProjectLock.parse(golden);
+      expect(original.toJson()).toBe(golden);
+      let candidate = row.revision
+        ? golden.replace('"source_revision":null', `"source_revision":"${row.revision}"`)
+        : golden;
+      if (row.old) {
+        expect(candidate).toContain(row.old);
+        candidate = candidate.replace(row.old, row.new);
+      }
+      if (row.action === "interrupt") {
+        const directory = await temporaryDirectory();
+        const target = path.join(directory, "molhub.lock");
+        await writeFile(target, golden);
+        const next = golden.replace(
+          '"source_revision":null',
+          `"source_revision":"${"b".repeat(40)}"`,
+        );
+        const rename = fs.rename;
+        const spy = rstest.spyOn(fs, "rename").mockImplementation(async (src, dst) => {
+          if (row.after) await rename(src, dst);
+          throw new Error("interrupted");
+        });
+        try {
+          await expect(new AtomicFile(target).publish(next, false)).rejects.toMatchObject({
+            code: row.error,
+          });
+          expect(spy).toHaveBeenCalledTimes(1);
+          expect(await readFile(target)).toEqual(Buffer.from(row.after ? next : golden));
+          expect(await readdir(directory)).toEqual(["molhub.lock"]);
+        } finally {
+          spy.mockRestore();
+        }
+        return;
+      }
+      if (row.action === "generate" || row.action === "status") {
+        const registry = new Registry(JSON.parse(fixture.registry_json));
+        const intent = ProjectManifest.parse(fixture.intent);
+        const lookup = (pin: string) => registry.evidence(pin);
+        if (row.action === "status") {
+          const status = new ProjectStatus(new FileStore(await temporaryDirectory()));
+          expect(await status.compare(intent, original, lookup, "a".repeat(40))).toEqual(
+            fixture.status,
+          );
+        } else {
+          const lock = await ProjectLock.resolve(intent, lookup, row.revision ?? null);
+          expect(Buffer.from(lock.toJson())).toEqual(Buffer.from(candidate));
+        }
+        return;
+      }
+      if (row.action === "parse") {
+        expect(() => ProjectLock.parse(candidate)).toThrow(
+          expect.objectContaining({ code: row.error }),
+        );
+        return;
+      }
+      expect(row.action).toBe("transition");
+      const lock = ProjectLock.parse(candidate);
+      if (row.error)
+        expect(() => lock.replaces(original, row.refresh)).toThrow(
+          expect.objectContaining({ code: row.error }),
+        );
+      else expect(lock.replaces(original, row.refresh)).toBe(row.write);
     });
   }
 });

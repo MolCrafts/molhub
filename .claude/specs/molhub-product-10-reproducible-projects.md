@@ -92,44 +92,33 @@ roles = ["weights"]
 
 ## `molhub.lock` contract
 
-Lockfile 使用 stable-key-order JSON（文件名仍为 `molhub.lock`），至少记录：
+Phase 1 实现 intent、lock 和离线 status。当前封闭格式见
+`spec/project-lock.schema.yaml`。空项目示例：
 
 ```json
-{
-  "schema_version": 1,
-  "registry": {
-    "source_revision": "<commit>",
-    "schema_version": 1
-  },
-  "artifacts": [
-    {
-      "coordinate": "dataset:molcrafts/qm9@v2",
-      "title": "QM9 ...",
-      "doi": "...",
-      "roles": [
-        {
-          "role": "main",
-          "filename": "...",
-          "format": "...",
-          "size": 123,
-          "digest": "md5:...",
-          "locators": ["figshare://..."]
-        }
-      ]
-    }
-  ]
-}
+{"artifacts":[],"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"schema_version":1}
 ```
 
-- artifact/role/locator order 与 canonical registry contract 一致；
-- 不保存临时 signed URL、local absolute path、token 或 contributor data；
-- `digest` 只记录 registry 中平台公布的值，缺失时保持缺失；
-- 可以计算 lock document/manifest metadata hash 来检测文件被编辑，但必须命名为
-  `lock_hash`/`manifest_hash`，不得冒充 artifact digest；
-- 同一 intent + 同一 registry revision 生成 byte-identical lock；
-- lockfile 单独可用于 sync，不要求 current registry 仍在线；
-- locked manifest evidence 与 current registry 同 coordinate 不一致时 hard error，因为
-  coordinate immutable；不能静默重写 lock 后继续。
+- registry.schema 取 aggregate $id，source_revision 与 entries 取自 product-07
+  同一次选择。仅有证明时记录 40 位小写 hex commit。显式输入和无证明的内置源
+  记 null，绝不借用缓存版本。
+- artifacts 每项为 {coordinate, selected_roles, manifest}。manifest 完整复制 aggregate
+  entry（含未选文件、targets、可选 profile、标题、DOI、上游 locators 等）。
+  唯一转换是省略 null digest。不合成 citation、digest 或 hash。
+- 坐标、角色与对象键按 Unicode scalar 升序且唯一。其他数组保持原序，尤其 locator 优先级。
+  UTF-8 无 BOM，紧凑 JSON，字符串按 JSON.stringify 转义，有限 binary64 最短
+  ECMAScript 数字表示（负零为 0），末尾一个 LF。
+- 先解析 intent 和完整旧 lock，再选择 registry（保留其错误码），按坐标解析
+  unknown_artifact / unknown_role，验证完整候选，再比较所有保留项 manifest
+  的规范字节。结构、重复键、非法证据为 invalid_lock，危险值为 unsafe_lock。
+  禁止绝对路径、非单段文件名、不安全缓存名或冲突、凭据及签名链接、
+  认证和执行钩子字段（含参数表）。plugin.entry_points 仅作声明，永不执行。
+- status 只读 JSON。intent_present、lock_present、registry_available 独立表示可用性。
+  locked_revision、available_revision 未知为 null。added、removed、roles_changed、
+  unresolved、missing、missing_roles、drift 按坐标排序。缺 intent 不推断删除，
+  无本地 registry 不推断缺项，不能展开的角色记 unresolved。cache 按锁定选择列出
+  相对路径及 missing / size_mismatch / present，不验证 digest。lock 无 intent 报
+  project_missing，文件操作失败为 project_io_error。
 
 ## Resolution and update semantics
 
@@ -140,7 +129,9 @@ Lockfile 使用 stable-key-order JSON（文件名仍为 `molhub.lock`），至�
   revision/evidence；
 - 同 coordinate 内容变化：报告 registry immutability violation；
 - coordinate 不存在：保留旧 lock，指出 missing intent entry；
-- 新增/删除 intent entry：生成可审查 diff。
+- 允许主动删除；选择和 revision 同时改变（包括 null 切换）须 --refresh，
+  否则 refresh_required。任何保留项证据变化均优先报 registry_drift，
+  即使同 revision 或指定 --refresh 也不覆盖。
 
 不提供 version range 自动升级。升级 artifact 是用户将 intent 中 coordinate 改为新 version，
 随后查看 lock diff。未来可以增加 `versions`/`outdated` 提示，但不能自动改变 scientific

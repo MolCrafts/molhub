@@ -26,15 +26,22 @@ class ProjectFile:
 
     def init(self) -> None:
         """Create an empty document without replacing any existing path."""
-        self._publish(ProjectManifest().to_toml(), create=True)
+        AtomicFile(self.path).publish(ProjectManifest().to_toml(), create=True)
 
     def write(self, manifest: ProjectManifest, original: str) -> None:
         """Replace a changed document with validated intent."""
         text = manifest.to_toml()
         if text != original:
-            self._publish(text, create=False)
+            AtomicFile(self.path).publish(text, create=False)
 
-    def _publish(self, text: str, *, create: bool) -> None:
+
+class AtomicFile:
+    """Publish a complete project document in the destination directory."""
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    def publish(self, text: str, *, create: bool) -> None:
         try:
             temp = NamedTemporaryFile(dir=self.path.parent, delete=False)
             try:
