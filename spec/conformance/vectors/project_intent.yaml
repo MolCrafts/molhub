@@ -139,6 +139,29 @@ cases:
   - {name: no version field, input: "", expect: *bad}
   - {name: unsupported table, input: "schema_version=1\n[artifacts]", expect: *bad}
   - {name: empty role list, input: *qm9, add: qm9@v2, roles: [], expect: *bad}
+  - name: retained role invalid
+    input: |
+      schema_version=1
+      [[artifacts]]
+      coordinate='dataset:molcrafts/qm9@v2'
+      roles=['gone']
+    add: qm9@v2
+    expect: {error: unknown_role}
+  - name: role array must contain strings
+    input: "schema_version=1\n[[artifacts]]\ncoordinate='dataset:lab/a@v1'\nroles=[1]"
+    expect: *bad
+  - name: duplicate roles key
+    input: "schema_version=1\n[[artifacts]]\ncoordinate='dataset:lab/a@v1'\nroles=['x']\nroles=['y']"
+    expect: *bad
+  - name: unknown fields precede registry validation
+    input: "schema_version=1\n[[artifacts]]\ncoordinate='dataset:lab/a@v1'\nextra='x'"
+    expect: *bad
+  - name: unsupported multiline string
+    input: |
+      schema_version=1
+      [[artifacts]]
+      coordinate="""dataset:lab/a@1"""
+    expect: *bad
 schema_cases:
   - {valid: true, document: {schema_version: 1}}
   - {valid: true, document: {schema_version: 1, artifacts: [{coordinate: dataset:lab/item@v1}]}}

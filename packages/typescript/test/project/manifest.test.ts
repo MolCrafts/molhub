@@ -15,3 +15,11 @@ it("freezes role expansion and resolves distinct retained pins once", async () =
     { coordinate: "dataset:molcrafts/qm9@v2", roles: ["main"] },
   ]);
 });
+
+it("rejects an empty registry role before writing", async () => {
+  await expect(
+    ProjectManifest.empty()
+      .add("qm9@v2")
+      .resolve(() => [""]),
+  ).rejects.toThrow("invalid_project");
+});

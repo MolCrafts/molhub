@@ -41,3 +41,7 @@ class TestProjectManifest:
         )
         result = doc.resolve(lambda _: ["😀#\n\x7f", "x\\y"])
         assert result.to_toml().endswith('roles = ["x\\\\y", "😀#\\n\\u007f"]\n')
+
+    def test_reject_invalid_registry_role(self):
+        with pytest.raises(ProjectError, match="invalid_project"):
+            ProjectManifest().add("qm9@v2").resolve(lambda _: [""])

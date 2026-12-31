@@ -115,6 +115,8 @@ function field(label: string, value: string | null): void {
 }
 
 function requiredValue(args: Arguments): string {
+  if (args.value === "" && (args.command === "add" || args.command === "remove"))
+    throw new ProjectError("invalid_coordinate");
   if (!args.value) throw new Error(`${args.command} requires a coordinate.`);
   return args.value;
 }
@@ -142,7 +144,7 @@ function parseArguments(argv: readonly string[]): Arguments {
     if (token === undefined) continue;
     if (command === "init") throw new Error(USAGE);
     if (!token.startsWith("--")) {
-      if (value) throw new Error(`Unexpected argument ${JSON.stringify(token)}.`);
+      if (value !== undefined) throw new Error(`Unexpected argument ${JSON.stringify(token)}.`);
       value = token;
       continue;
     }

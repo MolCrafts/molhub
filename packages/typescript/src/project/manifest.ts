@@ -96,7 +96,9 @@ export class ProjectManifest {
       const declared = await lookup(pin);
       if (!declared) throw new ProjectError("unknown_artifact", pin);
       const available = new Set(declared);
-      if (!available.size || [...item.roles].some((role) => !available.has(role)))
+      if (!available.size || declared.some((role) => !role || /\p{Cs}/u.test(role)))
+        throw new ProjectError("invalid_project", "Invalid registry role.");
+      if ([...item.roles].some((role) => !available.has(role)))
         throw new ProjectError("unknown_role", pin);
       items.set(pin, { roles: item.expand ? available : item.roles, expand: false });
     }

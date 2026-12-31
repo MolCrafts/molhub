@@ -33,6 +33,7 @@ class _Selection:
         if (
             (stored and text != pin.canonical)
             or not text.isascii()
+            or any("\x1c" <= c <= "\x1f" for c in text)
             or "\n" in pin.canonical
             or version == "latest"
             or ".." in version
@@ -60,10 +61,10 @@ class _Selection:
 
 # Mask strings and comments before checking bare keys and literal syntax.
 # tomllib owns escaping, duplicate keys, array delimiters and TOML whitespace.
-_TOKEN = re.compile(r"""#[^\n]*|'[^'\n]*'|"(?:[^"\\\n]|\\[btnfr"\\uU])*" """, re.X)
+_TOKEN = re.compile(r"""[#][^\n]*|'[^'\n]*'|"(?:[^"\\\n]|\\[btnfr"\\uU])*" """, re.X)
 _LINE = re.compile(
-    r"[ \t]*(?:schema_version[ \t]*=[ \t]*1|\[\[[ \t]*artifacts[ \t]*\]\]"
-    r"|coordinate[ \t]*=[ \t]*S|roles[ \t]*=[ \t]*\[[ S,\t\]]*|[ S,\t\]]*)[ \t]*"
+    r"(?:schema_version[ \t]*=[ \t]*1|\[\[[ \t]*artifacts[ \t]*\]\]"
+    r"|coordinate[ \t]*=[ \t]*S|roles[ \t]*=[ \t]*\[[ S,\t\]]*|[ S,\t\]]*)"
 )
 
 
@@ -79,7 +80,10 @@ class ProjectManifest:
         """Parse the shared TOML subset without consulting a registry."""
         text = text.replace("\r\n", "\n")
         masked = _TOKEN.sub(lambda m: "" if m[0].startswith("#") else "S", text)
-        if "SS" in masked or any(not _LINE.fullmatch(line) for line in masked.split("\n")):
+        # Adjacent string tokens can hide TOML triple quotes.
+        if "SS" in masked or any(
+            not _LINE.fullmatch(line.strip(" \t")) for line in masked.split("\n")
+        ):
             raise ProjectError("invalid_project", "Unsupported TOML syntax.")
         try:
             text.encode("utf-8")
@@ -128,7 +132,11 @@ class ProjectManifest:
             if declared is None:
                 raise ProjectError("unknown_artifact", item.coordinate)
             available = frozenset(declared)
-            if not available or not item.roles <= available:
+            if not available or any(
+                not role or re.search(r"[\ud800-\udfff]", role) for role in available
+            ):
+                raise ProjectError("invalid_project", "Invalid registry role.")
+            if not item.roles <= available:
                 raise ProjectError("unknown_role", item.coordinate)
             roles = available if item.expand else item.roles
             items.append(_Selection(item.coordinate, roles, False))

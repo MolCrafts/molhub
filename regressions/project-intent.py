@@ -97,6 +97,7 @@ def workflow(root: Path, command: list[str], source: str) -> None:
     run("add", "qm9@v2", "--role", "main", "--role", "main", error="duplicate_role")
     run("add", "qm9@v2", "--role", "unknown", error="unknown_role")
     run("add", "qm9@latest", error="invalid_coordinate")
+    run("add", "", error="invalid_coordinate")
     run("add", "qm9@v0", error="unknown_artifact")
     run("add", "model:example/mace@1.0", "--role", "weights")
     assert doc.read_bytes() == QM9 + MODEL

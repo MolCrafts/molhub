@@ -148,7 +148,7 @@ def _edit_project(
     except ProjectError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
-    except (InvalidManifest, OSError) as error:
+    except (InvalidManifest, OSError, UnicodeError, SourceError) as error:
         typer.echo(f"project_io_error: {error}", err=True)
         raise typer.Exit(1) from error
 
