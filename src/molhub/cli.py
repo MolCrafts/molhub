@@ -336,7 +336,7 @@ def search(
     offline: _Offline = False,
     home: _HomeOption = None,
 ) -> None:
-    """List artifacts matching QUERY."""
+    """List pinned artifacts matching QUERY, including profile strings. --json emits pins."""
     _apply_home(home)
     hub = _hub(ctx, registry, offline=offline)
     try:

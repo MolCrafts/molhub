@@ -51,7 +51,8 @@ class Artifact:
     def inspectability(self) -> str:
         """Classify declared bytes using the Web Inspector's bounded direct path."""
         media = (self.media_type or "").lower()
-        if self.format in {
+        declared = (self.format or "").lower()
+        if declared in {
             "chgcar",
             "cif",
             "cube",
@@ -76,7 +77,7 @@ class Artifact:
             if not any(locator.scheme in {"http", "https"} for locator in self.locators):
                 return "unsupported"
             return "derived" if self.size is not None and self.size > 16 * 1024 * 1024 else "direct"
-        if self.format in {"mrec", "psmiles-csv"} or media in {
+        if declared in {"mrec", "psmiles-csv"} or media in {
             "application/gzip",
             "application/x-tar",
             "application/zip",

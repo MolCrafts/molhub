@@ -41,7 +41,8 @@ locator on that ExtXYZ role. The format is the file declaration. Direct
 inspection requires a supported format or media type and HTTP(S), with a
 declared size of at most 16 MiB or unknown size. Larger supported files,
 packaged media and MRec or PSMILES CSV can require a `derived` record.
-Other roles are `unsupported`. Search never guesses from filenames or fetches files.
+A direct format without HTTP(S) and unrecognized declarations are
+`unsupported`. Search never guesses from filenames or fetches files.
 
 ## Fetching files
 
@@ -55,11 +56,6 @@ molhub fetch polymer-tg@v7 --into ./data
 
 In Python, call `hub.fetch(coordinate, roles=["main"])`. In Node, call
 `await hub.fetch(coordinate, {roles: ["main"]})`.
-
-Comparison lists profile changes after core fields and files. Adding or removing
-a profile reports the whole object. Otherwise, each object key adds a path
-segment in Unicode code point order, e.g. `["profile","hyperparameters","lr"]`.
-Arrays compare as ordered units. Boolean, string and numeric values stay distinct.
 
 ## Registry snapshots
 
@@ -322,7 +318,7 @@ molhub compare polymer-tg@v1 polymer-tg@v7 --json
 ```
 
 The same commands work with `molhub-js` and `--registry registry.json` for a local
-aggregate. Python's `--registry` takes a YAML directory. Neither command reads
+aggregate. Python's `--registry` also takes a YAML directory. Neither command reads
 artifact bytes. A registry URL still requires network access.
 
 Opaque labels come first in Unicode code-point order. Decimal labels with an
@@ -331,6 +327,11 @@ Shorter equal prefixes come first, then original spelling breaks numeric ties.
 For example, `beta`, `1.2`, `1.10`, `2`, `10`, `v10` have head `v10`. Only
 strictly smaller numeric versions are superseded. An opaque-only family uses
 its last label as a display fallback. A head never changes a pin or loader policy.
+
+Comparison lists profile changes after core fields and files. Adding or removing
+a profile reports the whole object. Otherwise, each object key adds a path
+segment in Unicode code point order, e.g. `["profile","hyperparameters","lr"]`.
+Arrays compare as ordered units. Boolean, string and numeric values stay distinct.
 
 Both commands accept `--json`. A comparison contains canonical `left` and
 `right` pins and ordered `changes`. Each change has a string-array `path`,

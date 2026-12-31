@@ -2,10 +2,6 @@
 
 ## Loading datasets
 
-`Registry.search` and `Molhub.search` accept the [catalog filters](../guides/finding-and-fetching.md#filtering-pinned-versions)
-as keyword arguments without leading dashes, plus `query` for text.
-`Registry.compare` includes detached profile changes after artifact metadata.
-
 A dataset is a class. `load` / `fetch` / `search` are name verbs, not
 kind-specific factories. There is no `load_dataset`.
 
@@ -421,6 +417,10 @@ assert registry.search(query="polymer", namespace="molcrafts", versions="head")
 diff = registry.compare("polymer-tg@v1", "polymer-tg@v7")
 assert any(change.path == ["doi"] for change in diff.changes)
 ```
+
+`Registry.search` and `Molhub.search` accept the [catalog filters](../guides/finding-and-fetching.md#filtering-pinned-versions)
+as keyword arguments without leading dashes, plus `query` for text.
+`Registry.compare` includes detached profile changes after artifact metadata.
 
 `family` returns an `ArtifactFamily` or `None`, and `versions` returns a tuple
 of labels, empty for an absent family. A head override changes navigation only.

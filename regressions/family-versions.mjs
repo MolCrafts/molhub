@@ -36,9 +36,7 @@ for (const client of [new Browser(options), node]) {
   assert.equal((await client.family(id, "2")).basis, "override");
   assert.equal((await client.families())[0].head_coordinate, `${id}@v10`);
   assert.equal((await client.resolve("a@2")).coordinate, `${id}@2`);
-  await assert.rejects(client.family("model:lab/absent", "2"), {
-    code: "unknown_artifact",
-  });
+  await assert.rejects(client.family("model:lab/absent", "2"), { code: "unknown_artifact" });
   await assert.rejects(client.resolve(id), { code: "invalid_coordinate" });
   await assert.rejects(client.resolve("a@missing"), /beta, 01, 1\.2, 1\.10, 2, v2, 10, v10/);
 

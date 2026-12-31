@@ -60,6 +60,7 @@ const USAGE = [
   "  molhub-js versions [kind:namespace/name] [--json] [--registry snapshot.json]",
   "  molhub-js compare <left@version> <right@version> [--json] [--registry snapshot.json]",
   "  molhub-js search [query] [--kind dataset|model|plugin] [--registry snapshot.json] [--json]",
+  "    Search text includes profile strings. --json emits pinned coordinates.",
   "    [--namespace name] [--license label] [--source scheme] [--format format]",
   "    [--inspectable direct|derived|unsupported] [--target name [--scope graph|atom]] [--versions all|head]",
   "  molhub-js info <coordinate> [--files] [--registry snapshot.json]",

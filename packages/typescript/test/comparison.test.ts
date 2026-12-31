@@ -59,10 +59,7 @@ it("detaches nested profile evidence on both sides", () => {
 it("propagates role index failures on either side", () => {
   const entry = REGISTRY.entries[0];
   if (!entry) throw new Error("Missing fixture");
-  const duplicate = {
-    ...entry,
-    artifacts: [...entry.artifacts, ...entry.artifacts],
-  };
+  const duplicate = { ...entry, artifacts: [...entry.artifacts, ...entry.artifacts] };
   expect(() => new VersionComparison(duplicate, entry)).toThrow("main");
   expect(() => new VersionComparison(entry, duplicate)).toThrow("main");
 });

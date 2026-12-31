@@ -13,10 +13,7 @@ rs.mock("../src/manifest.js", () => ({
 it("propagates a role indexing failure at aggregate admission", () => {
   const entry = REGISTRY.entries[0];
   if (!entry) throw new Error("Missing fixture");
-  const duplicate = {
-    ...entry,
-    artifacts: [...entry.artifacts, ...entry.artifacts],
-  };
+  const duplicate = { ...entry, artifacts: [...entry.artifacts, ...entry.artifacts] };
   expect(() => new Registry({ entries: [duplicate] })).toThrow("duplicate evidence");
   expect(manifest.artifactsByRole).toHaveBeenCalledWith(duplicate);
 });

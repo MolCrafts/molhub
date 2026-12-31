@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
@@ -87,55 +88,68 @@ def main() -> None:
             check=True,
         )
 
-        for command, source in [
+        # Fail even if a client swallows a connection failure and falls back to local data.
+        (root / "sitecustomize.py").write_text(
+            "import os, sys\n"
+            "def deny(event, args):\n"
+            "    if event in ('socket.connect', 'socket.getaddrinfo'): os._exit(80)\n"
+            "sys.addaudithook(deny)\n"
+        )
+        env["PYTHONPATH"] = os.pathsep.join([str(root), env.get("PYTHONPATH", "")])
+        guard = root / "deny.mjs"
+        guard.write_text(
+            "import { Socket } from 'node:net';\n"
+            "globalThis.fetch = Socket.prototype.connect = () => process.exit(80);\n"
+        )
+        commands = [
             (["molhub"], root),
-            (["node", "packages/typescript/dist/cli.js"], snapshot),
-        ]:
-            for case in discovery["cases"]:
-                if case["action"] == "search":
-                    args = ["search"]
-                    for key, value in case["filters"].items():
-                        if key != "query":
-                            args.append("--" + key)
-                        args.append(value)
-                else:
-                    args = ["compare", case["left"], case["right"]]
-                result = subprocess.run(
-                    [*command, *args, "--offline", "--registry", str(local), "--json"],
-                    cwd=ROOT,
-                    env=env,
-                    text=True,
-                    capture_output=True,
-                    check=False,
-                )
-                assert result.returncode == 0 and not result.stderr, (case["name"], result)
-                assert json.dumps(json.loads(result.stdout), sort_keys=True) == json.dumps(
-                    case["expect"], sort_keys=True
-                ), (case["name"], result)
-            for case in data["cases"]:
-                if "head" in case or case["action"] not in {"families", "family", "compare"}:
-                    continue
-                args = ["versions"]
-                if case["action"] == "family":
-                    args.append(case["family"])
-                if case["action"] == "compare":
-                    args = ["compare", case["left"], case["right"]]
-                if not all(isinstance(arg, str) for arg in args):
-                    continue  # JSON runtime types cannot be passed as argv.
-                result = subprocess.run(
-                    [*command, *args, "--registry", str(source), "--json"],
-                    cwd=ROOT,
-                    env=env,
-                    text=True,
-                    capture_output=True,
-                    check=False,
-                )
-                expected = case["expect"]
-                failed = isinstance(expected, dict) and "error" in expected
-                assert result.returncode == int(failed), (case["name"], result)
-                assert json.loads(result.stderr if failed else result.stdout) == expected, result
-                if failed:
-                    assert not result.stdout
+            (["node", "--import", str(guard), "packages/typescript/dist/cli.js"], snapshot),
+        ]
+
+        def check_case(item):
+            command, source, case = item
+            args = ["versions"]
+            if case["action"] == "family":
+                args.append(case["family"])
+            elif case["action"] == "compare":
+                args = ["compare", case["left"], case["right"]]
+            elif case["action"] == "search":
+                args = ["search"]
+                for key, value in case.get("filters", {}).items():
+                    if key != "query":
+                        args.append("--" + key)
+                    args.append(value)
+            if not all(isinstance(arg, str) for arg in args):
+                return  # JSON runtime types cannot be passed as argv.
+            result = subprocess.run(
+                [*command, *args, "--offline", "--registry", str(source), "--json"],
+                cwd=ROOT,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            expected = case["expect"]
+            failed = isinstance(expected, dict) and "error" in expected
+            assert result.returncode == int(failed), (case["name"], result)
+            assert not (result.stdout if failed else result.stderr), (case["name"], result)
+            actual = json.loads(result.stderr if failed else result.stdout)
+            assert json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True), (
+                case["name"],
+                result,
+            )
+
+        checks = (
+            (command, source, case)
+            for command, original in commands
+            for source, corpus in [(local, discovery), (original, data)]
+            for case in corpus["cases"]
+            if "head" not in case and case["action"] in {"families", "family", "compare", "search"}
+        )
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(check_case, checks))
+
+        for command, source in commands:
             for args in (
                 ["compare", "a@2"],
                 ["compare", "a@2", "a@10", "extra"],
@@ -148,7 +162,7 @@ def main() -> None:
                     capture_output=True,
                     check=False,
                 )
-                assert result.returncode and not result.stdout, result
+                assert result.returncode not in (0, 80) and not result.stdout, result
 
 
 if __name__ == "__main__":

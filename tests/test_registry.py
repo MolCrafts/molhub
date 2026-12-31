@@ -47,21 +47,6 @@ class TestRegistrySourceResolution:
         assert list(RegistrySource(tmp_path / "absent").manifest_paths()) == []
 
 
-class TestRegistrySearch:
-    @pytest.mark.parametrize(
-        "filters",
-        [
-            {"scope": "atom"},
-            {"scope": "unknown", "target": "energy"},
-            {"versions": "latest"},
-            {"inspectable": "yes"},
-        ],
-    )
-    def test_invalid_filters_do_not_broaden_search(self, filters):
-        with pytest.raises(ValueError):
-            Registry().search(**filters)
-
-
 class TestRegistryAdmission:
     def test_nested_profile_error_reports_instance_path(self):
         vectors = Path(__file__).parents[1] / "spec/conformance/vectors/registry.yaml"
@@ -170,6 +155,19 @@ class TestRegistryLookup:
 
 
 class TestRegistrySearch:
+    @pytest.mark.parametrize(
+        "filters",
+        [
+            {"scope": "atom"},
+            {"scope": "unknown", "target": "energy"},
+            {"versions": "latest"},
+            {"inspectable": "yes"},
+        ],
+    )
+    def test_invalid_filters_do_not_broaden_search(self, filters):
+        with pytest.raises(ValueError):
+            Registry().search(**filters)
+
     @pytest.fixture
     def registry(self, tmp_path):
         root = tmp_path / "registry"

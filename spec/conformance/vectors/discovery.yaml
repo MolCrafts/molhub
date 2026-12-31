@@ -105,7 +105,7 @@ registry:
         task: classification
         inputs: [{name: features, type: tensor}]
         outputs: [{name: logits, type: vector}]
-        hyperparameters: {active: 'true', 'lr.rate': 0.02}
+        hyperparameters: {'🔬': 3, active: 'true', 'lr.rate': 0.02, 'Ｚ': 4}
         training_datasets: [dataset:lab/d@10]
         checkpoint_roles: [preview]
         evaluations: [{metric: accuracy, value: 0.9, reference: article}]
@@ -222,6 +222,8 @@ cases:
         - {path: [profile, hyperparameters, active], operation: changed, before: true, after: 'true'}
         - {path: [profile, hyperparameters, depth], operation: removed, before: 2, after: null}
         - {path: [profile, hyperparameters, lr.rate], operation: added, before: null, after: 0.02}
+        - {path: [profile, hyperparameters, 'Ｚ'], operation: added, before: null, after: 4}
+        - {path: [profile, hyperparameters, '🔬'], operation: added, before: null, after: 3}
         - {path: [profile, inputs], operation: changed, before: [{name: positions, type: tensor}], after: [{name: features, type: tensor}]}
         - {path: [profile, outputs], operation: changed, before: [{name: score, type: scalar}], after: [{name: logits, type: vector}]}
         - {path: [profile, task], operation: changed, before: regression, after: classification}

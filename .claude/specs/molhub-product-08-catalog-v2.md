@@ -148,7 +148,6 @@ SDK 与两个 CLI 的本地 search 已实现以下子集（Web 另验）：
   derived，否则 direct（含未知大小）。其余 mrec、psmiles-csv 或 application/
   {gzip,x-tar,zip} 为 derived，其余 unsupported。不猜文件名，不请求文件。
 
-
 Explore 的 URL state 至少包括：
 
 ```text

@@ -79,7 +79,7 @@ export class VersionComparison {
   }
 
   private record(path: string[], before: Evidence, after: Evidence): void {
-    if (VersionComparison.equal(before, after)) return;
+    if (before === after) return;
     if (
       before &&
       after &&
@@ -98,6 +98,7 @@ export class VersionComparison {
       }
       return;
     }
+    if (Array.isArray(before) && VersionComparison.equal(before, after)) return;
     this.changes.push({
       path,
       operation: before === null ? "added" : after === null ? "removed" : "changed",

@@ -244,16 +244,17 @@ const directMedia = new Set([
 ]);
 
 // Same declared-byte decisions as apps/web/app/src/lib/inspectability.ts.
-function inspectability(role: RegistryArtifact): SearchQuery["inspectable"] {
+function inspectability(role: RegistryArtifact): NonNullable<SearchQuery["inspectable"]> {
   const media = role.media_type?.toLowerCase() ?? "";
-  if (directFormats.has(role.format ?? "") || directMedia.has(media)) {
+  const format = role.format?.toLowerCase() ?? "";
+  if (directFormats.has(format) || directMedia.has(media)) {
     if (!role.locators.some((text) => ["http", "https"].includes(Locator.parse(text).scheme)))
       return "unsupported";
     return role.size !== null && role.size > 16 * 1024 * 1024 ? "derived" : "direct";
   }
   if (
-    role.format === "mrec" ||
-    role.format === "psmiles-csv" ||
+    format === "mrec" ||
+    format === "psmiles-csv" ||
     ["application/gzip", "application/x-tar", "application/zip"].includes(media)
   )
     return "derived";
