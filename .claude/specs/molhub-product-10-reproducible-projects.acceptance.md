@@ -41,7 +41,7 @@ criteria:
     summary: "不受信任 lockfile 不能逃逸或执行代码"
     type: security
     pass_when: "path traversal、absolute filename、signed URL/token fields、unknown schema 和 plugin/model executable hooks 被拒绝；sync 只写 shared cache/explicit into root"
-    status: pending
+    status: passed
   - id: ac-009
     summary: "项目文件写入可恢复"
     type: runtime
@@ -80,5 +80,12 @@ Markdown 中的绝对路径、目录穿越、凭据参数和引号内的 Bearer 
 ac-004、ac-005 与 ac-008 的写入范围见 project-sync.yaml、regressions/pin-project-sync.py、
 regressions/project-sync.py 和两端 project 单测，覆盖并发、损坏缓存、传输失败、复制中断、
 符号链接与路径冲突。citation 仍待验证。
+ac-004 的混合用例同时包含 verified、digest_mismatch、missing 和因缓存父目录
+被普通文件阻塞而产生的 project_io_error，离线返回完整有序报告并复制独立成功项。
+ac-005 通过本地 HTTP 服务核对 UTF-8 文件名、查询与已有转义的请求目标，
+并验证响应格式错误时继续尝试镜像，耗尽后保留原文件。
+ac-008 双 CLI 对缺失路径段后经 .. 折叠到符号链接的缓存根及空 --into 均报
+unsafe_destination，未创建外部文件。锁用例保留科学单位、基组及远程路径，
+拒绝中文标点分隔的凭据和 URL 编码的穿越。
 `regressions/project-lock.mjs` 验证 Node 快照不可篡改、离线状态不等待远程加载、
 失败后重试及回滚与更新交错。
