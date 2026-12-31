@@ -64,7 +64,7 @@ def manifest_yaml(
         f"kind: {kind}\n"
         f"namespace: {namespace}\n"
         f"name: {name}\n"
-        f"version: {version}\n"
+        f'version: "{version}"\n'
         "\n"
         "title: QM9 — 134k small organic molecules\n"
         "description: Quantum-chemical properties for small organic molecules.\n"

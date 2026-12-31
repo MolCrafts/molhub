@@ -456,7 +456,6 @@ def verified_manifest_yaml(files: Mapping[str, Path], *, name: str, title: str) 
         for index, (role, path) in enumerate(files.items())
     )
     return (
-        "schema_version: 1\n"
         "kind: dataset\n"
         "namespace: themol\n"
         f"name: {name}\n"

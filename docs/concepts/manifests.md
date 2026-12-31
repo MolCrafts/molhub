@@ -15,5 +15,13 @@ digest. Omit unavailable fields in the authored manifest. An empty string or
 explicit `null` is invalid there. Generated registry snapshots use `null` for
 missing evidence.
 
+Python validates authored YAML before indexing the registry. Use only fields
+listed in the schema, including inside each artifact and the `targets` object.
+Quote numeric-looking strings such as `version: "1.0"` and `filename: "123"`.
+Each target level is a list of strings, for example `graph_level: [energy]`.
+Omit optional fields when absent. An unsupported key or malformed declaration
+raises `InvalidManifest`. Project edits report `project_io_error` and leave
+`molhub.toml` unchanged.
+
 Use the [manifest schema](../reference/manifest-schema.md) and the website manifest builder. Approved
 manifests live in `molhub-registry`; generated registry snapshots do not.

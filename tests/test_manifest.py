@@ -5,8 +5,9 @@ from __future__ import annotations
 import textwrap
 
 import pytest
+import yaml
 
-from molhub.manifest import Artifact, InvalidManifest, Manifest
+from molhub.manifest import Artifact, InvalidManifest, Manifest, TargetDeclaration
 
 from .conftest import MAIN_MD5, manifest_yaml
 
@@ -181,7 +182,46 @@ class TestArtifactCrossCheck:
             Manifest.from_yaml(bad)
 
 
+class TestTargetDeclaration:
+    @pytest.mark.parametrize("data", [None, [], {"graph_level": "gap"}, {"atom_level": [1]}])
+    def test_rejects_invalid_targets(self, data):
+        with pytest.raises(InvalidManifest, match="targets"):
+            TargetDeclaration.from_mapping(data)
+
+    def test_absent_levels_are_empty(self):
+        assert TargetDeclaration.from_mapping({"atom_level": ["x"]}) == TargetDeclaration(
+            graph_level=(), atom_level=("x",)
+        )
+
+
 class TestManifestRejection:
+    @pytest.mark.parametrize("field", ["version", "namespace", "name"])
+    def test_coordinate_fields_must_be_single_line(self, field):
+        data = yaml.safe_load(manifest_yaml())
+        data[field] += "\n"
+        with pytest.raises(InvalidManifest, match="coordinate"):
+            Manifest.from_mapping(data)
+
+    def test_empty_optional_text_and_absent_targets(self):
+        data = yaml.safe_load(manifest_yaml())
+        data.update(license="", description="")
+        del data["targets"]
+        manifest = Manifest.from_mapping(data)
+        assert manifest.description == manifest.license == ""
+        assert manifest.targets == TargetDeclaration()
+
+    def test_nested_error_names_source(self):
+        data = yaml.safe_load(manifest_yaml())
+        data["targets"]["graph_level"] = ["gap", 42]
+        with pytest.raises(InvalidManifest, match="example.yaml.*targets.*graph_level"):
+            Manifest.from_mapping(data, where="example.yaml")
+
+    def test_invalid_locator_becomes_manifest_error(self):
+        data = yaml.safe_load(manifest_yaml())
+        data["artifacts"][0]["locators"] = ["fake:// "]
+        with pytest.raises(InvalidManifest, match="locator"):
+            Manifest.from_mapping(data)
+
     def test_malformed_digest_is_refused(self):
         bad = manifest_yaml().replace(f'"md5:{MAIN_MD5}"', '"not-a-digest"')
         with pytest.raises(InvalidManifest, match="digest"):

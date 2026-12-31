@@ -159,7 +159,6 @@ _PERSISTENT_JOURNAL = [
 _FIXTURE_MANIFEST = f"""\
 # Fixture in the shape scripts/generate_themol_manifests.py emits. The two shard
 # digests are literals; see this module's docstring for how they were taken.
-schema_version: 1
 kind: dataset
 namespace: themol
 name: mbis

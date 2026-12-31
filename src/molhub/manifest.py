@@ -41,7 +41,7 @@ on none of this.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -61,14 +61,35 @@ class InvalidManifest(ValueError):
     """A manifest is missing a required field or has one of the wrong shape."""
 
 
-def _require(data: Mapping[str, Any], key: str, where: str) -> Any:
-    try:
-        value = data[key]
-    except (KeyError, TypeError):
-        raise InvalidManifest(f"{where} is missing required field {key!r}.") from None
-    if value is None or value == "":
-        raise InvalidManifest(f"{where} has an empty {key!r}.")
-    return value
+class _Fields:
+    """Read one closed object from the authored manifest without YAML coercion."""
+
+    def __init__(self, data: Mapping[str, Any], allowed: set[str], where: str) -> None:
+        if not isinstance(data, Mapping):
+            raise InvalidManifest(f"{where} must be a mapping, got {type(data).__name__}.")
+        for key in data:
+            if key not in allowed:
+                raise InvalidManifest(f"{where} has unsupported field {key!r}.")
+        self.data = data
+        self.where = where
+
+    def text(self, key: str, *, allow_empty: bool = False) -> str:
+        if key not in self.data:
+            raise InvalidManifest(f"{self.where} is missing required field {key!r}.")
+        value = self.data[key]
+        if not isinstance(value, str) or re.search(r"[\ud800-\udfff]", value):
+            raise InvalidManifest(f"{self.where} expects {key!r} to be a Unicode string.")
+        if not value and not allow_empty:
+            raise InvalidManifest(f"{self.where} has an empty {key!r}.")
+        return value
+
+    def strings(self, key: str) -> list[str]:
+        values = self.data.get(key, [])
+        if not isinstance(values, list) or any(
+            not isinstance(value, str) or re.search(r"[\ud800-\udfff]", value) for value in values
+        ):
+            raise InvalidManifest(f"{self.where} expects {key!r} to be a list of strings.")
+        return values
 
 
 @dataclass(frozen=True)
@@ -108,14 +129,14 @@ class Artifact:
         Raises:
             InvalidManifest: If a required field is missing or malformed.
         """
-        role = _require(data, "role", where)
-        if not isinstance(role, str) or re.search(r"[\ud800-\udfff]", role):
-            raise InvalidManifest(f"{where} expects 'role' to be a Unicode string.")
+        fields = _Fields(
+            data,
+            {"role", "filename", "format", "media_type", "locators", "digest", "size"},
+            f"{where} artifact",
+        )
+        role = fields.text("role")
         scope = f"{where} artifact {role!r}"
-
-        raw_digest = data.get("digest")
-        if "digest" in data and not isinstance(raw_digest, str):
-            raise InvalidManifest(f"{scope} expects 'digest' to be a string.")
+        raw_digest = fields.text("digest") if "digest" in data else None
         try:
             digest = Digest.parse(raw_digest) if raw_digest is not None else None
         except InvalidDigest as error:
@@ -124,12 +145,17 @@ class Artifact:
         if digest is not None and str(digest) != raw_digest:
             raise InvalidManifest(f"{scope} expects a canonical lowercase digest.")
 
-        raw_locators = _require(data, "locators", scope)
-        if isinstance(raw_locators, str) or not isinstance(raw_locators, Sequence):
-            raise InvalidManifest(f"{scope} expects 'locators' to be a list.")
+        raw_locators = fields.strings("locators")
         if not raw_locators:
             raise InvalidManifest(f"{scope} lists no locators.")
-        locators = tuple(Locator.parse(str(entry)) for entry in raw_locators)
+        locators = []
+        for entry in raw_locators:
+            if not re.fullmatch(r"[a-z][a-z0-9+.-]*://[^\r\n\u2028\u2029]+", entry):
+                raise InvalidManifest(f"{scope} has an invalid locator {entry!r}.")
+            try:
+                locators.append(Locator.parse(entry))
+            except SourceError as error:
+                raise InvalidManifest(f"{scope} has an invalid locator: {error}") from error
 
         try:
             size = RemoteFile.require_size(data["size"]) if "size" in data else None
@@ -148,13 +174,13 @@ class Artifact:
                 f"yourself — it would only attest to your own download."
             )
 
-        artifact_format = str(data["format"]) if data.get("format") else None
+        artifact_format = fields.text("format") if "format" in data else None
         if artifact_format is not None and not FORMAT_PATTERN.fullmatch(artifact_format):
             raise InvalidManifest(
                 f"{scope} has invalid format {artifact_format!r}; use a stable lowercase "
                 "identifier such as 'extxyz' instead of a display label."
             )
-        media_type = str(data["media_type"]) if data.get("media_type") else None
+        media_type = fields.text("media_type") if "media_type" in data else None
         if media_type is not None and not MEDIA_TYPE_PATTERN.fullmatch(media_type):
             raise InvalidManifest(
                 f"{scope} has invalid media_type {media_type!r}; use a type/subtype "
@@ -163,8 +189,8 @@ class Artifact:
 
         return cls(
             role=role,
-            filename=str(_require(data, "filename", scope)),
-            locators=locators,
+            filename=fields.text("filename"),
+            locators=tuple(locators),
             format=artifact_format,
             media_type=media_type,
             digest=digest,
@@ -184,13 +210,14 @@ class TargetDeclaration:
     atom_level: tuple[str, ...] = field(default_factory=tuple)
 
     @classmethod
-    def from_mapping(cls, data: Mapping[str, Any] | None) -> "TargetDeclaration":
-        """Build from a manifest's ``targets`` block; an absent block is empty."""
-        if not data:
-            return cls()
+    def from_mapping(
+        cls, data: Mapping[str, Any], *, where: str = "manifest"
+    ) -> "TargetDeclaration":
+        """Read the optional target lists from a declared targets object."""
+        fields = _Fields(data, {"graph_level", "atom_level"}, f"{where} targets")
         return cls(
-            graph_level=tuple(str(name) for name in data.get("graph_level") or ()),
-            atom_level=tuple(str(name) for name in data.get("atom_level") or ()),
+            graph_level=tuple(fields.strings("graph_level")),
+            atom_level=tuple(fields.strings("atom_level")),
         )
 
 
@@ -212,29 +239,48 @@ class Manifest:
 
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any], *, where: str = "manifest") -> "Manifest":
-        """Build a manifest from an already-parsed mapping.
+        """Read a closed authored manifest without converting field types.
 
         Raises:
-            InvalidManifest: If a required field is missing or any artifact is malformed.
+            InvalidManifest: For missing required fields, unsupported keys or malformed values.
         """
-        if not isinstance(data, Mapping):
-            raise InvalidManifest(f"{where} must be a mapping, got {type(data).__name__}.")
-
+        fields = _Fields(
+            data,
+            {
+                "kind",
+                "namespace",
+                "name",
+                "version",
+                "title",
+                "description",
+                "license",
+                "doi",
+                "artifacts",
+                "targets",
+            },
+            where,
+        )
         try:
             coordinate = Coordinate(
-                kind=str(_require(data, "kind", where)),
-                namespace=str(_require(data, "namespace", where)),
-                name=str(_require(data, "name", where)),
-                version=str(_require(data, "version", where)),
+                kind=fields.text("kind"),
+                namespace=fields.text("namespace"),
+                name=fields.text("name"),
+                version=fields.text("version"),
             )
+            if "\n" in coordinate.canonical:
+                raise InvalidCoordinate("Coordinate fields must be single-line strings.")
         except InvalidCoordinate as error:
             # Surface where the bad coordinate lives; the caller is loading a
             # file, not parsing a coordinate they typed.
             raise InvalidManifest(f"{where} has an invalid coordinate: {error}") from error
         scope = f"{where} {coordinate.canonical}"
 
-        raw_artifacts = _require(data, "artifacts", scope)
-        if isinstance(raw_artifacts, Mapping) or not isinstance(raw_artifacts, Sequence):
+        doi = fields.text("doi") if "doi" in data else None
+        if doi is not None and not re.fullmatch(r"10[.][0-9]{4,}/[^\r\n\u2028\u2029]+", doi):
+            raise InvalidManifest(f"{scope} has an invalid doi {doi!r}.")
+        targets = TargetDeclaration.from_mapping(data.get("targets", {}), where=scope)
+        raw_artifacts = data.get("artifacts")
+        if not isinstance(raw_artifacts, list):
             raise InvalidManifest(f"{scope} expects 'artifacts' to be a list.")
 
         artifacts: dict[str, Artifact] = {}
@@ -248,12 +294,14 @@ class Manifest:
 
         return cls(
             coordinate=coordinate,
-            title=str(_require(data, "title", scope)),
+            title=fields.text("title"),
             artifacts=artifacts,
-            description=str(data.get("description") or ""),
-            license=str(data["license"]) if data.get("license") else None,
-            doi=str(data["doi"]) if data.get("doi") else None,
-            targets=TargetDeclaration.from_mapping(data.get("targets")),
+            description=fields.text("description", allow_empty=True)
+            if "description" in data
+            else "",
+            license=fields.text("license", allow_empty=True) if "license" in data else None,
+            doi=doi,
+            targets=targets,
         )
 
     @classmethod

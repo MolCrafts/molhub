@@ -174,7 +174,6 @@ FEATURES: tuple[tuple[str, str, str], ...] = (
 def manifest_yaml(*, version: str = "1") -> str:
     """One version of the fixture manifest: a hot index plus two shard roles."""
     return (
-        "schema_version: 1\n"
         "kind: dataset\n"
         "namespace: themol\n"
         "name: mbis\n"

@@ -36,7 +36,6 @@ THREEBPA_DOWNLOAD_HUMANIZED = "1.2 MiB"
 #: Written here rather than imported from ``tests/test_loader``: what a CLI test
 #: needs from it is the declared *sizes*, and those are this file's fixture.
 THREEBPA_MANIFEST = (
-    "schema_version: 1\n"
     "kind: dataset\n"
     "namespace: molcrafts\n"
     "name: 3bpa\n"

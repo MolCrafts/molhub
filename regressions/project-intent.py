@@ -55,6 +55,27 @@ def registry(root: Path, *, extra: bool = False, defect: str = "") -> None:
                 first["size"] = 2**53
             elif defect == "roles":
                 entry["artifacts"].insert(1, dict(first, filename="other"))
+            elif defect == "targets":
+                entry["targets"] = ["energy"]
+            elif defect == "digest":
+                first["digest"] = ""
+            elif defect == "filename":
+                first["filename"] = 123
+            elif defect == "version":
+                entry["version"] = 1.0
+            elif defect == "extra":
+                entry["extra"] = 1
+            elif defect == "artifact-key":
+                first["extra"] = 1
+            elif defect == "target-key":
+                entry["targets"]["extra"] = 1
+            elif defect == "target-name":
+                entry["targets"]["graph_level"] = [1]
+            elif defect == "doi":
+                entry["doi"] = "10.123/bad"
+            elif defect == "locator":
+                first["locators"] = ["Bad://example"]
+            version = entry["version"]
         file = root / "registry" / kind / namespace / name / f"{version}.yaml"
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(yaml.safe_dump(entry))
@@ -62,7 +83,7 @@ def registry(root: Path, *, extra: bool = False, defect: str = "") -> None:
             file.with_name("duplicate.yaml").write_bytes(file.read_bytes())
         entry["coordinate"] = f"{kind}:{namespace}/{name}@{version}"
         for artifact in entry["artifacts"]:
-            artifact["digest"] = None
+            artifact.setdefault("digest", None)
         entries.append(entry)
         if defect == "pins" and name == "qm9":
             entries.append(entry)
@@ -83,9 +104,9 @@ def workflow(root: Path, command: list[str], source: str) -> None:
         path.write_bytes(b"keep")
         sentinels[path] = path.stat().st_mtime_ns
 
-    def run(*args: str, error: str = "") -> None:
+    def run(*args: str, error: str = "", catalog: Path = root) -> None:
         before = doc.read_bytes() if doc.exists() else None
-        flags = [] if args[0] == "init" else ["--registry", str(root / source)]
+        flags = [] if args[0] == "init" else ["--registry", str(catalog / source)]
         result = subprocess.run(
             [*command, *args, *flags], cwd=project, env=env, capture_output=True
         )
@@ -130,9 +151,28 @@ def workflow(root: Path, command: list[str], source: str) -> None:
     doc.write_bytes(b"\xff")
     run("add", "qm9@v2", error="invalid_project")
     doc.write_bytes(EMPTY)
-    for defect in ("role", "size", "unsafe-size", "roles", "pins"):
-        registry(root, defect=defect)
-        run("add", "qm9@v2", error="project_io_error")
+    for defect in (
+        "role",
+        "size",
+        "unsafe-size",
+        "roles",
+        "pins",
+        "targets",
+        "digest",
+        "filename",
+        "version",
+        "extra",
+        "artifact-key",
+        "target-key",
+        "target-name",
+        "doi",
+        "locator",
+    ):
+        with tempfile.TemporaryDirectory(dir=root, prefix=defect) as directory:
+            catalog = Path(directory)
+            registry(catalog, defect=defect)
+            pin = "qm9@1.0" if defect == "version" else "qm9@v2"
+            run("add", pin, catalog=catalog, error="project_io_error")
     print(command[0], "project workflow passed")
 
 
