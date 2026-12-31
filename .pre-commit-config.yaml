@@ -45,31 +45,21 @@ repos:
 
   - repo: local
     hooks:
-      # The files of `npm run lint` in each workspace, with its biome.json.
-      - &biome
-        id: biome-api
-        name: biome (apps/api)
-        entry: biome check --files-ignore-unknown=true --no-errors-on-unmatched --config-path=apps/api
+      # The files of `npm run lint` in each workspace.
+      - id: biome
+        name: biome
+        entry: biome check --files-ignore-unknown=true --no-errors-on-unmatched
         language: node
         # Unpinned, pre-commit installs a prerelease of Node that it cannot parse.
         language_version: "26.15.1"
         additional_dependencies: ["@biomejs/biome@2.6.12"]
-        files: ^apps/api/(src/|test/|rstest\.config\.ts$)
-      - <<: *biome
-        id: biome-web
-        name: biome (apps/web)
-        entry: biome check --files-ignore-unknown=true --no-errors-on-unmatched --config-path=apps/web
-        files: ^apps/web/(app/src/|e2e/|scripts/|[^/]+\.config\.ts$)
-      - <<: *biome
-        id: biome-registry-tools
-        name: biome (packages/registry-tools)
-        entry: biome check --files-ignore-unknown=true --no-errors-on-unmatched --config-path=packages/registry-tools
-        files: ^packages/registry-tools/(src|test)/
-      - <<: *biome
-        id: biome-typescript
-        name: biome (packages/typescript)
-        entry: biome check --files-ignore-unknown=true --no-errors-on-unmatched --config-path=packages/typescript
-        files: ^packages/typescript/(src/|test/|[^/]+\.config\.ts$)
+        files: |
+          (?x)^(
+            apps/api/(src/|test/|rstest\.config\.ts$)|
+            apps/web/(app/src/|e2e/|scripts/|[^/]+\.config\.ts$)|
+            packages/registry-tools/(src|test)/|
+            packages/typescript/(src/|test/|[^/]+\.config\.ts$)
+          )
       - id: molci
         name: molci push
         entry: molci push

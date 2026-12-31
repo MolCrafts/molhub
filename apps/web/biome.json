@@ -1,34 +1,23 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
-  "assist": {
-    "actions": {
-      "source": {
-        "organizeImports": "on"
-      }
-    }
-  },
+  "root": false,
+  "extends": "//",
   "files": {
     "includes": [
       "**",
-      "!**/*.md",
-      "!**/*.yaml",
-      "!**/*.yml",
-      "!**/dist",
+      "!**/*.md", "!**/dist",
       "!**/node_modules",
       "!**/.generated",
       "!app/src/routeTree.gen.ts"
     ]
   },
-  "formatter": {
-    "enabled": true,
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineWidth": 100
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
   },
   "linter": {
-    "enabled": true,
     "rules": {
-      "preset": "recommended",
       "style": {
         "useNodejsImportProtocol": "error"
       },
@@ -39,11 +28,6 @@
         "useSemanticElements": "warn",
         "useKeyWithClickEvents": "warn"
       }
-    }
-  },
-  "css": {
-    "parser": {
-      "tailwindDirectives": true
     }
   },
   "overrides": [

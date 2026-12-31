@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { unstable_getMiniflareWorkerOptions, unstable_splitSqlQuery } from "wrangler";
 
 import { MIGRATIONS_DIR, WORKER_BUNDLE, WRANGLER_CONFIG } from "./paths.js";
@@ -29,12 +29,14 @@ export interface TestWorker {
  */
 export async function startWorker(): Promise<TestWorker> {
   const { workerOptions } = unstable_getMiniflareWorkerOptions(WRANGLER_CONFIG);
-  const miniflare = new Miniflare({
+  // Wrangler still describes a worker in the options of Miniflare 4.
+  const options = convertV4MiniflareOptions({
     ...workerOptions,
     modules: true,
     scriptPath: WORKER_BUNDLE,
     bindings: { ...workerOptions.bindings, ...TEST_SECRETS },
   });
+  const miniflare = new Miniflare(options);
   try {
     await miniflare.ready;
     const env = await miniflare.getBindings<Cloudflare.Env>();

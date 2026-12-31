@@ -1,12 +1,5 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
-  "assist": {
-    "actions": {
-      "source": {
-        "organizeImports": "on"
-      }
-    }
-  },
   "files": {
     "includes": [
       "**",
@@ -14,6 +7,13 @@
       "!**/*.yaml",
       "!**/*.yml"
     ]
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
   },
   "formatter": {
     "enabled": true,
