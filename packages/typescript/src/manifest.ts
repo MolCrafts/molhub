@@ -114,28 +114,67 @@ export class ManifestValidator {
         ];
       }
     }
-    if (locator.scheme === "http" || locator.scheme === "https") {
+    const http = locator.scheme === "http" || locator.scheme === "https";
+    // Inspect raw segments before URL removes dot segments or rewrites separators.
+    const rawPath = http ? (locator.path.split(/[?#]/, 1)[0] ?? "") : locator.path;
+    if (
+      (http || locator.scheme === "hf" || locator.scheme === "figshare") &&
+      /%2f|%5c|\\|(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(rawPath)
+    )
+      return [{ code: "schema", path, message: "Ambiguous locator path." }];
+    if (http) {
+      const invalid = (): ManifestIssue[] => [
+        { code: "schema", path, message: "Invalid HTTP locator." },
+      ];
+      const authority = /^([a-zA-Z0-9.-]+|\[[0-9a-fA-F:.]+\])(?::[0-9]+)?(?=[/?#]|$)/.exec(
+        locator.path,
+      );
+      if (!authority?.[1] || /[\s\\\p{Cc}]|%(?![0-9a-fA-F]{2})/u.test(text)) return invalid();
       let url: URL;
       try {
         url = new URL(locator.toString());
       } catch {
-        return [{ code: "schema", path, message: "Invalid HTTP locator." }];
+        return invalid();
       }
-      if (!/(^|\.)(github|githubusercontent)\.com$/i.test(url.hostname)) return [];
+      const host = url.hostname.replace(/\.$/, "");
+      if (url.port === "0") return invalid();
+      if (!host.startsWith("[")) {
+        // Reject noncanonical numeric hosts that URL silently converts to IPv4.
+        if (
+          host !== authority[1].toLowerCase().replace(/\.$/, "") ||
+          host.length > 253 ||
+          host.split(".").some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+        )
+          return invalid();
+      }
+      if (/(^|\.)(huggingface\.co|hf\.co)$/.test(host)) {
+        const revision =
+          /^\/(?:(?:datasets|spaces|models)\/)?(?:[^/]+\/)?[^/]+\/(?:resolve|blob|raw)\/([^/]+)\/.+$/.exec(
+            url.pathname,
+          )?.[1];
+        if (!revision || !COMMIT.test(revision))
+          return [
+            { code: "unpinned_locator", path, message: "Pin Hugging Face to a commit revision." },
+          ];
+      }
+      if (!/(^|\.)(github|githubusercontent)\.com$/.test(host)) return [];
       const segments = url.pathname.split("/").filter(Boolean);
+      const github = host === "github.com" || host === "www.github.com";
       // A GitHub Release asset is pinned by its tag (`releases/download/<tag>/`).
       // A branch name in that slot is still a moving ref.
       const releaseTag =
         segments[2] === "releases" && segments[3] === "download" ? segments[4] : undefined;
       if (
+        github &&
         releaseTag &&
         segments.length > 5 &&
         /\d/.test(releaseTag) &&
-        !/^(main|master|dev|head)$/i.test(releaseTag)
+        !releaseTag.includes("%")
       ) {
         return [];
       }
-      const revision = segments[2] === "raw" || segments[2] === "blob" ? segments[3] : segments[2];
+      const revision =
+        github && (segments[2] === "raw" || segments[2] === "blob") ? segments[3] : segments[2];
       if (!COMMIT.test(revision ?? "")) {
         return [
           {

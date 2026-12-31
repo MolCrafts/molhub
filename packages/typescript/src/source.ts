@@ -33,7 +33,7 @@ export class Sources {
       new FigshareSource(),
       new ZenodoSource(),
       new HuggingFaceSource(),
-      new MolhubSource(process.env.MOLHUB_SOURCE_BASE),
+      new MolhubSource(process.env.MOLHUB_SOURCE_BASE || undefined),
     ]);
   }
 

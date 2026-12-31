@@ -43,6 +43,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from ipaddress import IPv4Address
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -113,27 +114,65 @@ class Artifact:
             raise InvalidManifest("Invalid locator") from exc
         path = locator.path
         commit = r"[0-9a-fA-F]{7,64}"
+        http = locator.scheme in {"http", "https"}
+        raw_path = re.split(r"[?#]", path, maxsplit=1)[0] if http else path
+        if (http or locator.scheme in {"hf", "figshare"}) and re.search(
+            r"(?i)%2f|%5c|\\|(?:^|/)(?:\.|%2e){1,2}(?:/|$)", raw_path
+        ):
+            raise InvalidManifest("Ambiguous locator path")
         if locator.scheme == "figshare":
             if not re.fullmatch(r"[0-9]+/v[0-9]+/.+", path):
                 raise InvalidManifest("Pin Figshare as article/vN/file")
         elif locator.scheme == "hf":
             if not re.fullmatch(rf"[^/]+/[^/@]+@{commit}/.+", path):
                 raise InvalidManifest("Pin Hugging Face to a commit")
-        elif locator.scheme in {"http", "https"}:
+        elif http:
+            # urlsplit accepts missing authorities and defers port validation.
+            # Check the original spelling before a client can normalize it.
             try:
                 url = urlsplit(text)
-                host = url.hostname or ""
+                host = (url.hostname or "").removesuffix(".")
+                port = url.port
+                if (
+                    not host
+                    or port == 0
+                    or not re.fullmatch(
+                        r"(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:.]+\])(?::[0-9]+)?", url.netloc
+                    )
+                ):
+                    raise ValueError("Invalid HTTP authority")
+                if ":" not in host:
+                    if len(host) > 253 or any(
+                        not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                        for label in host.split(".")
+                    ):
+                        raise ValueError("Invalid HTTP host")
+                    # WHATWG also accepts shortened, octal and hex IPv4 addresses.
+                    if re.fullmatch(r"[0-9]+|0x[0-9a-f]*", host.split(".")[-1]):
+                        IPv4Address(host)
             except ValueError as exc:
                 raise InvalidManifest("Invalid HTTP locator") from exc
+            if re.search(r"[\s\\\x00-\x1f\x7f-\x9f\ufeff]|%(?![0-9a-fA-F]{2})", text):
+                raise InvalidManifest("Invalid HTTP locator")
+            path = url.path
+            if re.search(r"(?:^|\.)(?:huggingface\.co|hf\.co)$", host):
+                if not re.fullmatch(
+                    rf"/(?:(?:datasets|spaces|models)/)?(?:[^/]+/)?[^/]+/(?:resolve|blob|raw)/{commit}/.+",
+                    path,
+                ):
+                    raise InvalidManifest("Pin Hugging Face to a commit")
             if re.search(r"(?:^|\.)(?:github|githubusercontent)\.com$", host):
-                parts = [part for part in url.path.split("/") if part]
+                parts = [part for part in path.split("/") if part]
+                github = host in {"github.com", "www.github.com"}
                 if (
-                    parts[2:4] == ["releases", "download"]
+                    github
+                    and parts[2:4] == ["releases", "download"]
                     and len(parts) > 5
+                    and "%" not in parts[4]
                     and re.search("[0-9]", parts[4])
                 ):
                     return locator
-                index = 3 if parts[2:3] in (["blob"], ["raw"]) else 2
+                index = 3 if github and parts[2:3] in (["blob"], ["raw"]) else 2
                 if len(parts) <= index or not re.fullmatch(commit, parts[index]):
                     raise InvalidManifest("Pin GitHub to a commit or versioned release")
         return locator

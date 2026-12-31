@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "@rstest/core";
 import yaml from "js-yaml";
+import { Molhub as Browser } from "../src/browser.js";
 
 import {
   AllLocatorsFailed,
@@ -50,6 +51,7 @@ const pinnedCounts: Record<string, number> = {
   "manifest.yaml": 15,
   "registry.yaml": 5,
   "registry-snapshots.yaml": 25,
+  "http-locators.yaml": 32,
 };
 const registered = new Map<string, string[]>();
 
@@ -328,6 +330,29 @@ describe("snapshot aggregate conformance", () => {
           }
       }
       expect(() => new Registry(document)).toThrow(item.error);
+    });
+  }
+});
+
+describe("HTTP locator admission", () => {
+  const validator = new ManifestValidator();
+  for (const item of cases("http-locators.yaml")) {
+    register(item, async () => {
+      const authored = vector("manifest.yaml").cases[0].document;
+      const registry = vector("registry.yaml").registry;
+      for (const record of [authored, registry.entries[0]]) {
+        record.artifacts[0].locators = [item.url];
+      }
+      const browser = new Browser({ registry });
+      if (item.error) {
+        await expect(browser.search()).rejects.toMatchObject({ code: item.error });
+        expect(() => new Registry(registry)).toThrow(item.error);
+        expect(validator.validate(authored).ok).toBe(false);
+      } else {
+        expect((await browser.resolve("qm9@v2")).artifacts[0]?.locators).toEqual([item.url]);
+        expect(new Registry(registry).resolve("qm9@v2").artifacts[0]?.locators).toEqual([item.url]);
+        expect(validator.validate(authored).ok).toBe(true);
+      }
     });
   }
 });

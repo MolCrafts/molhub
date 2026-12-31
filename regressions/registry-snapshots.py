@@ -17,6 +17,10 @@ from molhub import Molhub, SnapshotError, snapshot
 ROOT = Path(__file__).resolve().parents[1]
 VECTORS = ROOT / "spec/conformance/vectors"
 PIN = yaml.safe_load((VECTORS / "registry-snapshots.yaml").read_text())
+HTTP_CASES = {
+    case["name"]: case
+    for case in yaml.safe_load((VECTORS / "http-locators.yaml").read_text())["cases"]
+}
 BASE = yaml.safe_load((VECTORS / "registry.yaml").read_text())["registry"]
 A, B = PIN["first"], PIN["second"]
 NEW = PIN["added"]["coordinate"]
@@ -29,6 +33,7 @@ ERROR = PIN["failures"]
 class Origin(BaseHTTPRequestHandler):
     revision = A
     fault = ""
+    locators = None
     requests = []
     alias_etag = None
     modified = None
@@ -71,6 +76,10 @@ class Origin(BaseHTTPRequestHandler):
                 self.send_error(503)
                 return
             data = json.dumps(BASE if self.revision == A else SECOND).encode()
+            if self.locators is not None:
+                document = json.loads(data)
+                document["entries"][-1]["artifacts"][0]["locators"] = self.locators
+                data = json.dumps(document).encode()
             if fault in {"doi", "unpinned"}:
                 document = json.loads(data)
                 if fault == "doi":
@@ -261,6 +270,21 @@ for(const hub of [new Molhub({registry}),new Browser({registry}),new Molhub()]){
         assert Molhub().snapshots.status() == first
     Origin.fault = ""
     assert all(header is None for path, header in Origin.requests if path.startswith("/snapshots/"))
+    # Neither writer may make a malformed revision current or eligible for rollback.
+    for name in ("placeholder_port", "branch_after_parent", "hf_dataset", "raw_fqdn"):
+        Origin.locators = [HTTP_CASES[name]["url"]]
+        for writer in (PY, NODE):
+            run(writer, "registry", "update", "--revision", B, error="malformed")
+            denied("first")
+            run(writer, "registry", "rollback", B, "--offline", error="absent")
+    Origin.locators = [case["url"] for case in HTTP_CASES.values() if "error" not in case]
+    for writer, reader in ((PY, NODE), (NODE, PY)):
+        isolated = {"MOLHUB_HOME": str(home / f"accepted-{writer[0]}")}
+        status = json.loads(run(writer, "registry", "update", "--revision", B, **isolated))
+        assert PIN["states"]["second"].items() <= status.items()
+        report = run(reader, "info", NEW, "--files", "--offline", **isolated)
+        assert all(url in report for url in Origin.locators), report
+    Origin.locators = None
     # A broken history entry must fail before either client reports B.
     history = home / "registry" / f"committed-{B}"
     history.write_text("damaged")

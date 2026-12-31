@@ -174,6 +174,7 @@ PINNED_COUNTS = {
     "manifest.yaml": 15,
     "registry.yaml": 5,
     "registry-snapshots.yaml": 25,
+    "http-locators.yaml": 32,
     "fallback.yaml": 16,
 }
 
@@ -257,3 +258,24 @@ def test_snapshot_vectors(case):
     with pytest.raises(SnapshotError) as failure:
         Registry.from_document(document)
     assert failure.value.code == case["error"]
+
+
+@pytest.mark.parametrize("case", _cases("http-locators.yaml"))
+def test_http_locator_admission(case):
+    authored = _document("manifest.yaml")["cases"][0]["document"]
+    aggregate = _document("registry.yaml")["registry"]
+    entry = aggregate["entries"][0]
+    for record in (authored, entry):
+        record["artifacts"][0]["locators"] = [case["url"]]
+    if "error" in case:
+        with pytest.raises(InvalidManifest):
+            Manifest.from_mapping(authored)
+        with pytest.raises(SnapshotError) as failure:
+            Registry.from_document(aggregate)
+        assert failure.value.code == case["error"]
+    else:
+        for manifest in (
+            Manifest.from_mapping(authored),
+            Registry.from_document(aggregate).get("qm9@v2"),
+        ):
+            assert str(manifest.artifact("main").locators[0]) == case["url"]

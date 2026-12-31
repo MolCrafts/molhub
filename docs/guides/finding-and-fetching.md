@@ -91,7 +91,8 @@ generation. A failed publication leaves the active revision unchanged.
 Interrupted staging files are ignored.
 For a damaged cache, roll back before updating or use a fresh home to start
 from the bundle. Artifact files remain separate under `files/`. Both clients use
-`MOLHUB_SOURCE_BASE` for the default `molhub://` artifact mirror. An explicit
+`MOLHUB_SOURCE_BASE` for the default `molhub://` artifact mirror. An unset or empty value selects
+`https://hub.molcrafts.org`. An explicit
 source driver overrides that choice. A failed transfer cannot become an
 offline hit. A duplicate coordinate in a Python YAML directory reports
 `duplicate_coordinate` and both file paths.

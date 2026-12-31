@@ -26,3 +26,7 @@ Registry lifecycle failures use the stable codes under `failures` in
 value is the SDK error code printed on CLI stderr. Aggregate mutations in
 `cases` use the same codes and reuse `duplicate_role`. The regression checks
 the shared states, HTTP transcript and retained revision across both clients.
+
+`http-locators.yaml` applies each URL to both an authored artifact and a registry
+entry. Cases without an error must preserve the URL. Invalid cases must fail
+manifest validation and report `invalid_registry` for the aggregate.
