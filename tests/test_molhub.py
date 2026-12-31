@@ -88,6 +88,18 @@ class TestFetch:
 class TestFetchDelegatesVerification:
     """If Molhub checked digests itself, the rule would have two homes."""
 
+    def test_passes_role_metadata_to_fetcher(self, registry_dir, tmp_path):
+        from unittest.mock import Mock
+
+        fetcher = Mock(spec=Fetcher)
+        fetcher.fetch.return_value = tmp_path / "main"
+        hub = Molhub(registry_dir, fetcher=fetcher)
+        hub.fetch("qm9@v2", roles=["main"])
+        artifact = hub.resolve("qm9@v2").artifact("main")
+        fetcher.fetch.assert_called_once_with(
+            artifact.locators, "dataset/molcrafts/qm9@v2/main", digest=artifact.digest, size=19
+        )
+
     def test_wrong_bytes_are_rejected(self, registry_dir, tmp_path):
         fake = FakeSource(bodies={"main": b"tampered", "main-backup": b"still wrong"})
         hub = Molhub(

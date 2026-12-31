@@ -40,6 +40,7 @@ export class Molhub extends Catalog {
         artifact.locators,
         `${coordinate.cachePath}/${role}`,
         artifact.digest,
+        artifact.size,
       );
     }
     return files;

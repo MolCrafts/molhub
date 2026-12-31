@@ -50,7 +50,7 @@ import yaml
 
 from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.manifest_yaml import ManifestLoader
-from molhub.sources import Digest, InvalidDigest, InvalidLocator, Locator
+from molhub.sources import Digest, InvalidDigest, InvalidLocator, Locator, RemoteFile, SourceError
 
 __all__ = ["Artifact", "TargetDeclaration", "Manifest", "InvalidManifest"]
 
@@ -133,6 +133,9 @@ class Artifact:
         except InvalidDigest as error:
             raise InvalidManifest(f"{scope} has an unusable digest: {error}") from error
 
+        if digest is not None and str(digest) != raw_digest:
+            raise InvalidManifest(f"{scope} expects a canonical lowercase digest.")
+
         raw_locators = _strings(_require(data, "locators", scope), f"{scope} locators")
         if not raw_locators:
             raise InvalidManifest(f"{scope} lists no locators.")
@@ -141,20 +144,13 @@ class Artifact:
         except InvalidLocator as error:
             raise InvalidManifest(f"{scope} has an unusable locator: {error}") from error
 
-        size = data.get("size")
-        if "size" in data:
-            if isinstance(size, float) and size.is_integer():
-                size = int(size)
-            if isinstance(size, bool) or not isinstance(size, int):
-                raise InvalidManifest(f"{scope} requires an integer byte size.")
-        if size is not None and size <= 0:
-            raise InvalidManifest(
-                f"{scope} declares size {size}, but zero is not a smaller artifact — "
-                f"it is the shape of a failed transfer. Since a size may be the only "
-                f"cross-check an artifact carries, accepting it would let an empty "
-                f"download verify as correct, which is the failure this registry "
-                f"exists to prevent."
-            )
+        try:
+            size = RemoteFile.require_size(data["size"]) if "size" in data else None
+        except SourceError as error:
+            message = f"{scope} declares size {data['size']!r}. {error}"
+            if data["size"] == 0:
+                message += " A zero-byte download indicates a failed transfer."
+            raise InvalidManifest(message) from error
         if digest is None and size is None:
             raise InvalidManifest(
                 f"{scope} records neither a digest nor a size, leaving nothing to "

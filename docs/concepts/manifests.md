@@ -7,5 +7,13 @@ Inspector support is decided from those byte semantics, never by guessing from t
 The digest is optional. When an upstream platform publishes one, copy its algorithm and value
 verbatim. MolHub does not download a file merely to invent a digest for the registry.
 
+Write the size in bytes as a positive integer up to 9,007,199,254,740,991
+(the largest safe integer in JavaScript). Both SDKs treat `size: 4096.0` and
+`size: 4096` as exactly 4096 bytes. Quoted numbers, booleans, nonfinite values
+and fractional counts are invalid. Use lowercase `algorithm:hex` for a
+digest. Omit unavailable fields in the authored manifest. An empty string or
+explicit `null` is invalid there. Generated registry snapshots use `null` for
+missing evidence.
+
 Use the [manifest schema](../reference/manifest-schema.md) and the website manifest builder. Approved
 manifests live in `molhub-registry`; generated registry snapshots do not.
