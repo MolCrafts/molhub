@@ -8,6 +8,7 @@
   {"yaml": "{<<: [{layers: 6, seed: 0}, {layers: 8, rate: 0.001}], seed: 3}", "expect": {"layers": 6, "rate": 0.001, "seed": 3}},
   {"yaml": "{<<: [&a {x: 2}, &b {<<: *a, x: 3, y: 4}, {<<: [*b, *a], z: 5}]}", "expect": {"x": 2, "y": 4, "z": 5}},
   {"yaml": "{<<: {<<: {layers: 6, seed: 0}, layers: 8}, \"<<\": 4}", "expect": {"layers": 8, "seed": 0, "<<": 4}},
+  {"yaml": "{<<: [&base {layers: 6}, {layers: 8}, *base]}", "expect": {"layers": 6}},
   {"yaml": "{001: 64, 002: 32}", "error": "string key"},
   {"yaml": "{1: -0.5, 8: -75.0}", "error": "string key"},
   {"yaml": "{false: 3}", "error": "string key"},

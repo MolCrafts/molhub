@@ -18,20 +18,33 @@ class ManifestLoader(yaml.SafeLoader):
     _special = re.compile(r"[+-]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)")
 
     def compose_mapping_node(self, anchor: str | None) -> yaml.MappingNode:
-        # Composition visits each definition once. Later merge expansion can
-        # revisit an alias after inherited and overriding keys have been combined.
+        # Composition visits each definition once, before aliases are expanded.
         node = super().compose_mapping_node(anchor)
-        seen = set()
-        for key, _ in node.value:
-            if not isinstance(key, yaml.ScalarNode) or key.tag not in (
-                self.DEFAULT_SCALAR_TAG,
-                "tag:yaml.org,2002:merge",
-            ):
+        explicit = {}
+        merge = None
+        for key, value in node.value:
+            if key.tag == "tag:yaml.org,2002:merge":
+                if merge is not None:
+                    raise yaml.YAMLError(f"duplicate key '<<' at {key.start_mark}")
+                merge = value
+                continue
+            if not isinstance(key, yaml.ScalarNode) or key.tag != self.DEFAULT_SCALAR_TAG:
                 raise yaml.YAMLError(f"expected a string key at {key.start_mark}")
-            identity = (key.tag, key.value)
-            if identity in seen:
+            if key.value in explicit:
                 raise yaml.YAMLError(f"duplicate key {key.value!r} at {key.start_mark}")
-            seen.add(identity)
+            explicit[key.value] = (key, value)
+
+        if merge is not None:
+            # PyYAML flattening deduplicates key nodes by identity. A repeated
+            # alias can then lose precedence to an intervening override.
+            # Each composed source already contains its effective string keys.
+            sources = merge.value if isinstance(merge, yaml.SequenceNode) else [merge]
+            for source in sources:
+                if not isinstance(source, yaml.MappingNode):
+                    raise yaml.YAMLError(f"expected a mapping for merging at {source.start_mark}")
+                for key, value in source.value:
+                    explicit.setdefault(key.value, (key, value))
+            node.value = list(explicit.values())
         return node
 
     def resolve(self, kind: Any, value: Any, implicit: Any) -> str:
