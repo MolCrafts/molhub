@@ -28,6 +28,13 @@ export type ManifestValidation =
     }
   | { readonly ok: false; readonly issues: readonly ManifestIssue[] };
 
+// Keep YAML merges, but treat plain dates as text rather than JS Date instances.
+const MANIFEST_YAML = yaml.CORE_SCHEMA.extend({
+  implicit: [
+    new yaml.Type("tag:yaml.org,2002:merge", { kind: "scalar", resolve: (text) => text === "<<" }),
+  ],
+});
+
 const SUPPORTED_SCHEMES = new Set(["https", "http", "figshare", "zenodo", "hf", "molhub"]);
 const COMMIT = /^[0-9a-f]{7,64}$/i;
 
@@ -36,6 +43,25 @@ export class ManifestValidator {
 
   constructor() {
     this.validateSchema = validateManifestDocument as ValidateFunction;
+  }
+
+  /** Parse authored YAML with core scalars and merge keys. Validate the result separately. */
+  static parseYaml(text: string): unknown {
+    return yaml.load(text, {
+      schema: MANIFEST_YAML,
+      listener(event, state) {
+        // The close event precedes js-yaml's conversion of mapping keys to
+        // JS property names. It also sees aliases and explicit scalar tags.
+        if (event !== "close" || typeof state.result === "string") return;
+        const separator = /(?:\s|#[^\r\n]*[\r\n])*:/y;
+        separator.lastIndex = state.position;
+        if (separator.test(state.input)) {
+          throw new Error(
+            `Expected a string key on line ${state.line + 1}. Quote numeric and boolean names.`,
+          );
+        }
+      },
+    });
   }
 
   validate(input: unknown): ManifestValidation {

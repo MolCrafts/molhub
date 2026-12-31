@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import yaml
 
-from molhub import InvalidCoordinate, Molhub, UnknownArtifact
+from molhub import InvalidCoordinate, Manifest, Molhub, UnknownArtifact
 from molhub.coordinate import Coordinate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,7 +27,12 @@ def main() -> None:
         for entry in data["registry"]["entries"]:
             path = root / entry["kind"] / entry["namespace"] / entry["name"]
             path.mkdir(parents=True, exist_ok=True)
-            authored = {key: value for key, value in entry.items() if key != "coordinate"}
+            authored = Manifest.authored_fields(entry)
+            assert all(value is not None for value in authored.values())
+            assert all(
+                value is not None for item in authored["artifacts"] for value in item.values()
+            )
+            assert Manifest.from_mapping(entry) == Manifest.from_mapping(authored)
             (path / (entry["version"] + ".yaml")).write_text(yaml.safe_dump(authored))
 
         fetcher = Mock()
@@ -50,6 +55,12 @@ def main() -> None:
             assert "beta, 01, 1.2, 1.10, 2, v2, 10, v10" in str(error)
         else:
             raise AssertionError("An unknown pin resolved")
+        try:
+            hub.registry.family("model:lab/absent", head="2")
+        except UnknownArtifact as error:
+            assert error.code == "unknown_artifact"
+        else:
+            raise AssertionError("An override manufactured a missing family")
         fetcher.fetch.assert_not_called()
         expected_diff = next(case["expect"] for case in data["cases"] if case["name"] == "2 to 10")
         subprocess.run(

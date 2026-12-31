@@ -13,7 +13,20 @@ Quote numeric version labels in YAML. For example, `version: "1.10"` names
 a distinct pin from `version: "1.1"`. An unquoted number is rejected.
 Targets are arrays of strings. YAML core treats `NO` as text, so
 `graph_level: [NO]` preserves the chemical label. Quote boolean-like labels
-such as `"true"`. File sizes must be positive integer byte counts.
-Quoted locator paths retain trailing spaces in registry comparisons.
+such as `"true"`. Plain dates such as `version: 2026-01-01` are opaque text.
+File sizes must be positive integer byte counts. Both `012` and `!!int 012`
+mean decimal 12. YAML merges can inherit and override earlier mappings.
+An explicit key may occur only once per mapping.
+
+Omit optional fields when their value is unknown. For example, write
+`size: 12` and omit `digest` when no checksum is published. Explicit
+`digest: null` is invalid in an authored manifest. The aggregate registry
+uses null for missing evidence. Python's `Manifest.authored_fields(entry)`
+removes these placeholders and the aggregate coordinate when preparing
+authored fields. Quoted locator paths retain trailing spaces in comparisons.
+
+TypeScript's `ManifestValidator.parseYaml(text)` uses the same scalar and merge
+rules as registry-tools. Pass its result to `new ManifestValidator().validate(...)`
+to check the document against the manifest contract.
 
 Run `npm run contract:check` to prove checked-in Python and TypeScript runtime copies match the source.

@@ -2,7 +2,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Molhub as Browser } from "@molcrafts/molhub";
-import { Coordinate, Molhub as Node, Registry } from "@molcrafts/molhub/node";
+import {
+  Coordinate,
+  InvalidManifest,
+  Molhub as Node,
+  Registry,
+  VersionComparison,
+} from "@molcrafts/molhub/node";
 
 const document = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const expected = JSON.parse(process.argv[3]);
@@ -30,6 +36,7 @@ for (const client of [new Browser(options), node]) {
   assert.equal((await client.family(id, "2")).basis, "override");
   assert.equal((await client.families())[0].head_coordinate, `${id}@v10`);
   assert.equal((await client.resolve("a@2")).coordinate, `${id}@2`);
+  await assert.rejects(client.family("model:lab/absent", "2"), { code: "unknown_artifact" });
   await assert.rejects(client.resolve(id), { code: "invalid_coordinate" });
   await assert.rejects(client.resolve("a@missing"), /beta, 01, 1\.2, 1\.10, 2, v2, 10, v10/);
 
@@ -53,3 +60,13 @@ await assert.rejects(node.fetch(id), { code: "invalid_coordinate" });
 assert.equal(calls, 0);
 const registry = new Registry(document);
 assert.deepEqual(registry.compare(Coordinate.parse("a@2"), "a@2").changes, []);
+
+const [first] = document.entries;
+const duplicate = {
+  ...first,
+  artifacts: [{ ...first.artifacts[0], filename: "alternate.bin" }, ...first.artifacts],
+};
+assert.throws(() => new Registry({ entries: [duplicate] }), InvalidManifest);
+
+assert.throws(() => new VersionComparison(duplicate, first), InvalidManifest);
+assert.throws(() => new VersionComparison(first, duplicate), InvalidManifest);

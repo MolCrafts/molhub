@@ -99,14 +99,16 @@ def test_manifest_vectors(case: dict[str, Any]) -> None:
 @pytest.mark.parametrize("case", _cases("authored.yaml"))
 def test_authored_vectors(case: dict[str, Any]) -> None:
     try:
-        entry = Manifest.from_yaml(case["yaml"]).to_entry()
+        manifest = Manifest.from_yaml(case["yaml"])
     except InvalidManifest:
         assert case["expect"] == {"error": "invalid_manifest"}
         return
+    entry = manifest.to_entry()
+    assert Manifest.from_mapping(manifest.to_mapping()).to_entry() == entry
     assert {
         "coordinate": entry["coordinate"],
         "targets": entry["targets"]["graph_level"],
-        "locators": entry["artifacts"][0]["locators"],
+        "artifacts": entry["artifacts"],
     } == case["expect"]
 
 
@@ -125,9 +127,7 @@ def test_registry_vectors(case: dict[str, Any]) -> None:
 def _registry(name: str) -> Registry:
     source = _document(name)
     manifests = {
-        entry["coordinate"]: Manifest.from_mapping(
-            {key: value for key, value in entry.items() if key != "coordinate"}
-        )
+        entry["coordinate"]: Manifest.from_mapping(Manifest.authored_fields(entry))
         for entry in source["registry"]["entries"]
     }
     return Registry(manifests)

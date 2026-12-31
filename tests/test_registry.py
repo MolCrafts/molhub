@@ -163,11 +163,17 @@ class TestRegistrySearch:
 
 
 class TestRegistryFamilies:
-    def test_empty_registry(self):
+    def test_empty_registry(self, monkeypatch):
         registry = Registry()
         assert registry.families() == []
-        with pytest.raises(UnknownArtifact):
+        project = Mock(side_effect=UnknownArtifact("missing head"))
+        monkeypatch.setattr("molhub.registry.ArtifactFamily.from_labels", project)
+        monkeypatch.setattr(
+            "molhub.registry.Coordinate.parse", lambda _: SimpleNamespace(unversioned="model:lab/a")
+        )
+        with pytest.raises(UnknownArtifact, match="missing head"):
             registry.family("model:lab/a", "2")
+        project.assert_called_once_with("model:lab/a", [], "2")
 
     def test_missing_pin_uses_navigation_order(self, monkeypatch):
         registry = Registry()

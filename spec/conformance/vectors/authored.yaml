@@ -6,14 +6,16 @@ cases:
     expect:
       coordinate: dataset:lab/gas@NO
       targets: [ "NO" ]
-      locators: ["zenodo://123/a.csv "]
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "], format: null, media_type: null, digest: null}
   - name: quoted numeric version
     yaml: |
       {kind: dataset, namespace: lab, name: gas, version: "1.10", title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
     expect:
       coordinate: dataset:lab/gas@1.10
       targets: [ "NO" ]
-      locators: ["zenodo://123/a.csv "]
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "], format: null, media_type: null, digest: null}
   - name: unquoted decimal version
     yaml: |
       {kind: dataset, namespace: lab, name: gas, version: 1.10, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
@@ -49,4 +51,83 @@ cases:
   - name: numeric role
     yaml: |
       {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: 12, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: plain calendar label
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: 2026-01-01, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect:
+      coordinate: dataset:lab/gas@2026-01-01
+      targets: []
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "], format: null, media_type: null, digest: null}
+  - name: quoted calendar label
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: "2026-01-01", title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect:
+      coordinate: dataset:lab/gas@2026-01-01
+      targets: []
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "], format: null, media_type: null, digest: null}
+  - name: explicit decimal byte count
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: !!int 012, locators: ["zenodo://123/a.csv "]}]}
+    expect:
+      coordinate: dataset:lab/gas@v1
+      targets: []
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "], format: null, media_type: null, digest: null}
+  - name: chained artifact overrides
+    yaml: |
+      kind: dataset
+      namespace: lab
+      name: gas
+      version: v1
+      title: Gas
+      doi: 10.1234/gas
+      artifacts:
+        - &a {role: main, filename: a.csv, size: 12, locators: [zenodo://123/a.csv]}
+        - &b {<<: *a, role: extra, filename: b.csv, locators: [zenodo://123/b.csv]}
+        - {<<: *b, role: third, filename: c.csv, locators: [zenodo://123/c.csv]}
+    expect:
+      coordinate: dataset:lab/gas@v1
+      targets: []
+      artifacts:
+        - {role: extra, filename: b.csv, size: 12, locators: [zenodo://123/b.csv], format: null, media_type: null, digest: null}
+        - {role: main, filename: a.csv, size: 12, locators: [zenodo://123/a.csv], format: null, media_type: null, digest: null}
+        - {role: third, filename: c.csv, size: 12, locators: [zenodo://123/c.csv], format: null, media_type: null, digest: null}
+  - name: duplicate explicit role key
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, role: extra, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null description
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, description: null, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null license
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, license: null, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null targets
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, targets: null, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null doi
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: null, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null format
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, format: null, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null media_type
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, media_type: null, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null digest
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, digest: null, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: null size
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: null, digest: md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, locators: ["zenodo://123/a.csv "]}]}
     expect: {error: invalid_manifest}

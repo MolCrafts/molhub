@@ -28,4 +28,5 @@ language-specific and are covered by their own tests.
 Keep existing identities when adding cases. Both runners check inclusion of
 that inventory and compare every discovered case with the registered tests.
 The `authored.yaml` cases carry raw YAML strings so the client loader sees
-the original scalar spellings.
+the original scalar spellings. Successful authored cases pin all projected
+artifacts, including byte counts, role names and ordered sources.

@@ -34,3 +34,21 @@ class TestManifestLoader:
     def test_explicit_string_tag_and_merge_override(self):
         text = "base: &base {a: 0}\nvalues: {<<: *base, a: !!str 01}"
         assert yaml.load(text, Loader=ManifestLoader)["values"] == {"a": "01"}
+
+    def test_tagged_integer_uses_decimal(self):
+        assert yaml.load("!!int 012", Loader=ManifestLoader) == 12
+
+    def test_reusing_an_overridden_alias_keeps_explicit_keys_distinct(self):
+        text = """
+        a: &a {value: 1, inherited: yes}
+        b: &b {<<: *a, value: 2}
+        c: {<<: *b, value: 3}
+        d: {<<: *b}
+        """
+        data = yaml.load(text, Loader=ManifestLoader)
+        assert [item["value"] for item in data.values()] == [1, 2, 3, 2]
+        assert all(item["inherited"] == "yes" for item in data.values())
+
+    def test_duplicate_override_is_rejected(self):
+        with pytest.raises(yaml.YAMLError, match="duplicate key 'role'"):
+            yaml.load("a: &a {role: a}\nb: {<<: *a, role: b, role: c}", Loader=ManifestLoader)

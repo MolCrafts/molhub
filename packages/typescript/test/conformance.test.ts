@@ -134,7 +134,15 @@ describe("authored YAML conformance", () => {
   const validator = new ManifestValidator();
   for (const item of cases("authored.yaml")) {
     register("authored.yaml", item.name, () => {
-      const result = validator.validate(yaml.load(item.yaml));
+      let document: unknown;
+      try {
+        document = ManifestValidator.parseYaml(item.yaml);
+      } catch (error) {
+        if (!(error instanceof yaml.YAMLException)) throw error;
+        expect(item.expect).toEqual({ error: "invalid_manifest" });
+        return;
+      }
+      const result = validator.validate(document);
       if (!result.ok) {
         expect(item.expect).toEqual({ error: "invalid_manifest" });
         return;
@@ -143,7 +151,7 @@ describe("authored YAML conformance", () => {
       expect({
         coordinate: entry.coordinate,
         targets: entry.targets.graph_level,
-        locators: entry.artifacts[0]?.locators,
+        artifacts: entry.artifacts,
       }).toEqual(item.expect);
     });
   }

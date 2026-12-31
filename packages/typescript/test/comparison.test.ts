@@ -1,6 +1,14 @@
-import { expect, it } from "@rstest/core";
+import { expect, it, rs } from "@rstest/core";
 import { VersionComparison } from "../src/comparison.js";
 import { REGISTRY } from "./fixtures.js";
+
+rs.mock("../src/manifest.js", () => ({
+  artifactsByRole: (entry: { artifacts: unknown[] }) => {
+    if (entry.artifacts.length > 1) throw new Error("role index rejected main");
+    return new Map();
+  },
+  compareCodePoints: rs.fn(),
+}));
 
 it("preserves whitespace and ordered target arrays", () => {
   const entry = REGISTRY.entries[0];
@@ -30,7 +38,7 @@ it("preserves whitespace and ordered target arrays", () => {
   ]);
 });
 
-it("rejects duplicate roles on either side before indexing", () => {
+it("propagates role index failures on either side", () => {
   const entry = REGISTRY.entries[0];
   if (!entry) throw new Error("Missing fixture");
   const duplicate = { ...entry, artifacts: [...entry.artifacts, ...entry.artifacts] };

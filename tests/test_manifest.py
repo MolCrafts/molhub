@@ -248,14 +248,21 @@ class TestAuthoredTypes:
         with pytest.raises(InvalidManifest, match="size"):
             Artifact.from_mapping(data, where="test")
 
-    def test_locator_round_trip(self):
-        manifest = Manifest.from_yaml(
-            manifest_yaml().replace("fake://main-backup", '"fake://backup "')
-        )
-        for document in (manifest.to_entry(), manifest.to_mapping()):
-            assert next(item for item in document["artifacts"] if item["role"] == "main")[
-                "locators"
-            ] == ["fake://main", "fake://backup "]
+    def test_aggregate_conversion_omits_only_absent_evidence(self):
+        entry = {
+            "coordinate": "dataset:lab/gas@v1",
+            "description": None,
+            "license": "",
+            "doi": None,
+            "artifacts": [
+                {"role": "main", "size": 12, "digest": None, "format": None, "media_type": None}
+            ],
+        }
+        assert Manifest.authored_fields(entry) == {
+            "license": "",
+            "artifacts": [{"role": "main", "size": 12}],
+        }
+        assert "digest" in entry["artifacts"][0]
 
     @pytest.mark.parametrize(
         "targets", [False, [], {"atom_level": "NO"}, {"graph_level": [False]}, {"atom_level": None}]
