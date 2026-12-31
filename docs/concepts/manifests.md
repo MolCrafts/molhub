@@ -15,8 +15,11 @@ digest. Omit unavailable fields in the authored manifest. An empty string or
 explicit `null` is invalid there. Generated registry snapshots use `null` for
 missing evidence.
 
-Save YAML manifests and JSON registry snapshots as UTF-8. Use each key once
-per object, including inside artifacts. Escaped names such as `"r\u006fle"`
+Save YAML manifests and JSON registry snapshots as UTF-8. Declare each key
+once per object, including inside artifacts and YAML merge sources. A YAML
+artifact may inherit fields with `<<: *train` and override an inherited value
+with `role: test`. Repeating an explicit key or the merge directive in the
+same mapping is invalid. Escaped names such as `"r\u006fle"`
 and `"role"` count as the same key. Quote date-shaped versions such as
 `version: "2025-02-29"` to keep them as literal labels. A locator needs a
 nonblank path after `://`, including for third-party schemes.

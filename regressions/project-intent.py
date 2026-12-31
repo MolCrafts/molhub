@@ -16,6 +16,27 @@ QM9 = EMPTY + (
 )
 MODEL = b'\n[[artifacts]]\ncoordinate = "model:example/mace@1.0"\nroles = ["weights"]\n'
 
+MERGED = """kind: dataset
+namespace: lab
+name: sample
+version: v1
+title: Sample
+doi: 10.1234/sample
+artifacts:
+  - &train
+    role: train
+    filename: train.csv
+    format: csv
+    media_type: text/csv
+    locators: [zenodo://123/train.csv]
+    size: 1200
+  - <<: *train
+    role: test
+    filename: test.csv
+    locators: [zenodo://123/test.csv]
+    size: 300
+"""
+
 
 def registry(root: Path, *, extra: bool = False, defect: str = "") -> None:
     entries = []
@@ -176,6 +197,38 @@ def workflow(root: Path, command: list[str], source: str) -> None:
     # Mutate bytes after serialization so the writer cannot collapse duplicate
     # keys or repair an invalid encoding. Dates are implicit scalars only in YAML.
     authored = source == "registry"
+    with tempfile.TemporaryDirectory(dir=root) as directory:
+        catalog = Path(directory)
+        path = catalog / source
+        pin = "dataset:lab/sample@v1"
+        if authored:
+            path = path / "dataset/lab/sample/v1.yaml"
+            path.parent.mkdir(parents=True)
+            path.write_text(MERGED)
+        else:
+            entry = yaml.safe_load(MERGED)
+            entry.update(
+                coordinate=pin,
+                description=None,
+                license=None,
+                targets={"graph_level": [], "atom_level": []},
+            )
+            for artifact in entry["artifacts"]:
+                artifact["digest"] = None
+            entry["artifacts"].sort(key=lambda item: item["role"])
+            path.write_text(json.dumps({"entries": [entry]}))
+        run("add", pin, catalog=catalog)
+        assert doc.read_bytes() == EMPTY + (
+            b'\n[[artifacts]]\ncoordinate = "dataset:lab/sample@v1"\nroles = ["test", "train"]\n'
+        )
+        if authored:
+            invalid = MERGED.replace("role: test", 'role: other\n    "r\\u006fle": test')
+        else:
+            invalid = path.read_text().replace('"role": "test"', '"role": "other", "role": "test"')
+        path.write_text(invalid)
+        run("add", pin, catalog=catalog, error="project_io_error")
+
+    doc.write_bytes(EMPTY)
     cases = (
         [
             (b"role: main", b"role: other\n  role: main"),

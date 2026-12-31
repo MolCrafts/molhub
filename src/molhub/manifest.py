@@ -64,21 +64,24 @@ class InvalidManifest(ValueError):
 class _ManifestLoader(yaml.SafeLoader):
     """Check decoded keys before PyYAML stores them in a dictionary."""
 
-    def construct_mapping(self, node: yaml.Node, deep: bool = False) -> dict[str, Any]:
-        if not isinstance(node, yaml.MappingNode):
-            raise yaml.YAMLError("Expected a YAML mapping.")
-        if sum(key.tag == "tag:yaml.org,2002:merge" for key, _ in node.value) > 1:
-            raise yaml.YAMLError("Duplicate key '<<' in YAML mapping.")
-        self.flatten_mapping(node)
-        result = {}
-        for key_node, value_node in node.value:
-            key = self.construct_object(key_node, deep=deep)
-            if not isinstance(key, str):
+    def compose_mapping_node(self, anchor: str | None) -> yaml.MappingNode:
+        # Composition visits each original mapping once, including inline merge
+        # sources. SafeLoader applies merge precedence later, during construction.
+        node = super().compose_mapping_node(anchor)
+        seen: set[str] = set()
+        for key, _ in node.value:
+            if not isinstance(key, yaml.ScalarNode):
                 raise yaml.YAMLError("Manifest keys must be strings.")
-            if key in result:
-                raise yaml.YAMLError(f"Duplicate key {key!r} at {key_node.start_mark}.")
-            result[key] = self.construct_object(value_node, deep=deep)
-        return result
+            if key.tag == "tag:yaml.org,2002:merge":
+                name = "<<"
+            elif key.tag == "tag:yaml.org,2002:str":
+                name = key.value
+            else:
+                raise yaml.YAMLError("Manifest keys must be strings.")
+            if name in seen:
+                raise yaml.YAMLError(f"Duplicate key {name!r} at {key.start_mark}.")
+            seen.add(name)
+        return node
 
 
 class _Fields:

@@ -26,6 +26,50 @@ class TestManifestYaml:
         with pytest.raises(InvalidManifest, match="Duplicate key"):
             Manifest.from_yaml(manifest_yaml().replace(original, duplicate))
 
+    def test_artifact_can_override_inherited_fields(self):
+        text = manifest_yaml(with_side=False).replace("- role: main", "- &base\n    role: main")
+        text = text.replace(
+            "targets:", "  - <<: *base\n    role: copy\n    filename: other.tar.bz2\ntargets:"
+        )
+        manifest = Manifest.from_yaml(text)
+        original = manifest.artifact("main")
+        copy = manifest.artifact("copy")
+        assert original.filename == "qm9.tar.bz2"
+        assert copy.filename == "other.tar.bz2"
+        assert copy.format == original.format == "tar-bz2"
+        assert copy.locators == original.locators
+        assert copy.size == original.size == 19
+
+    def test_merge_sequence_prefers_earlier_sources_and_explicit_keys(self):
+        text = (
+            manifest_yaml()
+            .replace(
+                "- role: main",
+                "- role: main\n    <<: [{role: first, format: csv}, {role: second, format: txt}]",
+            )
+            .replace("    format: tar-bz2\n", "")
+        )
+        assert Manifest.from_yaml(text).artifact("main").format == "csv"
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "{role: first, role: second}",
+            r'[{role: first, "r\u006fle": second}, {}]',
+            "{<<: {}, <<: {}}",
+            "{<<: {}, !!merge other: {}}",
+        ],
+    )
+    def test_duplicate_keys_in_merge_only_source(self, source):
+        text = manifest_yaml().replace("- role: main", f"- <<: {source}\n    role: main")
+        with pytest.raises(InvalidManifest, match="Duplicate key"):
+            Manifest.from_yaml(text)
+
+    def test_nonstring_key_in_merge_source(self):
+        text = manifest_yaml().replace("- role: main", "- <<: {1: bad}\n    role: main")
+        with pytest.raises(InvalidManifest, match="keys must be strings"):
+            Manifest.from_yaml(text)
+
     def test_quoted_date_and_independent_artifact_keys(self):
         manifest = Manifest.from_yaml(manifest_yaml(version="2025-02-29"))
         assert manifest.coordinate.version == "2025-02-29"
