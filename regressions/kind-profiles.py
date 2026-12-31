@@ -10,7 +10,7 @@ from molhub import ModelProfile, Molhub
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "packages/registry-tools/test/fixtures/profiles"
 PIN = "model:lab/demo@v1"
-EXPECTED = {
+MODEL = {
     "kind": "model",
     "framework": "torch",
     "format": "pt",
@@ -33,10 +33,32 @@ EXPECTED = {
 }
 
 
+EXPECTED = {
+    "model": MODEL,
+    "dataset": {
+        "kind": "dataset",
+        "domains": ["chemistry"],
+        "tasks": ["energy"],
+        "splits": ["train", "test"],
+        "roles": ["main"],
+        "authors": ["Ada"],
+        "sample_count": 0,
+    },
+    "plugin": {
+        "kind": "plugin",
+        "host": "molhub",
+        "host_version": ">=1",
+        "entry_points": ["missing:run"],
+        "capabilities": [],
+        "package": "missing",
+        "permissions": [],
+    },
+}
+
 if __name__ == "__main__":
     profile = Molhub(SOURCE).resolve(PIN).profile
     assert isinstance(profile, ModelProfile)
-    assert profile.to_mapping() == EXPECTED
+    assert profile.to_mapping() == MODEL
     with tempfile.TemporaryDirectory() as folder:
         subprocess.run(
             [
@@ -65,11 +87,9 @@ if __name__ == "__main__":
                     line for line in result.splitlines() if line.strip().startswith("profile ")
                 )
                 actual = json.loads(line.strip().split(maxsplit=1)[1])
-                assert actual["kind"] == kind
-                if kind == "model":
-                    assert json.dumps(actual, sort_keys=True) == json.dumps(
-                        EXPECTED, sort_keys=True
-                    )
+                assert json.dumps(actual, sort_keys=True) == json.dumps(
+                    EXPECTED[kind], sort_keys=True
+                )
                 if kind != "dataset":
                     failure = subprocess.run(
                         [*command, "info", pin.split("@")[0], "--registry", registry],

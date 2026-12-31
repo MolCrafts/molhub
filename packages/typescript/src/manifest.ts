@@ -157,7 +157,15 @@ export class ManifestValidator {
     const crossCheck = (error: ErrorObject) =>
       error.instancePath.startsWith("/artifacts/") && error.schemaPath.includes("/anyOf");
     const digestOrSize = errors.find(crossCheck);
-    const issues = errors.filter((error) => !crossCheck(error)).map(ManifestValidator.schemaIssue);
+    // The enclosing kind enum and the selected profile already report the
+    // actionable errors. Suppress the branch-selection diagnostics.
+    const issues = errors
+      .filter(
+        (error) =>
+          !crossCheck(error) &&
+          !(error.instancePath === "" && error.schemaPath.startsWith("#/oneOf")),
+      )
+      .map(ManifestValidator.schemaIssue);
     if (digestOrSize) {
       issues.push({
         code: "schema",

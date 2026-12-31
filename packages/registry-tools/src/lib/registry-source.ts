@@ -40,6 +40,12 @@ export interface StrayFile {
 }
 
 const MANIFEST_SUFFIX = ".yaml";
+// Keep YAML merges, but treat plain dates as text rather than JS Date instances.
+const MANIFEST_YAML = yaml.CORE_SCHEMA.extend({
+  implicit: [
+    new yaml.Type("tag:yaml.org,2002:merge", { kind: "scalar", resolve: (text) => text === "<<" }),
+  ],
+});
 
 /** A directory of manifests. */
 export class RegistrySource {
@@ -81,7 +87,7 @@ export class RegistrySource {
   private read(relativePath: string): LoadedManifest {
     try {
       const text = readFileSync(join(this.rootDir, relativePath), "utf8");
-      return { relativePath, data: yaml.load(text, { schema: yaml.CORE_SCHEMA }), error: null };
+      return { relativePath, data: yaml.load(text, { schema: MANIFEST_YAML }), error: null };
     } catch (cause) {
       const detail = cause instanceof Error ? cause.message : String(cause);
       return { relativePath, data: null, error: detail };

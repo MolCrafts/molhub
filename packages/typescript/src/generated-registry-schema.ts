@@ -238,34 +238,55 @@ export const REGISTRY_SCHEMA = {
       "type": "object",
       "oneOf": [
         {
-          "properties": {
-            "kind": {
-              "const": "dataset"
-            },
-            "profile": {
-              "$ref": "#/$defs/datasetProfile"
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "dataset"
+              }
             }
-          }
+          },
+          "then": {
+            "properties": {
+              "profile": {
+                "$ref": "#/$defs/datasetProfile"
+              }
+            }
+          },
+          "else": false
         },
         {
-          "properties": {
-            "kind": {
-              "const": "model"
-            },
-            "profile": {
-              "$ref": "#/$defs/modelProfile"
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "model"
+              }
             }
-          }
+          },
+          "then": {
+            "properties": {
+              "profile": {
+                "$ref": "#/$defs/modelProfile"
+              }
+            }
+          },
+          "else": false
         },
         {
-          "properties": {
-            "kind": {
-              "const": "plugin"
-            },
-            "profile": {
-              "$ref": "#/$defs/pluginProfile"
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "plugin"
+              }
             }
-          }
+          },
+          "then": {
+            "properties": {
+              "profile": {
+                "$ref": "#/$defs/pluginProfile"
+              }
+            }
+          },
+          "else": false
         }
       ]
     },

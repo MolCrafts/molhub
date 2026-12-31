@@ -51,7 +51,7 @@ cases:
           filename: two.xyz
           locators: [zenodo://123/two.xyz]
           size: 4
-    expect: { error: duplicate_role }
+    expect: { error: duplicate_role, schema_valid: true }
   - name: model with two checkpoints and published evidence
     document: &model
       kind: model
@@ -171,7 +171,7 @@ cases:
     expect: {error: invalid_profile}
   - name: missing checkpoint
     document: {<<: *model, profile: {<<: *mp, checkpoint_roles: [other]}}
-    expect: {error: invalid_profile}
+    expect: {error: invalid_profile, schema_valid: true}
   - name: duplicate checkpoint
     document: {<<: *model, profile: {<<: *mp, checkpoint_roles: [best, best]}}
     expect: {error: invalid_profile}

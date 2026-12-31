@@ -14,6 +14,16 @@ class ManifestLoader(yaml.SafeLoader):
     _based = re.compile(r"[+-]?0(?:b[01]+|o[0-7]+|x[0-9a-fA-F]+)")
     _real = re.compile(r"(?:[+-]?[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
+    def flatten_mapping(self, node: yaml.MappingNode) -> None:
+        # Inspect explicit keys before flattening so a merge can still be overridden.
+        seen = set()
+        for key, _ in node.value:
+            if isinstance(key, yaml.ScalarNode):
+                if key.value in seen:
+                    raise yaml.YAMLError(f"duplicate key {key.value!r} at {key.start_mark}")
+                seen.add(key.value)
+        super().flatten_mapping(node)
+
     def resolve(self, kind: Any, value: Any, implicit: Any) -> str:
         tag = super().resolve(kind, value, implicit)
         if kind is yaml.ScalarNode and implicit[0]:

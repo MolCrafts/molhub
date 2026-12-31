@@ -85,7 +85,7 @@ cases:
   - name: aggregate missing checkpoint
     action: reject
     profile: {<<: *model_profile, checkpoint_roles: [missing]}
-    expect: {error: invalid_profile}
+    expect: {error: invalid_profile, schema_valid: true}
   - name: aggregate unpinned provenance
     action: reject
     profile: {<<: *model_profile, training_datasets: [dataset:acme/a]}

@@ -36,7 +36,8 @@ criteria:
     summary: "Kind profile 经过受控 schema evolution"
     type: contract
     pass_when: "dataset/model/plugin profile 是 discriminated contract，可省略且两端 SDK、validator、builder、info 与共享 vectors 一致；Web 展示与生产推广另验"
-    status: pending
+    status: passed
+    last_checked: 2026-12-31
   - id: ac-008
     summary: "Catalog 视觉和键盘矩阵完成"
     type: visual
@@ -61,3 +62,8 @@ format、targets/profile 和真实 detail/usage。
 
 视觉验收应使用生产规模 snapshot 和最长实际 metadata。用四条短 fixture 截图无法发现
 facet wrapping、list density、version selector、long coordinate 和 mobile filter 问题。
+
+ac-007 的增量契约证据为 `spec/conformance/vectors/{manifest,registry}.yaml`、
+`packages/registry-tools/src/check-fixtures.ts` 的双构建与拒绝检查，以及
+`regressions/kind-profiles.py` 的离线 CLI 检查。此项只覆盖 schema、SDK、构建和
+元数据查看。生产条目、Web 展示、提交界面与 kind 推广仍待验证。

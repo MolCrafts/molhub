@@ -1,5 +1,6 @@
 """Raw scalar interpretation at the manifest boundary."""
 
+import pytest
 import yaml
 
 from molhub.manifest_yaml import ManifestLoader
@@ -25,3 +26,11 @@ class TestManifestLoader:
             "1:20",
             "1_000",
         ]
+
+    def test_duplicate_cannot_replace_invalid_profile(self):
+        with pytest.raises(yaml.YAMLError, match="duplicate key 'profile'"):
+            yaml.load("profile: null\nprofile: {}", Loader=ManifestLoader)
+
+    def test_explicit_string_tag_and_merge_override(self):
+        text = "base: &base {a: 0}\nvalues: {<<: *base, a: !!str 01}"
+        assert yaml.load(text, Loader=ManifestLoader)["values"] == {"a": "01"}

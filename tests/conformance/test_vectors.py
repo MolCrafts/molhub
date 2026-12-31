@@ -86,13 +86,7 @@ def test_manifest_vectors(case: dict[str, Any]) -> None:
     if expected.get("error"):
         with pytest.raises(InvalidManifest) as failure:
             Manifest.from_mapping(case["document"])
-        message = str(failure.value)
-        code = "invalid_manifest"
-        if "declares role" in message and "twice" in message:
-            code = "duplicate_role"
-        elif "profile" in message:
-            code = "invalid_profile"
-        assert code == expected["error"]
+        assert failure.value.code == expected["error"]
         return
     manifest = Manifest.from_mapping(case["document"])
     assert manifest.coordinate.canonical == expected["coordinate"]
@@ -109,9 +103,9 @@ def test_registry_vectors(case: dict[str, Any]) -> None:
     source = _document("registry.yaml")
     if case["action"] == "reject":
         model = next(entry for entry in source["registry"]["entries"] if entry["kind"] == "model")
-        with pytest.raises(InvalidManifest, match="profile"):
+        with pytest.raises(InvalidManifest, match="profile") as failure:
             Manifest.from_mapping({**model, "profile": case["profile"]})
-        assert case["expect"]["error"] == "invalid_profile"
+        assert failure.value.code == case["expect"]["error"]
         return
     manifests = {
         entry["coordinate"]: Manifest.from_mapping(
@@ -127,6 +121,7 @@ def test_registry_vectors(case: dict[str, Any]) -> None:
             case["expect"].get("profile"), sort_keys=True
         )
     else:
+        assert case["action"] == "search"
         result = registry.search(kind=case.get("kind"), query=case.get("query"))
         coordinates = [manifest.coordinate.canonical for manifest in result]
         assert coordinates == case["expect"]["coordinates"]

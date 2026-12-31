@@ -34,7 +34,10 @@ afterEach(async () => {
   );
 });
 
+const registered = new Set<string>();
+
 function vector(name: string): VectorCase {
+  registered.add(name);
   return yaml.load(requireText(path.join(vectorRoot, name))) as VectorCase;
 }
 
@@ -150,6 +153,7 @@ describe("registry conformance", () => {
         expect(entry.profile).toStrictEqual(testCase.expect.profile);
         return;
       }
+      expect(testCase.action).toBe("search");
       const result = registry.search({ kind: testCase.kind, query: testCase.query });
       expect(result.map((entry) => entry.coordinate)).toEqual(testCase.expect.coordinates);
     });
@@ -202,8 +206,7 @@ describe("fallback conformance", () => {
 
 it("collects every language-neutral vector case", async () => {
   const names = (await readdir(vectorRoot)).filter((name) => name.endsWith(".yaml"));
-  const expected = names.reduce((total, name) => total + cases(name).length, 0);
-  expect(expected).toBe(24);
+  expect([...registered].sort()).toEqual(names.sort());
 });
 
 it("the runner rejects an intentionally wrong expectation", () => {

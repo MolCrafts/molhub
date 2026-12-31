@@ -155,18 +155,19 @@ $defs:
           pattern: "^[a-z][a-z0-9+.-]*://.+$"
 
   # BEGIN shared profiles
+  # Evaluate only the selected profile so errors name fields of the right kind.
   profileOwner:
     type: object
     oneOf:
-      - properties:
-          kind: { const: dataset }
-          profile: { $ref: "#/$defs/datasetProfile" }
-      - properties:
-          kind: { const: model }
-          profile: { $ref: "#/$defs/modelProfile" }
-      - properties:
-          kind: { const: plugin }
-          profile: { $ref: "#/$defs/pluginProfile" }
+      - if: { properties: { kind: { const: dataset } } }
+        then: { properties: { profile: { $ref: "#/$defs/datasetProfile" } } }
+        else: false
+      - if: { properties: { kind: { const: model } } }
+        then: { properties: { profile: { $ref: "#/$defs/modelProfile" } } }
+        else: false
+      - if: { properties: { kind: { const: plugin } } }
+        then: { properties: { profile: { $ref: "#/$defs/pluginProfile" } } }
+        else: false
 
   text: { type: string, minLength: 1 }
   vocabulary: { type: array, items: { $ref: "#/$defs/text" } }

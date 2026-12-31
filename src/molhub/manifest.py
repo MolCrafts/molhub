@@ -60,7 +60,11 @@ MEDIA_TYPE_PATTERN = re.compile(r"^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$"
 
 
 class InvalidManifest(ValueError):
-    """A manifest is missing a required field or has one of the wrong shape."""
+    """A manifest violation with a stable conformance code."""
+
+    def __init__(self, message: str, *, code: str = "invalid_manifest") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def _require(data: Mapping[str, Any], key: str, where: str) -> Any:
@@ -213,12 +217,16 @@ class Manifest:
         if self.profile is None:
             return
         if not isinstance(self.profile, Profile) or self.profile.kind != self.coordinate.kind:
-            raise InvalidManifest(f"{self.coordinate} profile.kind must match the artifact kind")
+            raise InvalidManifest(
+                f"{self.coordinate} profile.kind must match the artifact kind",
+                code="invalid_profile",
+            )
         if isinstance(self.profile, ModelProfile):
             for role in self.profile.checkpoint_roles:
                 if role not in self.artifacts:
                     raise InvalidManifest(
-                        f"{self.coordinate} profile.checkpoint_roles: unknown role {role!r}"
+                        f"{self.coordinate} profile.checkpoint_roles: unknown role {role!r}",
+                        code="invalid_profile",
                     )
 
     @classmethod
@@ -252,7 +260,9 @@ class Manifest:
         for entry in raw_artifacts:
             artifact = Artifact.from_mapping(entry, where=scope)
             if artifact.role in artifacts:
-                raise InvalidManifest(f"{scope} declares role {artifact.role!r} twice.")
+                raise InvalidManifest(
+                    f"{scope} declares role {artifact.role!r} twice.", code="duplicate_role"
+                )
             artifacts[artifact.role] = artifact
         if not artifacts:
             raise InvalidManifest(f"{scope} lists no artifacts.")
@@ -265,7 +275,9 @@ class Manifest:
             try:
                 profile = record.from_mapping(data["profile"])
             except (ValueError, OverflowError) as error:
-                raise InvalidManifest(f"{scope} profile: {error}") from error
+                raise InvalidManifest(
+                    f"{scope} profile: {error}", code="invalid_profile"
+                ) from error
 
         return cls(
             profile=profile,

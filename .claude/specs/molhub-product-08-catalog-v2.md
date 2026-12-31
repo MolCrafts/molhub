@@ -1,6 +1,6 @@
 ---
 slug: molhub-product-08-catalog-v2
-status: proposed
+status: in-progress
 created: 2026-08-09
 chain: molhub-product
 position: 8
@@ -78,7 +78,7 @@ Manifest 与 aggregate entry 都可省略 `profile`，显式 null 无效。对�
   `elements` 数组可省略，`sample_count`、`structure_count` 可省略，值为非负安全整数。
 - model：`framework`、`format`、`task` 为字符串，`elements` 为字符串数组。
   `inputs`、`outputs` 为非空声明数组，每项含 `name`、`type` 和可选 `units`。
-  `hyperparameters` 为可空映射，键为非空字符串，值仅为字符串、布尔或有限数字，
+  `hyperparameters` 为可含零项的映射，键为非空字符串，值仅为字符串、布尔或有限数字，
   整数绝对值 ≤ 9007199254740991。拒绝 null 和嵌套值。YAML 中 yes/on 为字符串，
   1e-3 为数字，数字或布尔外观的文本须加引号。
   `training_datasets` 为完整、规范、固定版本的 dataset 坐标数组，只作本地语法和

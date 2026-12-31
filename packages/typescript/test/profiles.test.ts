@@ -45,3 +45,14 @@ it("rejects nonfinite or unsafe parameters on both paths", () => {
     expect(() => new Registry({ entries: [toRegistryEntry(document)] })).toThrow(/profile/);
   }
 });
+
+it("reports only the bad pin in the selected profile branch", () => {
+  const document = { ...model, profile: { ...profile, training_datasets: ["dataset:lab/train"] } };
+  const result = new ManifestValidator().validate(document);
+  expect(result.issues).toMatchObject([
+    { code: "invalid_profile", path: "/profile/training_datasets/0" },
+  ]);
+  expect(() => new Registry({ entries: [toRegistryEntry(document)] })).toThrow(
+    "/entries/0/profile/training_datasets/0",
+  );
+});

@@ -12,8 +12,7 @@ artifacts:
     locators: [zenodo://1/demo.bin]
 profile:
   kind: dataset
-  domains: [chemistry]
-  tasks: [energy]
+  <<: {domains: [chemistry], tasks: [energy]}
   splits: [train, test]
   roles: [main]
   authors: [Ada]
