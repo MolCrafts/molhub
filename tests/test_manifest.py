@@ -84,7 +84,13 @@ class TestManifestYaml:
 
     @pytest.mark.parametrize(
         "scalar",
-        ["!!timestamp 2025-02-29", "!!float 1" + ":01" * 210 + ".0", "!!timestamp bad", "!!bool bad", '!!int ""'],
+        [
+            "!!timestamp 2025-02-29",
+            "!!float 1" + ":01" * 210 + ".0",
+            "!!timestamp bad",
+            "!!bool bad",
+            '!!int ""',
+        ],
     )
     def test_construction_failures(self, scalar):
         with pytest.raises(InvalidManifest, match="bad.yaml is not valid YAML"):
