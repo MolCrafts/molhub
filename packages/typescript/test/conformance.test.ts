@@ -5,10 +5,12 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "@rstest/core";
 import yaml from "js-yaml";
 
+import { serializeManifest, toRegistryEntry } from "../src/manifest.js";
 import {
   AllLocatorsFailed,
   Coordinate,
   Digest,
+  FamilyMismatch,
   Fetcher,
   FileStore,
   InvalidCoordinate,
@@ -18,6 +20,7 @@ import {
   Registry,
   type Source,
   Sources,
+  UnknownArtifact,
   digestBytes,
 } from "../src/node.js";
 
@@ -43,10 +46,12 @@ function requireText(file: string): string {
 }
 
 const pinnedCounts: Record<string, number> = {
+  "authored.yaml": 31,
   "cache_layout.yaml": 3,
   "coordinate.yaml": 6,
   "digest.yaml": 4,
   "fallback.yaml": 16,
+  "family_versions.yaml": 31,
   "manifest.yaml": 15,
   "registry.yaml": 3,
 };
@@ -57,7 +62,7 @@ function cases(file: string): VectorCase[] {
 }
 
 function register(row: VectorCase, check: () => void | Promise<void>) {
-  it(row.name, check);
+  it(`${row.file}:${row.name}`, check);
   const names = registered.get(row.file) ?? [];
   names.push(row.name);
   registered.set(row.file, names);
@@ -142,6 +147,35 @@ describe("manifest conformance", () => {
   }
 });
 
+describe("authored YAML conformance", () => {
+  const validator = new ManifestValidator();
+  for (const item of cases("authored.yaml")) {
+    register(item, () => {
+      let document: unknown;
+      try {
+        document = ManifestValidator.parseYaml(item.yaml);
+      } catch (error) {
+        if (!(error instanceof yaml.YAMLException)) throw error;
+        expect(item.expect).toEqual({ error: "invalid_manifest" });
+        return;
+      }
+      const result = validator.validate(document);
+      if (!result.ok) {
+        expect(item.expect).toEqual({ error: "invalid_manifest" });
+        return;
+      }
+      const reloaded = ManifestValidator.parseYaml(serializeManifest(result.value));
+      expect(reloaded).toEqual(result.value);
+      const entry = toRegistryEntry(result.value);
+      expect({
+        coordinate: entry.coordinate,
+        targets: entry.targets.graph_level,
+        artifacts: entry.artifacts,
+      }).toEqual(item.expect);
+    });
+  }
+});
+
 describe("registry conformance", () => {
   const document = vector("registry.yaml");
   const registry = new Registry(document.registry as MolhubRegistry);
@@ -151,8 +185,51 @@ describe("registry conformance", () => {
         expect(registry.resolve(testCase.coordinate).coordinate).toBe(testCase.expect.coordinate);
         return;
       }
+      expect(testCase.action).toBe("search");
       const result = registry.search({ kind: testCase.kind, query: testCase.query });
       expect(result.map((entry) => entry.coordinate)).toEqual(testCase.expect.coordinates);
+    });
+  }
+});
+
+describe("family conformance", () => {
+  const document = vector("family_versions.yaml");
+  const registry = new Registry(document.registry as MolhubRegistry);
+  for (const c of cases("family_versions.yaml")) {
+    register(c, () => {
+      let actual: unknown;
+      try {
+        switch (c.action) {
+          case "families":
+            actual = registry.families();
+            break;
+          case "family":
+            actual = registry.family(c.family, c.head);
+            break;
+          case "versions":
+            actual = registry.versions(c.family);
+            break;
+          case "compare":
+            actual = registry.compare(c.left, c.right);
+            break;
+          case "search":
+            actual = registry.search().map((entry) => entry.coordinate);
+            break;
+          default:
+            throw new Error(c.action);
+        }
+      } catch (error) {
+        if (
+          !(
+            error instanceof InvalidCoordinate ||
+            error instanceof UnknownArtifact ||
+            error instanceof FamilyMismatch
+          )
+        )
+          throw error;
+        actual = { error: error.code };
+      }
+      expect(actual).toEqual(c.expect);
     });
   }
 });
@@ -227,6 +304,9 @@ describe("fallback conformance", () => {
 
 it("collects every language-neutral vector case", async () => {
   const names = (await readdir(vectorRoot)).filter((name) => name.endsWith(".yaml"));
+  const required = JSON.parse(requireText(path.join(vectorRoot, "../required-cases.json")));
+  const expected = names.flatMap((file) => cases(file).map((item) => `${file}:${item.name}`));
+  expect(expected).toEqual(expect.arrayContaining(required));
   expect(Object.keys(pinnedCounts).sort()).toEqual(names.sort());
   expect([...registered.keys()].sort()).toEqual(names);
   for (const file of names) {

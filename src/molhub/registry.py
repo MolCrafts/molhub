@@ -14,23 +14,14 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 
-from molhub.coordinate import Coordinate
+from molhub.comparison import VersionComparison
+from molhub.coordinate import Coordinate, InvalidCoordinate
+from molhub.family import ArtifactFamily, UnknownArtifact
 from molhub.manifest import Manifest
 
 __all__ = ["RegistrySource", "Registry", "UnknownArtifact"]
 
 ENV_VAR = "MOLHUB_REGISTRY"
-
-
-class UnknownArtifact(KeyError):
-    """No manifest in the registry matches the requested coordinate."""
-
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-        self._message = message
-
-    def __str__(self) -> str:
-        return self._message
 
 
 class RegistrySource:
@@ -150,34 +141,39 @@ class Registry:
         except KeyError:
             raise UnknownArtifact(self._not_found_message(coord)) from None
 
+    def families(self) -> list[ArtifactFamily]:
+        """List every family in code-point order without changing search order."""
+        groups: dict[str, list[str]] = {}
+        for manifest in self._by_coordinate.values():
+            pin = manifest.coordinate
+            groups.setdefault(pin.unversioned, []).append(pin.version)
+        return [ArtifactFamily.from_labels(key, groups[key]) for key in sorted(groups)]
+
+    def family(self, unversioned: str, head: str | None = None) -> ArtifactFamily | None:
+        """Look up a full family ID, returning None if absent. A head must exist."""
+        # Validate with the coordinate grammar, but reject shorthand expansion.
+        if (
+            not isinstance(unversioned, str)
+            or Coordinate.parse(f"{unversioned}@0").unversioned != unversioned
+        ):
+            raise InvalidCoordinate("Expected kind:namespace/name.")
+        labels = [
+            m.coordinate.version
+            for m in self._by_coordinate.values()
+            if m.coordinate.unversioned == unversioned
+        ]
+        if not labels and head is None:
+            return None
+        return ArtifactFamily.from_labels(unversioned, labels, head)
+
     def versions(self, unversioned: str) -> tuple[str, ...]:
-        """Every version this registry declares for one artifact.
+        """List opaque then numeric labels in family order, or () if absent."""
+        family = self.family(unversioned)
+        return tuple(v.label for v in family.versions) if family else ()
 
-        The scan :meth:`get`'s not-found message already performs, said out
-        loud: defaulting a revision means asking which versions exist, and a
-        caller that asked before the miss should get the same answer the miss
-        would have suggested.
-
-        Args:
-            unversioned: An artifact without its version, in
-                :attr:`Coordinate.unversioned` form — ``dataset:themol/mbis``.
-                Not a :class:`~molhub.coordinate.Coordinate`, which cannot be
-                built without the version this asks about.
-
-        Returns:
-            The declared version labels, sorted lexically; empty when the
-            registry declares none. Ordering versions *meaningfully* is the
-            caller's problem — :class:`~molhub.loader.naming.DatasetName` does
-            it numerically and refuses when it cannot — so this reports rather
-            than ranks.
-        """
-        return tuple(
-            sorted(
-                manifest.coordinate.version
-                for manifest in self._by_coordinate.values()
-                if manifest.coordinate.unversioned == unversioned
-            )
-        )
+    def compare(self, left: Coordinate | str, right: Coordinate | str) -> VersionComparison:
+        """Compare the declared metadata of two pins without fetching files."""
+        return VersionComparison.between(self.get(left).to_entry(), self.get(right).to_entry())
 
     def _not_found_message(self, coord: Coordinate) -> str:
         siblings = self.versions(coord.unversioned)

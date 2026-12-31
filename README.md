@@ -35,6 +35,8 @@ The command line has the same verbs:
 
 ```bash
 molhub search polymer
+molhub versions dataset:molcrafts/polymer-tg
+molhub compare polymer-tg@v1 polymer-tg@v7 --json
 molhub info polymer-tg@v1 --files
 molhub fetch polymer-tg@v1 --into ./data
 molhub cache verify
@@ -206,12 +208,12 @@ molhub is distributed under the [BSD 3-Clause License](LICENSE).
   - `load` by name, map-style or streaming under a disk budget
   - `prepare`: sealed blocks through a caller-supplied writer
 - Command line
-  - `molhub`: `search`, `info`, `fetch`, `cache verify`, `cache status`,
+  - `molhub`: `search`, `versions`, `compare`, `info`, `fetch`, `cache verify`, `cache status`,
     `cache coverage`
-  - `molhub-js`, from the TypeScript SDK: `search`, `info`, `fetch`
+  - `molhub-js`, from the TypeScript SDK: `search`, `versions`, `compare`, `info`, `fetch`
 - TypeScript SDK (`@molcrafts/molhub`)
-  - Browser entry point: resolve and search
-  - Node.js entry point: resolve, search and fetch
+  - Browser entry point: resolve, search, browse families and compare pins
+  - Node.js entry point: browser operations and fetch
   - Core entry point: coordinates, manifests, registry types and the manifest
     validator
 - Web application

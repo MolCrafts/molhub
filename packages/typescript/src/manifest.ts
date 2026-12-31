@@ -2,6 +2,7 @@ import type { ErrorObject, ValidateFunction } from "ajv";
 import yaml from "js-yaml";
 
 import { Coordinate } from "./coordinate.js";
+import { InvalidManifest } from "./errors.js";
 import validateManifestDocument from "./generated-manifest-validator.js";
 import { Locator } from "./locator.js";
 import type { ManifestDocument, RegistryArtifact, RegistryEntry } from "./types.js";
@@ -27,6 +28,30 @@ export type ManifestValidation =
     }
   | { readonly ok: false; readonly issues: readonly ManifestIssue[] };
 
+// CORE_SCHEMA falls back to text for overflowing numbers. Require the
+// author to quote that spelling if it is intended as a string.
+const NUMERIC_OVERFLOW = new yaml.Type("!numeric-overflow", {
+  kind: "scalar",
+  resolve: (value: string) => {
+    const unsigned = value.replace(/^[+-]/, "");
+    return /^(?:[0-9]|\.[0-9])/.test(unsigned) && Number(unsigned) === Number.POSITIVE_INFINITY;
+  },
+  construct: () => {
+    throw new yaml.YAMLException("YAML numeric overflow. Quote the value for text.");
+  },
+});
+
+// Keep the default dumper's quoting of dates for other YAML consumers.
+export const YAML_OUTPUT_SCHEMA = yaml.DEFAULT_SCHEMA.extend({ implicit: [NUMERIC_OVERFLOW] });
+
+// Keep YAML merges, but treat plain dates as text rather than JS Date instances.
+const MANIFEST_YAML = yaml.CORE_SCHEMA.extend({
+  implicit: [
+    NUMERIC_OVERFLOW,
+    new yaml.Type("tag:yaml.org,2002:merge", { kind: "scalar", resolve: (text) => text === "<<" }),
+  ],
+});
+
 const SUPPORTED_SCHEMES = new Set(["https", "http", "figshare", "zenodo", "hf", "molhub"]);
 const COMMIT = /^[0-9a-f]{7,64}$/i;
 
@@ -35,6 +60,40 @@ export class ManifestValidator {
 
   constructor() {
     this.validateSchema = validateManifestDocument as ValidateFunction;
+  }
+
+  /** Parse authored YAML with core scalars and merge keys. Validate the result separately. */
+  static parseYaml(text: string): unknown {
+    // js-yaml checks ordinary duplicates but expands each merge immediately.
+    // Record explicit << keys on their enclosing node before expansion.
+    const hasMerge: boolean[] = [];
+    return yaml.load(text, {
+      schema: MANIFEST_YAML,
+      listener(event, state) {
+        if (event === "open") {
+          hasMerge.push(false);
+          return;
+        }
+        hasMerge.pop();
+        // The close event precedes js-yaml's conversion of mapping keys to
+        // JS property names. It also sees aliases and explicit scalar tags.
+        if (typeof state.result === "string" && state.result !== "<<") return;
+        const separator = /(?:\s|#[^\r\n]*[\r\n])*:/y;
+        separator.lastIndex = state.position;
+        if (!separator.test(state.input)) return;
+        if (state.result === "<<") {
+          const parent = hasMerge.length - 1;
+          if (hasMerge[parent]) {
+            throw new yaml.YAMLException(`Duplicate merge key << on line ${state.line + 1}.`);
+          }
+          hasMerge[parent] = true;
+        } else {
+          throw new yaml.YAMLException(
+            `Expected a string key on line ${state.line + 1}. Quote numeric and boolean names.`,
+          );
+        }
+      },
+    });
   }
 
   validate(input: unknown): ManifestValidation {
@@ -172,7 +231,12 @@ export function manifestCoordinate(document: ManifestDocument): Coordinate {
 }
 
 export function serializeManifest(document: ManifestDocument): string {
-  return yaml.dump(document, { noRefs: true, sortKeys: false, lineWidth: 100 });
+  return yaml.dump(document, {
+    schema: YAML_OUTPUT_SCHEMA,
+    noRefs: true,
+    sortKeys: false,
+    lineWidth: 100,
+  });
 }
 
 export function toRegistryEntry(document: ManifestDocument): RegistryEntry {
@@ -208,5 +272,27 @@ export function toRegistryEntry(document: ManifestDocument): RegistryEntry {
 }
 
 export function compareCodePoints(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
+  let offset = 0;
+  while (offset < left.length && offset < right.length) {
+    const a = left.codePointAt(offset);
+    const b = right.codePointAt(offset);
+    if (a === undefined || b === undefined) break;
+    if (a !== b) return a < b ? -1 : 1;
+    offset += a > 0xffff ? 2 : 1;
+  }
+  return Math.sign(left.length - right.length);
+}
+
+/** Index aggregate evidence without letting a later role hide an earlier file. */
+export function artifactsByRole(entry: RegistryEntry): Map<string, RegistryArtifact> {
+  const roles = new Map<string, RegistryArtifact>();
+  for (const artifact of entry.artifacts) {
+    if (roles.has(artifact.role)) {
+      throw new InvalidManifest(
+        `${entry.coordinate} declares role ${JSON.stringify(artifact.role)} twice.`,
+      );
+    }
+    roles.set(artifact.role, artifact);
+  }
+  return roles;
 }

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "@rstest/core";
 
-import { ManifestValidator, serializeManifest, toRegistryEntry } from "../src/index.js";
+import {
+  ManifestValidator,
+  artifactsByRole,
+  serializeManifest,
+  toRegistryEntry,
+} from "../src/manifest.js";
+import { REGISTRY } from "./fixtures.js";
 
 const DOCUMENT = {
   kind: "dataset",
@@ -88,5 +94,33 @@ describe("ManifestValidator", () => {
       artifacts: [{ ...DOCUMENT.artifacts[0], digest: "md5:0" }],
     });
     expect(result.ok).toBe(false);
+  });
+});
+
+it("orders roles by scalar value across the BMP boundary", () => {
+  const artifacts = ["😀", "\uE000"].map((role) => ({
+    ...DOCUMENT.artifacts[0],
+    role,
+    locators: ["zenodo://1/a"],
+  }));
+  expect(toRegistryEntry({ ...DOCUMENT, artifacts }).artifacts.map((a) => a.role)).toEqual([
+    "\uE000",
+    "😀",
+  ]);
+});
+
+it("rejects duplicate roles even when their file metadata differs", () => {
+  const entry = REGISTRY.entries[0];
+  if (!entry || !entry.artifacts[0]) throw new Error("Missing fixture");
+  const first = entry.artifacts[0];
+  expect(() =>
+    artifactsByRole({ ...entry, artifacts: [first, { ...first, filename: "alternate.bin" }] }),
+  ).toThrow("main");
+});
+
+it("parses tagged and plain core scalars before validation", () => {
+  expect(ManifestValidator.parseYaml("{version: 2026-01-01, size: !!int 012}")).toEqual({
+    version: "2026-01-01",
+    size: 12,
   });
 });

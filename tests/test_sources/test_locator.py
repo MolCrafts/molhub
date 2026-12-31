@@ -32,6 +32,10 @@ class TestLocatorParse:
     def test_scheme_is_lowercased(self):
         assert Locator.parse("ZENODO://1").scheme == "zenodo"
 
+    def test_path_preserves_trailing_whitespace(self):
+        text = "zenodo://123/a.csv "
+        assert str(Locator.parse(text)) == text
+
     def test_roundtrips_through_str(self):
         for text in ("zenodo://14980914/data.csv", "https://example.org/x"):
             assert str(Locator.parse(text)) == text

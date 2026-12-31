@@ -3,19 +3,32 @@
 import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 
-import { type ArtifactKind, Molhub } from "./node.js";
+import {
+  type ArtifactKind,
+  FamilyMismatch,
+  InvalidCoordinate,
+  Molhub,
+  UnknownArtifact,
+} from "./node.js";
 
-interface Arguments {
-  readonly command: "search" | "info" | "fetch";
-  readonly value: string | undefined;
+type Arguments = (
+  | { readonly command: "compare"; readonly value: string; readonly right: string }
+  | {
+      readonly command: "search" | "info" | "fetch" | "versions";
+      readonly value: string | undefined;
+    }
+) & {
+  readonly json: boolean;
   readonly registry: string | undefined;
   readonly kind: ArtifactKind | undefined;
   readonly into: string | undefined;
   readonly files: boolean;
-}
+};
 
 const USAGE = [
   "Usage:",
+  "  molhub-js versions [kind:namespace/name] [--json] [--registry snapshot.json]",
+  "  molhub-js compare <left@version> <right@version> [--json] [--registry snapshot.json]",
   "  molhub-js search [query] [--kind dataset|model|plugin] [--registry snapshot.json]",
   "  molhub-js info <coordinate> [--files] [--registry snapshot.json]",
   "  molhub-js fetch <coordinate> [--into path] [--registry snapshot.json]",
@@ -24,7 +37,34 @@ const USAGE = [
 try {
   const args = parseArguments(process.argv.slice(2));
   const hub = new Molhub(args.registry ? { registry: args.registry } : {});
-  if (args.command === "search") {
+  if (args.command === "versions") {
+    if (args.value === undefined) {
+      const groups = await hub.families();
+      if (args.json) console.log(JSON.stringify(groups));
+      else for (const group of groups) console.log(`${group.head_coordinate}  (${group.basis})`);
+    } else {
+      const group = await hub.family(args.value);
+      if (args.json) console.log(JSON.stringify(group));
+      else if (!group) console.log("No versions registered.");
+      else
+        for (const pin of group.versions) {
+          const state =
+            pin.label === group.head ? `head (${group.basis})` : pin.superseded ? "superseded" : "";
+          console.log(`${pin.coordinate}  ${state}`.trimEnd());
+        }
+    }
+  } else if (args.command === "compare") {
+    const diff = await hub.compare(args.value, args.right);
+    if (args.json) console.log(JSON.stringify(diff));
+    else {
+      console.log(`${diff.left} -> ${diff.right}`);
+      for (const change of diff.changes) {
+        console.log(
+          `${change.operation} ${change.path.join(" / ")}  ${JSON.stringify(change.before)} -> ${JSON.stringify(change.after)}`,
+        );
+      }
+    }
+  } else if (args.command === "search") {
     const entries = await hub.search({
       ...(args.value ? { query: args.value } : {}),
       ...(args.kind ? { kind: args.kind } : {}),
@@ -71,7 +111,15 @@ try {
     }
   }
 } catch (error) {
-  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n\n${USAGE}\n`);
+  if (
+    process.argv.includes("--json") &&
+    (error instanceof InvalidCoordinate ||
+      error instanceof UnknownArtifact ||
+      error instanceof FamilyMismatch)
+  ) {
+    console.error(JSON.stringify({ error: error.code }));
+  } else
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n\n${USAGE}\n`);
   process.exitCode = 1;
 }
 
@@ -86,19 +134,35 @@ function requiredValue(args: Arguments): string {
 
 function parseArguments(argv: readonly string[]): Arguments {
   const command = argv[0];
-  if (command !== "search" && command !== "info" && command !== "fetch") {
+  if (
+    command !== "search" &&
+    command !== "info" &&
+    command !== "fetch" &&
+    command !== "versions" &&
+    command !== "compare"
+  ) {
     throw new Error(USAGE);
   }
   let value: string | undefined;
   let registry: string | undefined;
   let kind: ArtifactKind | undefined;
   let into: string | undefined;
+  let right: string | undefined;
+  let json = false;
   let files = false;
   for (let index = 1; index < argv.length; index += 1) {
     const token = argv[index];
-    if (!token) continue;
+    if (token === undefined) continue;
+    if (token === "--json" && (command === "versions" || command === "compare")) {
+      json = true;
+      continue;
+    }
     if (!token.startsWith("--")) {
-      if (value) throw new Error(`Unexpected argument ${JSON.stringify(token)}.`);
+      if (command === "compare" && value !== undefined && right === undefined) {
+        right = token;
+        continue;
+      }
+      if (value !== undefined) throw new Error(`Unexpected argument ${JSON.stringify(token)}.`);
       value = token;
       continue;
     }
@@ -118,5 +182,11 @@ function parseArguments(argv: readonly string[]): Arguments {
     } else if (token === "--into" && command === "fetch") into = next;
     else throw new Error(`Unknown option ${token} for ${command}.`);
   }
-  return { command, value, registry, kind, into, files };
+  const options = { json, registry, kind, into, files };
+  if (command === "compare") {
+    if (value === undefined || right === undefined)
+      throw new Error("compare requires two coordinates.");
+    return { command, value, right, ...options };
+  }
+  return { command, value, ...options };
 }

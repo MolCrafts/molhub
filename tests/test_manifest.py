@@ -6,7 +6,7 @@ import textwrap
 
 import pytest
 
-from molhub.manifest import Artifact, InvalidManifest, Manifest
+from molhub.manifest import Artifact, InvalidManifest, Manifest, TargetDeclaration
 
 from .conftest import MAIN_MD5, manifest_yaml
 
@@ -231,3 +231,57 @@ class TestManifestSearchMatching:
 
     def test_does_not_match_unrelated_text(self, manifest):
         assert not manifest.matches("revmd17")
+
+
+class TestAuthoredTypes:
+    @pytest.mark.parametrize(
+        "key", ["kind", "namespace", "name", "version", "title", "description", "license", "doi"]
+    )
+    def test_non_string_metadata(self, key):
+        data = dict(
+            kind="dataset",
+            namespace="lab",
+            name="gas",
+            version="1",
+            title="A",
+            artifacts=[dict(role="main", filename="a", size=12, locators=["fake://a"])],
+        )
+        data[key] = False
+        with pytest.raises(InvalidManifest, match=key):
+            Manifest.from_mapping(data)
+
+    @pytest.mark.parametrize("key", ["filename", "role", "format", "media_type", "digest"])
+    def test_non_string_artifact_fields(self, key):
+        data = dict(role="main", filename="a", size=12, locators=["fake://a"])
+        data[key] = 0
+        with pytest.raises(InvalidManifest, match=key):
+            Artifact.from_mapping(data, where="test")
+
+    @pytest.mark.parametrize("size", [True, "12", 1.2])
+    def test_size_must_be_integral_number(self, size):
+        data = dict(role="main", filename="a", size=size, locators=["fake://a"])
+        with pytest.raises(InvalidManifest, match="size"):
+            Artifact.from_mapping(data, where="test")
+
+    def test_aggregate_conversion_omits_only_absent_evidence(self):
+        entry = {
+            "coordinate": "dataset:lab/gas@v1",
+            "description": None,
+            "license": "",
+            "doi": None,
+            "artifacts": [
+                {"role": "main", "size": 12, "digest": None, "format": None, "media_type": None}
+            ],
+        }
+        assert Manifest.authored_fields(entry) == {
+            "license": "",
+            "artifacts": [{"role": "main", "size": 12}],
+        }
+        assert "digest" in entry["artifacts"][0]
+
+    @pytest.mark.parametrize(
+        "targets", [False, [], {"atom_level": "NO"}, {"graph_level": [False]}, {"atom_level": None}]
+    )
+    def test_targets_must_be_arrays_of_strings(self, targets):
+        with pytest.raises(InvalidManifest, match="targets"):
+            TargetDeclaration.from_mapping(targets)
