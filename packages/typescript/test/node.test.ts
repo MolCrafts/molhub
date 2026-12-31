@@ -77,6 +77,21 @@ describe("node Molhub", () => {
     expect(await readdir(path.join(root, "tmp"))).toEqual([]);
   });
 
+  it.each(["abc", "abcde"])("rejects a size-only mismatch for %s", async (body) => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "molhub-js-"));
+    temporaryDirectories.push(root);
+    const hub = new Molhub({
+      registry: REGISTRY,
+      store: new FileStore(root),
+      fetch: async () => new Response(body),
+    });
+    await expect(hub.fetch("example@v1")).rejects.toThrow(
+      `Received ${body.length} bytes, expected 4.`,
+    );
+    expect(await readdir(root)).toEqual(["tmp"]);
+    expect(await readdir(path.join(root, "tmp"))).toEqual([]);
+  });
+
   it("does not leave a cache file after a bad response", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "molhub-js-"));
     temporaryDirectories.push(root);

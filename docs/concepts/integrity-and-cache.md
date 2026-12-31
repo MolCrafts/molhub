@@ -1,7 +1,18 @@
 # Integrity and cache
 
-The transport contract is status check, temporary file, complete stream, optional published-digest
-check, then atomic rename. A partial response never occupies the final cache path.
+Both `molhub fetch` and `molhub-js fetch` require HTTP 200 and stream the response
+to a temporary file. Before an atomic rename, each download must be nonempty
+and match every byte count supplied by the manifest and source driver. If the
+manifest includes a digest, it must match too. A size alone cannot detect a
+same-length substitution. Failed transfers are discarded before trying the next
+locator in order. If all fail, the error lists each locator and its reason.
+
+For example, `molhub fetch polymer-tg@v7` applies these checks automatically.
+Direct callers can pass the published byte count to Python as
+`fetcher.fetch(locators, key, size=4)` or to Node as
+`await fetcher.fetch(locators, key, null, 4)` for a four-byte file without
+a digest. These checks apply to downloads. A nonempty cache hit skips transfer
+and verification.
 
 The cache key is coordinate plus artifact role:
 

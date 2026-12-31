@@ -82,6 +82,13 @@ class TestFetcherCache:
 
 
 class TestFetcherFallback:
+    @pytest.mark.parametrize("body", [b"abc", b"abcde"])
+    def test_size_only_mismatch_reports_byte_counts(self, body, molhub_home):
+        fake = FakeSource(bodies={"a": body})
+        with pytest.raises(AllLocatorsFailed, match=rf"Received {len(body)} bytes, expected 4"):
+            _fetcher(fake, molhub_home).fetch(["fake://a"], KEY, size=4)
+        assert not BlobStore(molhub_home).path_for(KEY).exists()
+
     def test_falls_through_a_bad_status(self, molhub_home):
         fake = FakeSource(bodies={"a": 202, "b": _GOOD})
         assert (

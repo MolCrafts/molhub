@@ -5,7 +5,7 @@ import { Digest } from "./digest.js";
 import { AllLocatorsFailed, BadStatus, DigestMismatch } from "./errors.js";
 import { FileStore } from "./file-store.js";
 import { Locator } from "./locator.js";
-import { Sources } from "./source.js";
+import { type RemoteFile, Sources } from "./source.js";
 
 export interface FetcherOptions {
   readonly sources?: Sources;
@@ -24,10 +24,12 @@ export class Fetcher {
     this.#fetch = options.fetch ?? globalThis.fetch;
   }
 
+  /** Downloads must be nonempty and match all published byte counts and the supplied digest. */
   async fetch(
     locators: readonly string[],
     key: string,
     expectedDigest?: string | null,
+    expectedSize?: number | null,
   ): Promise<string> {
     if (await this.store.has(key)) return this.store.pathFor(key);
     const expected = expectedDigest ? Digest.parse(expectedDigest) : undefined;
@@ -39,7 +41,7 @@ export class Fetcher {
         const remotes = await this.sources.for(locator).resolve(locator);
         const remote = remotes[0];
         if (!remote) throw new Error(`${locator} resolved to no files.`);
-        return await this.transfer(remote.url, key, expected);
+        return await this.transfer(remote, key, expected, expectedSize);
       } catch (error) {
         reasons.push([text, error instanceof Error ? error : new Error(String(error))]);
       }
@@ -47,7 +49,13 @@ export class Fetcher {
     throw new AllLocatorsFailed(reasons);
   }
 
-  private async transfer(url: string, key: string, expected?: Digest): Promise<string> {
+  private async transfer(
+    remote: RemoteFile,
+    key: string,
+    expected?: Digest,
+    expectedSize?: number | null,
+  ): Promise<string> {
+    const { url } = remote;
     const partial = this.store.tempPath(key);
     await this.store.ensureTempParent(partial);
     const hash = expected ? createHash(expected.algorithm) : undefined;
@@ -68,6 +76,12 @@ export class Fetcher {
           offset += bytesWritten;
         }
         hash?.update(value);
+      }
+      const { size: received } = await handle.stat();
+      if (received === 0) throw new Error("Empty download.");
+      for (const declared of [expectedSize, remote.size]) {
+        if (declared != null && received !== declared)
+          throw new Error(`Received ${received} bytes, expected ${declared}.`);
       }
       await handle.sync();
       if (expected && hash) {
