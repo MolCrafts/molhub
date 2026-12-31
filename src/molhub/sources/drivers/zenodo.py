@@ -60,16 +60,13 @@ class ZenodoSource:
         if not files:
             raise SourceError(f"Zenodo record {record_id} lists no files.")
 
-        remotes = [self._to_remote(entry) for entry in files]
-        if not wanted:
-            return remotes
-        matched = [remote for remote in remotes if remote.filename == wanted]
-        if not matched:
-            available = ", ".join(sorted(remote.filename for remote in remotes))
+        selected = [entry for entry in files if entry.get("key") == wanted] if wanted else files
+        if not selected:
+            available = ", ".join(sorted(entry.get("key", "") for entry in files))
             raise SourceError(
                 f"Zenodo record {record_id} has no file {wanted!r}. Available: {available}"
             )
-        return matched
+        return [self._to_remote(entry) for entry in selected]
 
     def fetch(self, remote: RemoteFile, dest: Path) -> Path:
         """Delegate the transfer, which is plain HTTPS."""
@@ -80,6 +77,6 @@ class ZenodoSource:
         return RemoteFile(
             url=entry.get("links", {}).get("self", ""),
             filename=entry.get("key", ""),
-            size=entry.get("size"),
+            size=RemoteFile.require_size(entry["size"]) if "size" in entry else None,
             upstream_digest=entry.get("checksum"),
         )

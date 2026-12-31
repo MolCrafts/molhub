@@ -62,6 +62,7 @@ export class Molhub {
         artifact.locators,
         `${coordinate.cachePath}/${role}`,
         artifact.digest,
+        artifact.size,
       );
     }
     return files;

@@ -87,10 +87,8 @@ class Molhub:
     ) -> dict[str, Path]:
         """Retrieve an artifact's files, verified, and return them by role.
 
-        When the manifest records the platform's published digest, the
-        transferred file is checked against it — that confirms upstream still
-        serves the version this manifest names. A cached file is returned
-        without any network access.
+        Each download must be nonempty and match the manifest's size and
+        digest whenever supplied. Cache hits require no network access.
 
         Args:
             coordinate: Full or shorthand coordinate.
@@ -115,6 +113,7 @@ class Molhub:
                 f"{manifest.coordinate.cache_path()}/{role}",
                 digest=artifact.digest,
                 offline=self.offline,
+                size=artifact.size,
             )
         return fetched
 

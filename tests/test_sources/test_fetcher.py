@@ -17,7 +17,7 @@ import pytest
 from molhub.sources.blobs import BlobStore
 from molhub.sources.digest import Digest
 from molhub.sources.drivers import Drivers
-from molhub.sources.errors import AllLocatorsFailed
+from molhub.sources.errors import AllLocatorsFailed, InvalidDigest, SourceError
 from molhub.sources.fetcher import Fetcher
 
 from .conftest import FakeSource
@@ -58,6 +58,37 @@ class TestFetcherSuccess:
         assert fake.network_calls == 1
 
 
+class TestFetcherEvidence:
+    def test_integral_numeric_size_is_checked_exactly(self, molhub_home):
+        fake = FakeSource(bodies={"short": b"abc", "backup": b"good"})
+        result = _fetcher(fake, molhub_home).fetch(["fake://short", "fake://backup"], KEY, size=4.0)
+        assert result.read_bytes() == b"good"
+        assert fake.fetch_calls == ["fake://short", "fake://backup"]
+
+    @pytest.mark.parametrize("size", [True, "1", 1.5, 0, -1, float("nan"), float("inf"), 2**53])
+    def test_bad_size_precedes_resolution_and_cache(self, molhub_home, size):
+        fake = FakeSource(bodies={"a": b"x"})
+        fetcher = _fetcher(fake, molhub_home)
+        with pytest.raises(SourceError, match="positive integer"):
+            fetcher.fetch(["fake://a"], KEY, size=size)
+        assert fake.resolve_calls == []
+        assert fake.fetch_calls == []
+        cached = fetcher.blobs.path_for(KEY)
+        assert not cached.exists()
+        cached.parent.mkdir(parents=True)
+        cached.write_bytes(b"x")
+        with pytest.raises(SourceError, match="positive integer"):
+            fetcher.fetch(["fake://a"], KEY, size=size)
+
+    @pytest.mark.parametrize("digest", ["", "md5:bad", False])
+    def test_bad_digest_precedes_resolution(self, molhub_home, digest):
+        fake = FakeSource(bodies={"a": b"x"})
+        with pytest.raises(InvalidDigest):
+            _fetcher(fake, molhub_home).fetch(["fake://a"], KEY, digest=digest)
+        assert fake.resolve_calls == []
+        assert fake.fetch_calls == []
+
+
 class TestFetcherCache:
     def test_second_fetch_makes_no_network_call(self, molhub_home):
         fake = FakeSource(bodies={"a": _GOOD})
@@ -82,6 +113,13 @@ class TestFetcherCache:
 
 
 class TestFetcherFallback:
+    @pytest.mark.parametrize("body", [b"abc", b"abcde"])
+    def test_size_only_mismatch_reports_byte_counts(self, body, molhub_home):
+        fake = FakeSource(bodies={"a": body})
+        with pytest.raises(AllLocatorsFailed, match=rf"Received {len(body)} bytes, expected 4"):
+            _fetcher(fake, molhub_home).fetch(["fake://a"], KEY, size=4)
+        assert not BlobStore(molhub_home).path_for(KEY).exists()
+
     def test_falls_through_a_bad_status(self, molhub_home):
         fake = FakeSource(bodies={"a": 202, "b": _GOOD})
         assert (

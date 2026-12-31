@@ -167,7 +167,16 @@ class Registry:
                 ):
                     raise SnapshotError("invalid_registry", "Invalid locator or digest")
             try:
-                manifest = Manifest.from_mapping(entry)
+                # Aggregate fields are nullable. Authored artifacts omit absent values.
+                manifest = Manifest.from_mapping(
+                    {
+                        **entry,
+                        "artifacts": [
+                            {k: v for k, v in a.items() if v is not None}
+                            for a in entry["artifacts"]
+                        ],
+                    }
+                )
             except (InvalidManifest, InvalidLocator, ValueError, OverflowError) as exc:
                 raise SnapshotError("invalid_registry") from exc
             if key <= previous or key != manifest.coordinate.canonical or "\n" in key:

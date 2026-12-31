@@ -187,7 +187,8 @@ molhub is distributed under the [BSD 3-Clause License](LICENSE).
 - Transport
   - Source schemes: `https`, `zenodo`, `figshare`, `hf`, `molhub`
   - Third-party drivers through the `molhub.sources` entry-point group
-  - Fetch contract: status check, stream to a temporary file, atomic rename
+  - Fetch contract: status check, stream to a temporary file, check for a
+    nonempty body and exact published sizes, then rename atomically
   - Digest cross-check when the manifest records one: MD5, SHA-1, SHA-256,
     SHA-512
   - Cache keyed by coordinate and role under `$MOLHUB_HOME`, shared by the
