@@ -29,6 +29,11 @@ const USAGE = [
   "  molhub-js fetch <coordinate> [--into path] [--registry snapshot.json]",
 ].join("\n");
 
+if (process.argv.slice(2).includes("--help")) {
+  process.stdout.write(`${USAGE}\n`);
+  process.exit(0);
+}
+
 try {
   const args = parseArguments(process.argv.slice(2));
   const hub = new Molhub({

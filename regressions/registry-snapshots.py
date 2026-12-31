@@ -147,6 +147,7 @@ def scenario(home, origin):
         MOLHUB_HOME=str(home), MOLHUB_SOURCE_BASE=origin, MOLHUB_REGISTRY_ORIGIN=origin
     )
     denied("fallback")
+    assert "registry rollback" in run(NODE, "--help")
     old = Molhub()
     assert old.snapshots.status()["source"] == "bundled"
     assert not Origin.requests

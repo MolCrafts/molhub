@@ -17,6 +17,7 @@ the same source files used to build the npm package.
 
 ## Node registry snapshots
 
+<!-- test: exec=node -->
 ```ts
 import { Molhub } from "@molcrafts/molhub/node";
 

@@ -82,7 +82,7 @@ class SnapshotHTTP:
                         url = urljoin(url, response.headers["Location"])
                         headers = {"Accept-Encoding": "identity"}
                         continue
-                    if response.status_code == 304 and len(headers) > 1:
+                    if response.status_code == 304 and hop == 0 and (etag or modified):
                         return Resource(None)
                     if response.status_code != 200:
                         raise SnapshotError("registry_http_error", f"HTTP {response.status_code}")

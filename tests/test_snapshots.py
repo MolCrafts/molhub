@@ -43,3 +43,14 @@ class TestSnapshots:
         http.read.assert_called_once_with(
             "https://sdk.test/snapshots/" + "a" * 40 + "/SOURCE_REVISION", 128
         )
+
+    def test_failed_lazy_url_is_not_selected(self, tmp_path):
+        http = Mock()
+        http.read.side_effect = [SnapshotError("registry_http_error"), Resource(b'{"entries":[]}')]
+        snapshots = Snapshots(tmp_path, "https://fixture.test/catalog", http=http)
+        with pytest.raises(SnapshotError, match="registry_http_error"):
+            len(snapshots.registry)
+        assert snapshots.status()["entry_count"] is None
+        assert http.read.call_count == 1
+        assert len(snapshots.registry) == 0
+        assert http.read.call_count == 2

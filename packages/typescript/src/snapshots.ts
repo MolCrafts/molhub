@@ -17,7 +17,7 @@ export class Snapshots {
   private readonly input: MolhubRegistry | string | undefined;
   private readonly remote: boolean;
   private readonly base: string;
-  private selection?: Promise<Selection>;
+  private selection: Promise<Selection> | undefined;
 
   constructor(
     private readonly store: SnapshotStore,
@@ -68,7 +68,14 @@ export class Snapshots {
   }
 
   get selected() {
-    this.selection ??= this.load();
+    if (!this.selection) {
+      const pending = this.load();
+      this.selection = pending;
+      // A failed lookup has no representation to reuse on the next call.
+      pending.catch(() => {
+        if (this.selection === pending) this.selection = undefined;
+      });
+    }
     return this.selection;
   }
 

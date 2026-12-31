@@ -301,6 +301,7 @@ else:
 
 ## Registry snapshots
 
+<!-- test: exec -->
 ```python
 from molhub import Molhub
 

@@ -133,3 +133,16 @@ it("drops validators on redirect and refuses a subsequent 304", async () => {
   );
   expect(validators).toEqual(['"old"', null]);
 });
+
+it("does not keep failed URL lookups as selected snapshots", async () => {
+  let calls = 0;
+  const hub = new Molhub({
+    registry: "https://fixture.test/catalog",
+    fetch: async () => (++calls === 1 ? new Response(null, { status: 503 }) : new Response(raw)),
+  });
+  await expect(hub.search()).rejects.toThrow("registry_http_error");
+  expect((await hub.snapshots.status()).entry_count).toBeNull();
+  expect(calls).toBe(1);
+  expect(await hub.search()).toHaveLength(1);
+  expect(calls).toBe(2);
+});
