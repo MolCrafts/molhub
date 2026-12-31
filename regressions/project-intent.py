@@ -51,6 +51,8 @@ def registry(root: Path, *, extra: bool = False, defect: str = "") -> None:
                 first["role"] = 2
             elif defect == "size":
                 first["size"] = "6 KB"
+            elif defect == "unsafe-size":
+                first["size"] = 2**53
             elif defect == "roles":
                 entry["artifacts"].insert(1, dict(first, filename="other"))
         file = root / "registry" / kind / namespace / name / f"{version}.yaml"
@@ -128,7 +130,7 @@ def workflow(root: Path, command: list[str], source: str) -> None:
     doc.write_bytes(b"\xff")
     run("add", "qm9@v2", error="invalid_project")
     doc.write_bytes(EMPTY)
-    for defect in ("role", "size", "roles", "pins"):
+    for defect in ("role", "size", "unsafe-size", "roles", "pins"):
         registry(root, defect=defect)
         run("add", "qm9@v2", error="project_io_error")
     print(command[0], "project workflow passed")

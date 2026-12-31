@@ -180,6 +180,7 @@ sorted coordinates and LF endings. Comments and custom formatting are lost.
 
 When an edit needs registry metadata, both CLIs report `project_io_error`
 for malformed declarations, such as a repeated coordinate, duplicate role,
-non-string role or non-integer size. Leave unavailable size or digest fields
+non-string role or invalid size. Sizes must be positive integers below 2⁵³.
+Leave unavailable size or digest fields
 out of authored YAML and use `null` for them in registry snapshots. The
 original project file stays unchanged if validation fails.

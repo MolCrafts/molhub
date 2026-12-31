@@ -139,6 +139,7 @@ $defs:
           that exact failure verify as correct.
         type: integer
         exclusiveMinimum: 0
+        maximum: 9007199254740991  # Largest safe integer shared with JavaScript.
 
       locators:
         description: >-
