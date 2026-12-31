@@ -64,8 +64,24 @@ def main() -> None:
             raise AssertionError("An override manufactured a missing family")
         fetcher.fetch.assert_not_called()
         expected_diff = next(case["expect"] for case in data["cases"] if case["name"] == "2 to 10")
+        discovery = yaml.safe_load(VECTOR.with_name("discovery.yaml").read_text())
+        local = root / "discovery.json"
+        local.write_text(json.dumps(discovery["registry"]))
+        catalog = Molhub(local, offline=True, fetcher=fetcher)
+        for case in discovery["cases"]:
+            if case["action"] == "search":
+                pins = catalog.search(**case["filters"])
+                assert [item.coordinate.canonical for item in pins] == case["expect"], case
+        fetcher.fetch.assert_not_called()
         subprocess.run(
-            ["node", "regressions/family-versions.mjs", str(snapshot), json.dumps(expected_diff)],
+            [
+                "node",
+                "regressions/family-versions.mjs",
+                str(snapshot),
+                json.dumps(expected_diff),
+                str(local),
+                json.dumps(discovery["cases"]),
+            ],
             cwd=ROOT,
             env=env,
             check=True,
@@ -75,6 +91,27 @@ def main() -> None:
             (["molhub"], root),
             (["node", "packages/typescript/dist/cli.js"], snapshot),
         ]:
+            for case in discovery["cases"]:
+                if case["action"] == "search":
+                    args = ["search"]
+                    for key, value in case["filters"].items():
+                        if key != "query":
+                            args.append("--" + key)
+                        args.append(value)
+                else:
+                    args = ["compare", case["left"], case["right"]]
+                result = subprocess.run(
+                    [*command, *args, "--offline", "--registry", str(local), "--json"],
+                    cwd=ROOT,
+                    env=env,
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+                assert result.returncode == 0 and not result.stderr, (case["name"], result)
+                assert json.dumps(json.loads(result.stdout), sort_keys=True) == json.dumps(
+                    case["expect"], sort_keys=True
+                ), (case["name"], result)
             for case in data["cases"]:
                 if "head" in case or case["action"] not in {"families", "family", "compare"}:
                     continue

@@ -294,6 +294,8 @@ profile:
             "answer": "yes",
         }
         assert manifest.profile.hyperparameters["enabled"] is False
+        assert manifest.matches("TeNsOr")
+        assert not manifest.matches("hyperparameters")
         with pytest.raises(InvalidManifest, match="checkpoint_roles"):
             replace(manifest, artifacts={})
         main = manifest.artifact("main")

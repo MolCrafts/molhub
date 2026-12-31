@@ -42,7 +42,12 @@ class VersionComparison:
         changes = []
 
         def record(path: list[str], before: object, after: object) -> None:
-            if before != after:
+            if isinstance(before, dict) and isinstance(after, dict):
+                for key in sorted(before.keys() | after.keys()):
+                    record([*path, key], before.get(key), after.get(key))
+                return
+            # JSON booleans are distinct from the numbers 0 and 1 in parameter maps.
+            if before != after or isinstance(before, bool) != isinstance(after, bool):
                 changes.append(
                     MetadataChange(
                         path,
@@ -67,6 +72,7 @@ class VersionComparison:
                 continue
             for key in ("filename", "format", "media_type", "size", "locators", "digest"):
                 record(["artifacts", role, key], old[role][key], new[role][key])
+        record(["profile"], left.get("profile"), right.get("profile"))
         return cls(a, b, changes)
 
     @staticmethod

@@ -304,20 +304,67 @@ class Registry:
             )
         return f"{coord.canonical} is not in the registry ({len(self)} artifacts loaded)."
 
-    def search(self, *, kind: str | None = None, query: str | None = None) -> list[Manifest]:
-        """Return matching manifests, ordered by coordinate.
+    def search(
+        self,
+        *,
+        kind: str | None = None,
+        query: str | None = None,
+        namespace: str | None = None,
+        license: str | None = None,
+        source: str | None = None,
+        format: str | None = None,
+        inspectable: str | None = None,
+        target: str | None = None,
+        scope: str | None = None,
+        versions: str = "all",
+    ) -> list[Manifest]:
+        """Search pins in coordinate order. Head selection precedes filtering.
 
         Args:
-            kind: Restrict to one artifact kind.
-            query: Case-insensitive substring over coordinate, title,
-                description, DOI, license, targets, roles and filenames.
+            kind: Exact artifact kind.
+            query: Case-insensitive substring over core metadata and profile strings.
+            namespace: Exact namespace.
+            license: Exact license label.
+            source: Locator scheme on a matching role.
+            format: Declared byte format on the same role.
+            inspectable: Role state (direct, derived or unsupported).
+            target: Exact target name.
+            scope: Restrict target to graph or atom.
+            versions: All pins ("all") or only family heads ("head").
         """
-        found = [
-            manifest
-            for manifest in self._by_coordinate.values()
-            if (kind is None or manifest.coordinate.kind == kind)
-            and (query is None or manifest.matches(query))
-        ]
+        if versions not in ("all", "head"):
+            raise ValueError("versions must be all or head")
+        if scope is not None and (scope not in ("graph", "atom") or target is None):
+            raise ValueError("scope requires a target and must be graph or atom")
+        if inspectable not in (None, "direct", "derived", "unsupported"):
+            raise ValueError("inspectable must be direct, derived or unsupported")
+        heads = {group.head_coordinate for group in self.families()} if versions == "head" else None
+        found = []
+        for manifest in self._by_coordinate.values():
+            pin = manifest.coordinate
+            if heads is not None and pin.canonical not in heads:
+                continue
+            if kind is not None and pin.kind != kind:
+                continue
+            if namespace is not None and pin.namespace != namespace:
+                continue
+            if license is not None and manifest.license != license:
+                continue
+            if query is not None and not manifest.matches(query):
+                continue
+            if target is not None and not (
+                (scope != "atom" and target in manifest.targets.graph_level)
+                or (scope != "graph" and target in manifest.targets.atom_level)
+            ):
+                continue
+            if any(value is not None for value in (source, format, inspectable)) and not any(
+                (format is None or role.format == format)
+                and (source is None or any(loc.scheme == source for loc in role.locators))
+                and (inspectable is None or role.inspectability() == inspectable)
+                for role in manifest.artifacts.values()
+            ):
+                continue
+            found.append(manifest)
         return sorted(found, key=lambda manifest: manifest.coordinate.canonical)
 
     def __len__(self) -> int:

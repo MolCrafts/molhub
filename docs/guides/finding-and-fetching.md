@@ -2,7 +2,8 @@
 
 Resolution and search are offline with a local catalog. Search includes roles
 and filenames as well as coordinates, titles, descriptions, license, DOI and
-targets. For example, `molhub search uncharacterized.txt` finds the bundled QM9
+targets. It also matches string values anywhere in a profile, including task names,
+frameworks and plugin capabilities. For example, `molhub search uncharacterized.txt` finds the bundled QM9
 dataset by filename.
 
 <!-- test: exec -->
@@ -16,6 +17,34 @@ assert hub.resolve("polymer-tg@v7").doi == "10.5281/zenodo.15789599"
 assert hub.search(query="polymer")[0].coordinate.name == "polymer-tg"
 ```
 
+## Filtering pinned versions
+
+Both CLIs print a JSON array of full pins with `--json`, including `[]` for no
+matches. Without it, an empty search exits with status 1. Try the bundled catalog
+with an empty cache.
+
+```bash
+molhub search polymer --namespace molcrafts --versions head --offline --json
+molhub-js search polymer --namespace molcrafts --versions head --offline --json
+```
+
+Search returns all matching pins in coordinate order by default. Use
+`--versions head` to select each family's default head **before** filtering.
+An older match cannot replace a filtered-out head. Text uses case-insensitive
+substring matching. Exact, case-sensitive filters combine with AND. Use
+`--kind`, `--namespace`, `--license` and `--target energy`. Add `--scope graph`
+or `--scope atom` to restrict the target level.
+
+One file role must satisfy all supplied file filters. For example,
+`--source https --format extxyz --inspectable direct` requires an HTTPS
+locator on that ExtXYZ role. The format is the file declaration. Direct
+inspection requires a supported format or media type and HTTP(S), with a
+declared size of at most 16 MiB or unknown size. Larger supported files,
+packaged media and MRec or PSMILES CSV can require a `derived` record.
+Other roles are `unsupported`. Search never guesses from filenames or fetches files.
+
+## Fetching files
+
 Fetching contacts the ordered locators only on a cold cache:
 
 ```bash
@@ -26,6 +55,11 @@ molhub fetch polymer-tg@v7 --into ./data
 
 In Python, call `hub.fetch(coordinate, roles=["main"])`. In Node, call
 `await hub.fetch(coordinate, {roles: ["main"]})`.
+
+Comparison lists profile changes after core fields and files. Adding or removing
+a profile reports the whole object. Otherwise, each object key adds a path
+segment in Unicode code point order, e.g. `["profile","hyperparameters","lr"]`.
+Arrays compare as ordered units. Boolean, string and numeric values stay distinct.
 
 ## Registry snapshots
 

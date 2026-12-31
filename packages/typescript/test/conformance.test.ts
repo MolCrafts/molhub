@@ -71,6 +71,7 @@ const pinnedCounts: Record<string, number> = {
   "coordinate.yaml": 6,
   "digest.yaml": 4,
   "fallback.yaml": 16,
+  "discovery.yaml": 36,
   "family_versions.yaml": 31,
   "manifest.yaml": 49,
   "registry.yaml": 10,
@@ -223,51 +224,56 @@ describe("registry conformance", () => {
         return;
       }
       expect(testCase.action).toBe("search");
-      const result = registry.search({ kind: testCase.kind, query: testCase.query });
+      const result = registry.search({
+        kind: testCase.kind,
+        query: testCase.query,
+      });
       expect(result.map((entry) => entry.coordinate)).toEqual(testCase.expect.coordinates);
     });
   }
 });
 
 describe("family conformance", () => {
-  const document = vector("family_versions.yaml");
-  const registry = new Registry(document.registry as MolhubRegistry);
-  for (const c of cases("family_versions.yaml")) {
-    register("family_versions.yaml", c.name, () => {
-      let actual: unknown;
-      try {
-        switch (c.action) {
-          case "families":
-            actual = registry.families();
-            break;
-          case "family":
-            actual = registry.family(c.family, c.head);
-            break;
-          case "versions":
-            actual = registry.versions(c.family);
-            break;
-          case "compare":
-            actual = registry.compare(c.left, c.right);
-            break;
-          case "search":
-            actual = registry.search().map((entry) => entry.coordinate);
-            break;
-          default:
-            throw new Error(c.action);
-        }
-      } catch (error) {
-        if (
-          !(
-            error instanceof InvalidCoordinate ||
-            error instanceof UnknownArtifact ||
-            error instanceof FamilyMismatch
+  for (const file of ["family_versions.yaml", "discovery.yaml"]) {
+    const document = vector(file);
+    const registry = new Registry(document.registry as MolhubRegistry);
+    for (const c of cases(file)) {
+      register(file, c.name, () => {
+        let actual: unknown;
+        try {
+          switch (c.action) {
+            case "families":
+              actual = registry.families();
+              break;
+            case "family":
+              actual = registry.family(c.family, c.head);
+              break;
+            case "versions":
+              actual = registry.versions(c.family);
+              break;
+            case "compare":
+              actual = registry.compare(c.left, c.right);
+              break;
+            case "search":
+              actual = registry.search(c.filters).map((entry) => entry.coordinate);
+              break;
+            default:
+              throw new Error(c.action);
+          }
+        } catch (error) {
+          if (
+            !(
+              error instanceof InvalidCoordinate ||
+              error instanceof UnknownArtifact ||
+              error instanceof FamilyMismatch
+            )
           )
-        )
-          throw error;
-        actual = { error: error.code };
-      }
-      expect(actual).toEqual(c.expect);
-    });
+            throw error;
+          actual = { error: error.code };
+        }
+        expect(actual).toEqual(c.expect);
+      });
+    }
   }
 });
 
@@ -290,7 +296,13 @@ describe("fallback conformance", () => {
         async resolve(locator) {
           const url = locator.toString();
           resolutions.push(url);
-          return [{ url, filename: locator.path, size: testCase.responses[url].remote_size }];
+          return [
+            {
+              url,
+              filename: locator.path,
+              size: testCase.responses[url].remote_size,
+            },
+          ];
         },
       };
       const fetcher = new Fetcher({
@@ -380,7 +392,10 @@ async function temporaryDirectory(): Promise<string> {
 
 async function countFiles(root: string): Promise<number> {
   try {
-    const entries = await readdir(root, { withFileTypes: true, recursive: true });
+    const entries = await readdir(root, {
+      withFileTypes: true,
+      recursive: true,
+    });
     return entries.filter((entry) => entry.isFile()).length;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -454,7 +469,9 @@ describe("HTTP locator admission", () => {
       }
       const browser = new Browser({ registry });
       if (item.error) {
-        await expect(browser.search()).rejects.toMatchObject({ code: item.error });
+        await expect(browser.search()).rejects.toMatchObject({
+          code: item.error,
+        });
         expect(() => new Registry(registry)).toThrow(item.error);
         expect(validator.validate(authored).ok).toBe(false);
       } else {

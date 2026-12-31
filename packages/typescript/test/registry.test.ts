@@ -13,9 +13,16 @@ rs.mock("../src/manifest.js", () => ({
 it("propagates a role indexing failure at aggregate admission", () => {
   const entry = REGISTRY.entries[0];
   if (!entry) throw new Error("Missing fixture");
-  const duplicate = { ...entry, artifacts: [...entry.artifacts, ...entry.artifacts] };
+  const duplicate = {
+    ...entry,
+    artifacts: [...entry.artifacts, ...entry.artifacts],
+  };
   expect(() => new Registry({ entries: [duplicate] })).toThrow("duplicate evidence");
   expect(manifest.artifactsByRole).toHaveBeenCalledWith(duplicate);
+});
+
+it("requires a target for a scoped search", () => {
+  expect(() => new Registry({ entries: [] }).search({ scope: "atom" })).toThrow("target");
 });
 
 it("has no families for an empty registry", () => {

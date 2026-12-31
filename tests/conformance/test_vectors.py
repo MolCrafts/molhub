@@ -152,9 +152,9 @@ def _registry(name: str) -> Registry:
     return Registry.from_document(source["registry"])
 
 
-@pytest.mark.parametrize("case", _cases("family_versions.yaml"))
+@pytest.mark.parametrize("case", _cases("family_versions.yaml") + _cases("discovery.yaml"))
 def test_family_vectors(case: dict[str, Any]) -> None:
-    registry = _registry("family_versions.yaml")
+    registry = _registry(case["vector_file"])
     actual: object
     try:
         match case["action"]:
@@ -168,12 +168,16 @@ def test_family_vectors(case: dict[str, Any]) -> None:
             case "compare":
                 actual = asdict(registry.compare(case["left"], case["right"]))
             case "search":
-                actual = [entry.coordinate.canonical for entry in registry.search()]
+                actual = [
+                    entry.coordinate.canonical
+                    for entry in registry.search(**case.get("filters", {}))
+                ]
             case _:
                 pytest.fail(case["action"])
     except (InvalidCoordinate, UnknownArtifact, FamilyMismatch) as error:
         actual = {"error": error.code}
-    assert actual == case["expect"]
+    # Plain Python equality conflates true and 1.
+    assert json.dumps(actual, sort_keys=True) == json.dumps(case["expect"], sort_keys=True)
 
 
 class _VectorSource:
@@ -237,6 +241,7 @@ def test_fallback_vectors(case: dict[str, Any], tmp_path: Path) -> None:
 
 PINNED_COUNTS = {
     "authored.yaml": 31,
+    "discovery.yaml": 36,
     "family_versions.yaml": 31,
     "coordinate.yaml": 6,
     "digest.yaml": 4,

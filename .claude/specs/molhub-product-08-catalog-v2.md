@@ -127,7 +127,27 @@ Registry entry 仍对应一个不可变 coordinate。Catalog 在 read model 中�
   缺失侧为 null，从无到有 added，反向 removed，其余 changed。数组按原序整体比较，
   增删 role 保留完整 artifact。只读声明，不取文件。
 
+- 最后比较 profile。整体增删用 `["profile"]` 和完整对象。两侧都有时按 Unicode
+  code point 递归遍历对象的键并集，每个键占一个 path 段（含 hyperparameters
+  的原样键）。对象键序无关，数组仍整体保序，布尔、数字和字符串严格区分。
+
 ## Discovery contract
+
+SDK 与两个 CLI 的本地 search 已实现以下子集（Web 另验）：
+
+- 默认 `versions=all`，`head` 先取每族默认 head 再筛选。结果始终按完整坐标的
+  code point 升序，CLI `search --json` 输出坐标数组，空数组也是成功。
+- query 去首尾空白后按小写子串匹配，保留 DOI、license 等原字段，profile tags
+  包括所有字符串值（含嵌套声明，不含键、布尔或数字）。
+- kind、namespace、license、target 区分大小写精确匹配。target 默认跨两级，
+  可配 `scope=graph|atom`。所有条件取交集，source（小写 scheme，任一 locator）、
+  format（声明的 artifact format）、inspectable 必须在同一 role 上精确匹配。
+- inspectable 沿用 Web inspectability.ts。chgcar/cif/cube/dcd/extxyz/gro/lammps/
+  lammps-dump/mol2/pdb/poscar/sdf/trr/xtc/xyz 或 chemical/x-{cif,mdl-sdfile,pdb,xyz}
+  （忽略大小写）先检查 HTTP(S) source，无则 unsupported，有且大于 16 MiB 为
+  derived，否则 direct（含未知大小）。其余 mrec、psmiles-csv 或 application/
+  {gzip,x-tar,zip} 为 derived，其余 unsupported。不猜文件名，不请求文件。
+
 
 Explore 的 URL state 至少包括：
 
