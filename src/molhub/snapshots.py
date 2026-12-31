@@ -119,7 +119,9 @@ class Snapshots:
                 and current.metadata.revision == revision
                 and current.metadata.url == f"{self.origin}/snapshots/{revision}/registry.json"
             ):
-                return self._select(current)
+                return self._select(
+                    self.store.revalidate(current, self.origin + "/v1/SOURCE_REVISION", alias)
+                )
         base = f"{self.origin}/snapshots/{revision}/"
         if self.http.read(base + "SOURCE_REVISION", 128).commit() != revision:
             raise SnapshotError("revision_mismatch")

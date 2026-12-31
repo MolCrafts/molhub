@@ -925,3 +925,13 @@ class TestRegistryCommands:
     def test_invalid_pin(self):
         result = runner.invoke(app, ["registry", "update", "--revision", "../bad"])
         assert result.exit_code == 1 and "invalid_revision" in result.output
+
+    @pytest.mark.parametrize("flags", [[], ["--files"], ["--offline"], ["--files", "--offline"]])
+    def test_info_errors(self, idx, flags):
+        for name in ("missing", "missing@v1"):
+            result = runner.invoke(app, ["info", name, *flags, *idx])
+            assert result.exit_code == 1
+            assert "unknown_artifact" in result.output
+            assert "source=explicit" in result.output and "revision=" in result.output
+        result = runner.invoke(app, ["info", "bad@@v1", *flags, *idx])
+        assert result.exit_code == 1 and "invalid_coordinate" in result.output

@@ -183,9 +183,18 @@ alias，以保持预渲染页面与搜索结果一致。
 - GET /v1/SOURCE_REVISION 只使用同一 URL 的 ETag 或 Last-Modified。304 需要有效本地副本。
   pin 跳过 alias。以 40 位小写十六进制 commit 请求 immutable SOURCE_REVISION 和 JSON，
   核对声明后才接受。这只证明 origin 声明的身份。限制解码后 JSON 32 MiB、revision 128 B，
-  HTTPS 同源跳转（本地回环测试允许 HTTP），有界超时，最多一次临时失败重试。
+  HTTPS 同源跳转（本地回环测试允许 HTTP）。每个 GET 的 30 秒总时限包含跳转、
+  最多一次临时失败重试和 body。Python 和 Node 仅接受 identity 编码，其他编码返回
+  `registry_http_error`。普通更新即使 revision 不变也原子保存 alias 的新 validator，
+  保留 immutable JSON 的 ETag 和获取时间。
 - 要求 POSIX 同一文件系统的硬链接、符号链接与原子 rename。active 指向完整 generation，
-  根目录三个固定链接经 active 读取。读者只捕获一次指针。历史仅记录曾激活的 generation，
+  根目录三个固定链接经 active 读取。读者只捕获一次指针。每个 generation 先创建 pending 链接，再登记到该 revision
+  的历史目录。将 pending 原子改名为 active 的同时，该历史条目才可回滚。并发写者各自
+  使用唯一 generation，最后一步之后不再写历史。相同 pin 可复用已提交的 generation。
   保留全部已提交 revision，不扫描暂存目录。无法原子发布时显式失败。损坏时可离线回滚。
 - 错误码与本地验收数据见 spec/conformance/vectors/registry-snapshots.yaml。
   发布、真实旧版安装与 Web dispatch 待验收。
+
+Python snapshot() 直接产生仅含 entries 的规范 aggregate。Web、Node、浏览器和 Python
+读取同一文档。拒绝重复 YAML 坐标、非法整字段格式和已知平台的浮动 locator。
+两个 SDK 搜索包含 role 和 filename。默认 molhub:// 驱动使用 MOLHUB_SOURCE_BASE。

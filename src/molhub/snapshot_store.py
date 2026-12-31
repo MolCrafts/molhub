@@ -3,7 +3,7 @@
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -38,6 +38,7 @@ class Metadata:
 class Snapshot:
     registry: Registry
     metadata: Metadata
+    generation: str
 
 
 class SnapshotStore:
@@ -75,7 +76,7 @@ class SnapshotStore:
             raise SnapshotError("revision_mismatch")
         with document.open("rb") as stream:
             registry = Registry.from_bytes(stream.read(JSON_LIMIT + 1), official=True)
-        return Snapshot(registry, meta)
+        return Snapshot(registry, meta, generation)
 
     def current(self) -> Snapshot | None:
         try:
@@ -84,16 +85,49 @@ class SnapshotStore:
         except (OSError, ValueError, TypeError) as exc:
             raise SnapshotError("registry_store_error") from exc
 
-    def _remember(self, generation: str) -> None:
-        # Both links live at root so their relative targets are identical.
-        name = self.root / ("committed-" + generation[2:42])
+    def revalidate(self, current: Snapshot, alias: str, reply: Resource) -> Snapshot:
+        """Refresh only validators on the captured generation, never switch active."""
+        meta = replace(
+            current.metadata, alias=alias, alias_etag=reply.etag, alias_modified=reply.modified
+        )
+        if meta == current.metadata:
+            return current
+        directory = self.root / current.generation
         try:
-            name.symlink_to(generation)
-        except FileExistsError:
-            if (self._pointer(name.name) or "")[2:42] != generation[2:42]:
-                raise SnapshotError("registry_store_error", "Invalid history pointer")
+            temp = directory / uuid4().hex
+            with temp.open("x", encoding="utf-8") as stream:
+                json.dump(vars(meta), stream)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp, directory / "metadata.json")
+        except OSError as exc:
+            raise SnapshotError("registry_store_error") from exc
+        return replace(current, metadata=meta)
 
-    def _activate(self, generation: str) -> None:
+    def _history(self, revision: str) -> list[str]:
+        history = self.root / f"committed-{revision}"
+        if history.is_symlink():
+            raise SnapshotError("registry_store_error", "Invalid history directory")
+        try:
+            candidates = sorted(history.iterdir())
+        except FileNotFoundError:
+            return []
+        committed = []
+        for entry in candidates:
+            if (
+                not re.fullmatch(f"g-{revision}-[0-9a-f]{{32}}", entry.name)
+                or os.readlink(entry) != "../" + entry.name
+            ):
+                raise SnapshotError("registry_store_error", "Invalid history link")
+            # A history link is indexed only after pending exists. Its removal
+            # and switching active are the same rename, even with racing writers.
+            try:
+                (self.root / entry.name / "pending").lstat()
+            except FileNotFoundError:
+                committed.append(entry.name)
+        return committed
+
+    def _activate(self, generation: str, *, fresh: bool = False) -> None:
         for filename in ("current.json", "metadata.json", "SOURCE_REVISION"):
             link = self.root / filename
             try:
@@ -101,14 +135,18 @@ class SnapshotStore:
             except FileExistsError:
                 if os.readlink(link) != "active/" + filename:
                     raise SnapshotError("registry_store_error", "Invalid alias")
-        previous = self._pointer("active")
-        if previous:
-            self._remember(previous)
-        temp = self.root / ("pending-" + uuid4().hex)
-        temp.symlink_to(generation)
+        if fresh:
+            history = self.root / ("committed-" + generation[2:42])
+            history.mkdir(exist_ok=True)
+            if history.is_symlink():
+                raise SnapshotError("registry_store_error", "Invalid history directory")
+            temp = self.root / generation / "pending"
+            temp.symlink_to(generation)
+            (history / generation).symlink_to("../" + generation)
+        else:
+            temp = self.root / ("pending-" + uuid4().hex)
+            temp.symlink_to(generation)
         os.replace(temp, self.root / "active")
-        # A crash here still leaves active as evidence for the next writer.
-        self._remember(generation)
 
     def publish(self, raw: bytes, meta: Metadata) -> Snapshot:
         revision = Resource.revision(meta.revision)
@@ -116,6 +154,16 @@ class SnapshotStore:
         try:
             retained = self.root / "snapshots" / f"{revision}.json"
             retained.parent.mkdir(parents=True, exist_ok=True)
+            committed = self._history(revision)
+            if committed and meta.alias is None:
+                with retained.open("rb") as stream:
+                    if stream.read(len(raw) + 1) != raw:
+                        raise SnapshotError("revision_mismatch", "Conflicting immutable bytes")
+                for generation in committed:
+                    previous = self._read(generation)
+                    if previous.metadata.url == meta.url and previous.metadata.etag == meta.etag:
+                        self._activate(generation)
+                        return previous
             directory = self.root / f"g-{revision}-{uuid4().hex}"
             directory.mkdir()
             staged = directory / "current.json"
@@ -138,9 +186,9 @@ class SnapshotStore:
                         raise SnapshotError("revision_mismatch", "Conflicting immutable bytes")
                 staged.unlink()
                 os.link(retained, staged)
-            self._activate(directory.name)
-            return Snapshot(registry, meta)
-        except OSError as exc:
+            self._activate(directory.name, fresh=True)
+            return Snapshot(registry, meta, directory.name)
+        except (OSError, ValueError, TypeError) as exc:
             raise SnapshotError(
                 "registry_store_error", "POSIX links and atomic rename required"
             ) from exc
@@ -148,9 +196,10 @@ class SnapshotStore:
     def rollback(self, revision: str) -> Snapshot:
         Resource.revision(revision)
         try:
-            target = self._pointer("committed-" + revision) or self._pointer("active")
-            if not target or target[2:42] != revision:
+            committed = self._history(revision)
+            if not committed:
                 raise SnapshotError("revision_not_found")
+            target = committed[0]
             snapshot = self._read(target)
             self._activate(target)
             return snapshot

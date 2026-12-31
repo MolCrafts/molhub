@@ -3,7 +3,14 @@
 import { copyFile, mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 
-import { type ArtifactKind, FileStore, InvalidCoordinate, Molhub, SnapshotError } from "./node.js";
+import {
+  AllLocatorsFailed,
+  type ArtifactKind,
+  FileStore,
+  InvalidCoordinate,
+  Molhub,
+  SnapshotError,
+} from "./node.js";
 
 interface Arguments {
   readonly command: "search" | "info" | "fetch" | "registry";
@@ -22,7 +29,7 @@ interface Arguments {
 const USAGE = [
   "Usage (all commands accept --offline and --home path):",
   "  molhub-js registry status [--check]",
-  "  molhub-js registry update [--revision commit]  (requires MOLHUB_REGISTRY_ORIGIN)",
+  "  molhub-js registry update [--revision commit]  (requires MOLHUB_REGISTRY_ORIGIN, identity encoding)",
   "  molhub-js registry rollback <commit>",
   "  molhub-js search [query] [--kind dataset|model|plugin] [--registry snapshot.json]",
   "  molhub-js info <coordinate> [--files] [--registry snapshot.json]",
@@ -113,6 +120,7 @@ try {
     }
   }
 } catch (error) {
+  if (error instanceof AllLocatorsFailed) process.stderr.write("all_locators_failed: ");
   if (error instanceof InvalidCoordinate) process.stderr.write("invalid_coordinate: ");
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n\n${USAGE}\n`);
   process.exitCode = 1;

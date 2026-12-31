@@ -1,4 +1,4 @@
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, rs } from "@rstest/core";
@@ -29,20 +29,63 @@ const a = {
 };
 const b = { ...a, revision: "b".repeat(40) };
 
-it.each([true, false])("tests interruption after rename=%s", async (after) => {
-  const store = new SnapshotStore(home);
-  await store.publish(raw, a);
-  const interrupted = new SnapshotStore(home, async (src, dst) => {
-    if (after) await rename(src, dst);
-    throw new Error("crash");
-  });
-  await expect(interrupted.publish(raw, b)).rejects.toThrow("registry_store_error");
-  expect((await store.current())?.metadata).toEqual(after ? b : a);
-  if (!after) await expect(store.rollback(b.revision)).rejects.toThrow("revision_not_found");
-  else {
-    await store.rollback(a.revision);
+it.each([true, false])(
+  "distinguishes failed rename and death after commit, first=%s",
+  async (first) => {
+    const store = new SnapshotStore(home);
+    if (!first) await store.publish(raw, a);
+    const failed = new SnapshotStore(home, async () => {
+      throw new Error("rename failed");
+    });
+    await expect(failed.publish(raw, b)).rejects.toThrow("registry_store_error");
+    expect((await store.current())?.metadata ?? null).toEqual(first ? null : a);
+    await expect(store.rollback(b.revision)).rejects.toThrow("revision_not_found");
+
+    // Terminate the writer's continuation immediately after rename. No error
+    // or successful operation result is returned by the simulated dead process.
+    let committed!: () => void;
+    const death = new Promise<void>((resolve) => {
+      committed = resolve;
+    });
+    const interrupted = new SnapshotStore(home, async (src, dst) => {
+      await rename(src, dst);
+      committed();
+      await new Promise<void>(() => {});
+    });
+    await Promise.race([
+      death,
+      interrupted.publish(raw, b).then(() => {
+        throw new Error("writer survived");
+      }),
+    ]);
+    expect((await store.current())?.metadata).toEqual(b);
+    await store.publish(raw, a);
     expect((await store.rollback(b.revision)).metadata).toEqual(b);
-  }
+  },
+);
+
+it("refuses damaged history before switching live and fresh clients", async () => {
+  const store = new FileStore(home);
+  const hub = new Molhub({
+    store,
+    origin: "https://fixture.test",
+    fetch: async (url) => {
+      const path = String(url);
+      return new Response(path.endsWith("json") ? raw : path.split("/").at(-2));
+    },
+  });
+  const first = await hub.snapshots.update(a.revision);
+  const root = join(home, "registry");
+  const history = join(root, `committed-${b.revision}`);
+  await writeFile(history, "damaged");
+  await expect(hub.snapshots.update(b.revision)).rejects.toThrow("registry_store_error");
+  await rm(history);
+  await symlink(".", history);
+  await expect(hub.snapshots.update(b.revision)).rejects.toThrow("registry_store_error");
+  expect(await hub.snapshots.status()).toEqual(first);
+  expect(await new Molhub({ store }).snapshots.status()).toEqual(first);
+  expect(await hub.snapshots.update(a.revision)).toEqual(first);
+  expect((await readdir(root)).filter((name) => name.startsWith("g-"))).toHaveLength(1);
 });
 
 it("retains concurrent first publications and rejects conflicts", async () => {
@@ -138,11 +181,53 @@ it("does not keep failed URL lookups as selected snapshots", async () => {
   let calls = 0;
   const hub = new Molhub({
     registry: "https://fixture.test/catalog",
-    fetch: async () => (++calls === 1 ? new Response(null, { status: 503 }) : new Response(raw)),
+    fetch: async () => (++calls <= 2 ? new Response(null, { status: 503 }) : new Response(raw)),
   });
   await expect(hub.search()).rejects.toThrow("registry_http_error");
   expect((await hub.snapshots.status()).entry_count).toBeNull();
-  expect(calls).toBe(1);
-  expect(await hub.search()).toHaveLength(1);
   expect(calls).toBe(2);
+  expect(await hub.search()).toHaveLength(1);
+  expect(calls).toBe(3);
+});
+
+it.each([true, false])("uses one retry for transient failures, recovery=%s", async (recover) => {
+  for (const connection of [true, false]) {
+    let calls = 0;
+    const http = new SnapshotHTTP(async () => {
+      calls++;
+      if (calls === 2 && recover) return new Response("ok");
+      if (connection) throw new TypeError("connection failed");
+      return new Response(null, { status: 503 });
+    });
+    const read = http.read("https://fixture.test");
+    if (recover) expect(new TextDecoder().decode((await read).body ?? undefined)).toBe("ok");
+    else await expect(read).rejects.toThrow("registry_http_error");
+    expect(calls).toBe(2);
+  }
+});
+
+it("bounds progress across redirects, retries and body reads", async () => {
+  const signals = new Set<AbortSignal | null | undefined>();
+  let calls = 0;
+  const http = new SnapshotHTTP(
+    async (_, options) => {
+      signals.add(options?.signal);
+      calls++;
+      if (calls === 1) return Response.redirect("https://fixture.test/other");
+      if (calls === 2) return new Response(null, { status: 503 });
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array([1]));
+            options?.signal?.addEventListener("abort", () => controller.close());
+          },
+        }),
+      );
+    },
+    false,
+    60,
+  );
+  await expect(http.read("https://fixture.test")).rejects.toThrow("registry_timeout");
+  expect(calls).toBe(3);
+  expect(signals.size).toBe(1);
 });

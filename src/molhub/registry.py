@@ -118,13 +118,12 @@ class Registry:
         )
 
     def snapshot(self) -> dict[str, object]:
-        """JSON-serialisable aggregate for the frontend and other non-Python clients.
+        """Canonical entries-only aggregate for all clients.
 
         Built from :meth:`Manifest.to_entry`. The Web build calls this through
         the Python package — it does not walk a directory of YAML.
         """
         return {
-            "schema_version": 1,
             "entries": [manifest.to_entry() for manifest in self.search()],
         }
 
@@ -161,11 +160,10 @@ class Registry:
                 for role in roles
             ):
                 raise SnapshotError("invalid_registry", "Unsafe or unordered role")
-            for artifact in entry["artifacts"]:
-                if any(text != text.strip() for text in artifact["locators"]) or "\n" in (
-                    artifact["digest"] or ""
-                ):
-                    raise SnapshotError("invalid_registry", "Invalid locator or digest")
+            # Python regex $ also matches before a final LF. The JSON Schema
+            # patterns use ECMAScript anchors and dot excludes all line terminators.
+            if re.search(r"[\r\n\u2028\u2029]", entry["doi"] or ""):
+                raise SnapshotError("invalid_registry", "Invalid DOI")
             try:
                 # Aggregate fields are nullable. Authored artifacts omit absent values.
                 manifest = Manifest.from_mapping(
@@ -222,9 +220,14 @@ class Registry:
                     raise SnapshotError("registry_source_missing", str(path)) from exc
             source = RegistrySource.resolve(source)
         manifests = {}
+        paths = {}
         for path in source.manifest_paths():
             manifest = Manifest.from_path(path)
-            manifests[manifest.coordinate.canonical] = manifest
+            key = manifest.coordinate.canonical
+            if key in paths:
+                raise SnapshotError("duplicate_coordinate", f"{key} in {paths[key]} and {path}")
+            paths[key] = path
+            manifests[key] = manifest
         return cls(manifests)
 
     def get(self, coordinate: Coordinate | str) -> Manifest:
@@ -285,7 +288,7 @@ class Registry:
         Args:
             kind: Restrict to one artifact kind.
             query: Case-insensitive substring over coordinate, title,
-                description, DOI, license and declared targets.
+                description, DOI, license, targets, roles and filenames.
         """
         found = [
             manifest

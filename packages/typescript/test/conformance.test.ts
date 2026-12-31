@@ -48,8 +48,8 @@ const pinnedCounts: Record<string, number> = {
   "digest.yaml": 4,
   "fallback.yaml": 16,
   "manifest.yaml": 15,
-  "registry.yaml": 3,
-  "registry-snapshots.yaml": 10,
+  "registry.yaml": 5,
+  "registry-snapshots.yaml": 25,
 };
 const registered = new Map<string, string[]>();
 
@@ -206,6 +206,9 @@ describe("fallback conformance", () => {
       if (testCase.expect.error) {
         expect(testCase.expect.error).toBe("all_locators_failed");
         await expect(transfer).rejects.toThrow(AllLocatorsFailed);
+        await expect(
+          new Fetcher({ store, offline: true }).fetch(testCase.locators, key),
+        ).rejects.toThrow("offline_artifact");
         await expect(transfer).rejects.toMatchObject({
           reasons: testCase.locators.map((url: string) => [url, expect.any(Error)]),
         });
@@ -314,7 +317,15 @@ describe("snapshot aggregate conformance", () => {
           document.unknown = true;
           break;
         default:
-          throw new Error(item.name);
+          if (!item.entry && !item.artifact) throw new Error(item.name);
+          Object.assign(entries[0], item.entry);
+          Object.assign(artifacts[0], item.artifact);
+          if (!item.error) {
+            expect(new Registry(document).resolve("qm9@v2").artifacts[0]?.locators).toEqual(
+              item.artifact.locators,
+            );
+            return;
+          }
       }
       expect(() => new Registry(document)).toThrow(item.error);
     });

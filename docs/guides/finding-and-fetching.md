@@ -1,6 +1,8 @@
 # Finding and fetching
 
-Resolution and search are offline when using the built-in Python catalog.
+Resolution and search are offline with a local catalog. Search includes roles
+and filenames as well as coordinates, titles, descriptions, license, DOI and
+targets. For example, `molhub search weights` finds models declaring that role.
 
 <!-- test: exec -->
 ```python
@@ -67,7 +69,12 @@ molhub registry rollback "$good" --offline
 match the full lowercase 40-hex commit against `/snapshots/<commit>/SOURCE_REVISION`
 and validate the neighboring `registry.json`. This trusts the origin's declaration.
 Only HTTPS with same-origin redirects is accepted, except loopback HTTP for tests.
-Reads have timeouts, a 128-byte revision limit and a 32 MiB decoded JSON limit.
+Each GET has one 30-second deadline covering redirects, body reads and one
+retry for transient connection or HTTP failures. Serve identity encoding.
+Compressed responses fail with `registry_http_error`, even if the decoded JSON
+looks complete. Revision text is limited to 128 bytes and JSON to 32 MiB.
+After a pin, ordinary update saves the alias ETag or Last-Modified for the
+next conditional check even when the revision stays the same.
 Entries and roles must be ordered and unique. Roles are cache segments using
 ASCII letters, digits and `._@-`, excluding `.`, `..` and `__proto__`.
 
@@ -79,9 +86,15 @@ Construct another client to see another process's changes.
 
 If the alias is wrong, roll back locally to a retained revision or pin a known
 good commit. Restore the server alias only after checking both immutable files.
-All committed revisions are retained. Interrupted staging files are ignored.
+All committed revisions are retained. An identical pin can reuse its stored
+generation. A failed publication leaves the active revision unchanged.
+Interrupted staging files are ignored.
 For a damaged cache, roll back before updating or use a fresh home to start
-from the bundle. Artifact files remain separate under `files/`.
+from the bundle. Artifact files remain separate under `files/`. Both clients use
+`MOLHUB_SOURCE_BASE` for the default `molhub://` artifact mirror. An explicit
+source driver overrides that choice. A failed transfer cannot become an
+offline hit. A duplicate coordinate in a Python YAML directory reports
+`duplicate_coordinate` and both file paths.
 
 ## What is in there, before you read it
 

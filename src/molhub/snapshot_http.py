@@ -2,7 +2,9 @@
 
 import os
 import re
+from concurrent.futures import Future
 from dataclasses import dataclass
+from threading import Thread
 from time import monotonic
 from urllib.parse import urljoin, urlsplit
 
@@ -38,7 +40,10 @@ class Resource:
 class SnapshotHTTP:
     """Read only successful responses, following up to three same-origin redirects."""
 
-    def __init__(self, offline: bool = False, adapter: HTTPAdapter | None = None):
+    def __init__(
+        self, offline: bool = False, adapter: HTTPAdapter | None = None, *, timeout: float = 30
+    ):
+        self.timeout = timeout
         self.offline = offline
         self.adapter = adapter or HTTPAdapter()
 
@@ -52,6 +57,27 @@ class SnapshotHTTP:
     ) -> Resource:
         if self.offline or os.getenv("MOLHUB_OFFLINE") == "1":
             raise SnapshotError("offline_registry")
+        deadline = monotonic() + self.timeout
+        result: Future[Resource] = Future()
+
+        # requests' socket timeout resets on progress. Bound the caller even
+        # during DNS, response headers or a slowly filling read. The worker
+        # owns only transport state and can never publish a late response.
+        def receive() -> None:
+            try:
+                result.set_result(self._receive(url, limit, etag, modified, deadline))
+            except Exception as exc:
+                result.set_exception(exc)
+
+        Thread(target=receive, daemon=True).start()
+        try:
+            return result.result(timeout=max(0, deadline - monotonic()))
+        except TimeoutError as exc:
+            raise SnapshotError("registry_timeout") from exc
+
+    def _receive(
+        self, url: str, limit: int, etag: str | None, modified: str | None, deadline: float
+    ) -> Resource:
         headers = {"Accept-Encoding": "identity"}
         if etag:
             headers["If-None-Match"] = etag
@@ -66,8 +92,12 @@ class SnapshotHTTP:
                 )
             ):
                 raise SnapshotError("registry_http_error", "Expected HTTPS or loopback HTTP")
-            deadline = monotonic() + 30
-            for hop in range(4):
+            retried = False
+            hop = 0
+            while hop < 4:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise SnapshotError("registry_timeout")
                 # Session.send consumes redirect bodies even with allow_redirects=False.
                 request = requests.Request("GET", url, headers=headers).prepare()
                 target = urlsplit(request.url)
@@ -77,8 +107,23 @@ class SnapshotHTTP:
                     origin.port,
                 ):
                     raise SnapshotError("registry_http_error", "Unsafe redirect")
-                with self.adapter.send(request, stream=True, timeout=(5, 10)) as response:
+                try:
+                    response = self.adapter.send(
+                        request, stream=True, timeout=(min(5, remaining), min(10, remaining))
+                    )
+                except (requests.ConnectionError, requests.Timeout) as exc:
+                    if retried or isinstance(exc, requests.exceptions.SSLError):
+                        raise
+                    retried = True
+                    continue
+                with response:
+                    if monotonic() >= deadline:
+                        raise SnapshotError("registry_timeout")
+                    if response.status_code in {408, 429, 500, 502, 503, 504} and not retried:
+                        retried = True
+                        continue
                     if response.is_redirect:
+                        hop += 1
                         url = urljoin(url, response.headers["Location"])
                         headers = {"Accept-Encoding": "identity"}
                         continue
@@ -86,6 +131,11 @@ class SnapshotHTTP:
                         return Resource(None)
                     if response.status_code != 200:
                         raise SnapshotError("registry_http_error", f"HTTP {response.status_code}")
+                    if (
+                        response.headers.get("Content-Encoding", "identity").strip().lower()
+                        != "identity"
+                    ):
+                        raise SnapshotError("registry_http_error", "Expected identity encoding")
                     length = int(response.headers.get("Content-Length", -1))
                     if length > limit:
                         raise SnapshotError("registry_too_large")
@@ -96,11 +146,9 @@ class SnapshotHTTP:
                         if len(data) + len(chunk) > limit:
                             raise SnapshotError("registry_too_large")
                         data.extend(chunk)
-                    if (
-                        length >= 0
-                        and response.headers.get("Content-Encoding", "identity") == "identity"
-                        and len(data) != length
-                    ):
+                    if monotonic() >= deadline:
+                        raise SnapshotError("registry_timeout")
+                    if length >= 0 and len(data) != length:
                         raise SnapshotError("registry_truncated")
                     return Resource(
                         bytes(data),

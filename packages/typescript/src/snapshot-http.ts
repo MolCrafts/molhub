@@ -14,6 +14,7 @@ export class SnapshotHTTP {
   constructor(
     private readonly fetcher: typeof fetch = globalThis.fetch,
     private readonly offline = false,
+    private readonly timeoutMs = 30000,
   ) {}
 
   static revision(value: string) {
@@ -37,7 +38,32 @@ export class SnapshotHTTP {
   ): Promise<Resource> {
     if (this.offline || process.env.MOLHUB_OFFLINE === "1")
       throw new SnapshotError("offline_registry");
-    const signal = AbortSignal.timeout(30000);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timeout = new Promise<never>((_, reject) =>
+      controller.signal.addEventListener(
+        "abort",
+        () => reject(new SnapshotError("registry_timeout")),
+        { once: true },
+      ),
+    );
+    try {
+      return await Promise.race([
+        this.receive(url, limit, etag, modified, controller.signal),
+        timeout,
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async receive(
+    url: string,
+    limit: number,
+    etag: string | null,
+    modified: string | null,
+    signal: AbortSignal,
+  ): Promise<Resource> {
     let reading = false;
     try {
       const initial = new URL(url);
@@ -50,7 +76,10 @@ export class SnapshotHTTP {
       )
         throw new SnapshotError("registry_http_error", "Expected HTTPS or loopback HTTP");
       let target = initial;
-      for (let i = 0; i < 4; i++) {
+      let retried = false;
+      let i = 0;
+      while (i < 4) {
+        signal.throwIfAborted();
         if (target.origin !== initial.origin || target.username || target.password)
           throw new SnapshotError("registry_http_error", "Unsafe redirect");
         const headers = new Headers({ "Accept-Encoding": "identity" });
@@ -58,17 +87,44 @@ export class SnapshotHTTP {
           if (etag) headers.set("If-None-Match", etag);
           else if (modified) headers.set("If-Modified-Since", modified);
         }
-        const response = await this.fetcher(target.href, { headers, signal, redirect: "manual" });
+        let response: Response;
+        try {
+          response = await this.fetcher(target.href, { headers, signal, redirect: "manual" });
+        } catch (error) {
+          if (
+            retried ||
+            signal.aborted ||
+            !(
+              error instanceof TypeError ||
+              (error instanceof Error && error.name === "TimeoutError")
+            )
+          )
+            throw error;
+          retried = true;
+          continue;
+        }
         if (response.status !== 200) {
           await response.body?.cancel();
+          if (!retried && [408, 429, 500, 502, 503, 504].includes(response.status)) {
+            retried = true;
+            continue;
+          }
           if (i === 0 && response.status === 304 && (etag || modified))
             return { body: null, etag, modified };
           const location = response.headers.get("location");
           if ([301, 302, 303, 307, 308].includes(response.status) && location) {
+            i++;
             target = new URL(location, target);
             continue;
           }
           throw new SnapshotError("registry_http_error", `HTTP ${response.status}`);
+        }
+        if (
+          (response.headers.get("content-encoding") ?? "identity").trim().toLowerCase() !==
+          "identity"
+        ) {
+          await response.body?.cancel();
+          throw new SnapshotError("registry_http_error", "Expected identity encoding");
         }
         reading = true;
         const body = await new BoundedJsonReader(limit).bytes(response);

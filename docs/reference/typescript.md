@@ -31,3 +31,5 @@ Use `await hub.snapshots.status({check: true})`, `await hub.snapshots.update()`,
 Lifecycle and offline failures expose `SnapshotError.code`. See
 [registry snapshots](../guides/finding-and-fetching.md#registry-snapshots)
 for precedence, limits and recovery. Browser callers still supply a document or URL.
+The entries-only document from Python’s `molhub.snapshot()` works directly
+in both runtimes. Node registry servers must return identity encoding.

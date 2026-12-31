@@ -50,11 +50,15 @@ class TestSnapshotStore:
         def interrupt(src, dst):
             if after:
                 replace(src, dst)
-            raise OSError("crash")
+                raise SystemExit("process terminated")
+            raise OSError("rename failed")
 
         with monkeypatch.context() as patch:
             patch.setattr(os, "replace", interrupt)
-            with pytest.raises(SnapshotError, match="registry_store_error"):
+            with pytest.raises(
+                SystemExit if after else SnapshotError,
+                match="terminated" if after else "registry_store_error",
+            ):
                 store.publish(RAW, B)
         current = store.current()
         if after:
@@ -82,3 +86,31 @@ class TestSnapshotStore:
         assert store.current().metadata == B
         (tmp_path / "current.json").write_bytes(b"broken")
         assert store.rollback(A.revision).metadata == A
+
+    def test_history_write_failure_precedes_switch(self, tmp_path, monkeypatch):
+        store = SnapshotStore(tmp_path)
+        first = store.publish(RAW, A)
+        original = Path.symlink_to
+
+        def fail_history(path, target):
+            if path.parent.name.startswith("committed-"):
+                raise OSError("no space for history")
+            original(path, target)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "symlink_to", fail_history)
+            with pytest.raises(SnapshotError, match="registry_store_error"):
+                store.publish(RAW, B)
+        assert SnapshotStore(tmp_path).current().metadata == first.metadata
+        with pytest.raises(SnapshotError, match="revision_not_found"):
+            store.rollback(B.revision)
+
+    def test_invalid_history_and_repeated_pin(self, tmp_path):
+        store = SnapshotStore(tmp_path)
+        first = store.publish(RAW, A)
+        assert store.publish(RAW, A).generation == first.generation
+        assert len(list(tmp_path.glob("g-*"))) == 1
+        (tmp_path / f"committed-{B.revision}").symlink_to(".")
+        with pytest.raises(SnapshotError, match="registry_store_error"):
+            store.publish(RAW, B)
+        assert store.current().generation == first.generation

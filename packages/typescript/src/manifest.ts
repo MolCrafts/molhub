@@ -67,16 +67,22 @@ export class ManifestValidator {
       roles.add(artifact.role);
       for (const [locatorIndex, text] of artifact.locators.entries()) {
         issues.push(
-          ...this.locatorIssues(text, `/artifacts/${artifactIndex}/locators/${locatorIndex}`),
+          ...ManifestValidator.locatorIssues(
+            text,
+            `/artifacts/${artifactIndex}/locators/${locatorIndex}`,
+          ),
         );
       }
     }
     return issues.length === 0 ? { ok: true, value: document, issues: [] } : { ok: false, issues };
   }
 
-  private locatorIssues(text: string, path: string): ManifestIssue[] {
+  static locatorIssues(text: string, path: string, allowCustom = false): ManifestIssue[] {
+    if (text.trim() !== text || /[\r\n\u2028\u2029]/.test(text)) {
+      return [{ code: "schema", path, message: "Invalid locator whitespace." }];
+    }
     const locator = Locator.parse(text);
-    if (!SUPPORTED_SCHEMES.has(locator.scheme)) {
+    if (!allowCustom && !SUPPORTED_SCHEMES.has(locator.scheme)) {
       return [
         {
           code: "unknown_scheme",
@@ -86,8 +92,7 @@ export class ManifestValidator {
       ];
     }
     if (locator.scheme === "figshare") {
-      const parts = locator.path.split("/");
-      if (!/^v\d+$/.test(parts[1] ?? "")) {
+      if (!/^\d+\/v\d+\/.+$/.test(locator.path)) {
         return [
           {
             code: "unpinned_locator",
@@ -98,8 +103,7 @@ export class ManifestValidator {
       }
     }
     if (locator.scheme === "hf") {
-      const repo = locator.path.split("/")[1] ?? "";
-      const revision = repo.split("@", 2)[1];
+      const revision = /^[^/]+\/[^/@]+@([^/]+)\/.+$/.exec(locator.path)?.[1];
       if (!revision || !COMMIT.test(revision)) {
         return [
           {
@@ -110,21 +114,28 @@ export class ManifestValidator {
         ];
       }
     }
-    if (
-      (locator.scheme === "http" || locator.scheme === "https") &&
-      /github\.com|githubusercontent\.com|raw\.githubusercontent\.com/i.test(locator.path)
-    ) {
-      const url = new URL(locator.toString());
+    if (locator.scheme === "http" || locator.scheme === "https") {
+      let url: URL;
+      try {
+        url = new URL(locator.toString());
+      } catch {
+        return [{ code: "schema", path, message: "Invalid HTTP locator." }];
+      }
+      if (!/(^|\.)(github|githubusercontent)\.com$/i.test(url.hostname)) return [];
       const segments = url.pathname.split("/").filter(Boolean);
       // A GitHub Release asset is pinned by its tag (`releases/download/<tag>/`).
       // A branch name in that slot is still a moving ref.
       const releaseTag =
         segments[2] === "releases" && segments[3] === "download" ? segments[4] : undefined;
-      if (releaseTag && /\d/.test(releaseTag) && !/^(main|master|dev|head)$/i.test(releaseTag)) {
+      if (
+        releaseTag &&
+        segments.length > 5 &&
+        /\d/.test(releaseTag) &&
+        !/^(main|master|dev|head)$/i.test(releaseTag)
+      ) {
         return [];
       }
-      const marker = segments.findIndex((segment) => segment === "blob" || segment === "raw");
-      const revision = marker !== -1 ? segments[marker + 1] : segments[2];
+      const revision = segments[2] === "raw" || segments[2] === "blob" ? segments[3] : segments[2];
       if (!COMMIT.test(revision ?? "")) {
         return [
           {

@@ -316,4 +316,7 @@ With a configured origin, use `hub.snapshots.status(check=True)` or
 `update(revision)` to pin it or `rollback(revision)` to restore a local copy.
 An SDK origin overrides the environment. Catch `molhub.SnapshotError` and
 inspect `.code` for lifecycle and offline failures. `Registry.from_document`
-accepts the entries-only aggregate defined by the registry schema.
+accepts the entries-only aggregate returned by `molhub.snapshot()` or
+`Registry.snapshot()`. Pass the same document to Node or browser clients.
+Known platforms require pinned locators, including a versioned Figshare
+article, a Hugging Face commit and a GitHub commit or versioned release asset.

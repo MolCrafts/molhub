@@ -64,7 +64,7 @@ from molhub.loader import AmbiguousRevision, SplitTableUnavailable
 from molhub.loader.builder import DatasetBuilder
 from molhub.loader.info import ByteSize, DatasetInfo
 from molhub.loader.naming import DatasetName
-from molhub.manifest import InvalidManifest, Manifest
+from molhub.manifest import InvalidManifest
 from molhub.molhub import Molhub
 from molhub.registry import UnknownArtifact
 from molhub.snapshot_errors import SnapshotError
@@ -79,20 +79,16 @@ class _Commands(TyperGroup):
             return super().invoke(ctx)
         except (
             SnapshotError,
-            InvalidManifest,
             UnknownArtifact,
+            InvalidManifest,
             InvalidCoordinate,
             AmbiguousRevision,
         ) as exc:
-            if isinstance(exc, SnapshotError):
+            if isinstance(exc, (SnapshotError, UnknownArtifact)):
                 typer.echo(str(exc), err=True)
             else:
                 code = (
-                    "unknown_artifact"
-                    if isinstance(exc, UnknownArtifact)
-                    else "invalid_manifest"
-                    if isinstance(exc, InvalidManifest)
-                    else "invalid_coordinate"
+                    "invalid_manifest" if isinstance(exc, InvalidManifest) else "invalid_coordinate"
                 )
                 typer.echo(f"{code}: {exc}", err=True)
             raise typer.Exit(1) from exc
@@ -179,7 +175,9 @@ def registry_update(
     home: _HomeOption = None,
     offline: _Offline = False,
 ):
-    """Update from MOLHUB_REGISTRY_ORIGIN or pin a full commit with --revision."""
+    """Update from MOLHUB_REGISTRY_ORIGIN or pin a full commit with --revision.
+
+    The server must return identity encoding. Transient failures retry once."""
     _apply_home(home)
     typer.echo(json.dumps(_hub(ctx, registry, offline=offline).snapshots.update(revision)))
 
@@ -195,19 +193,6 @@ def registry_rollback(
     """Restore a committed revision locally, even offline."""
     _apply_home(home)
     typer.echo(json.dumps(_hub(ctx, registry, offline=offline).snapshots.rollback(revision)))
-
-
-def _resolve(hub: Molhub, coordinate: str) -> Manifest:
-    """Resolve, mapping the two user-facing failures onto exit code 1."""
-    try:
-        return hub.resolve(coordinate)
-    except (InvalidCoordinate, UnknownArtifact) as error:
-        typer.secho(
-            f"invalid_coordinate: {error}" if isinstance(error, InvalidCoordinate) else str(error),
-            fg=typer.colors.RED,
-            err=True,
-        )
-        raise typer.Exit(code=1) from error
 
 
 def _describe(hub: Molhub, name: str, home: Path | None) -> DatasetInfo:
@@ -236,8 +221,7 @@ def _describe(hub: Molhub, name: str, home: Path | None) -> DatasetInfo:
         The description — content only, and never a file role.
 
     Raises:
-        typer.Exit: With code 1 when the name is malformed, is not declared,
-            declares versions that do not order, takes its splits from a
+        typer.Exit: With code 1 when the dataset takes its splits from a
             derivation this machine has not built, has one that does not verify,
             or — for a dataset whose class owns its splits, and whose counts are
             therefore its own — cannot be read. Each of those is something the
@@ -251,20 +235,7 @@ def _describe(hub: Molhub, name: str, home: Path | None) -> DatasetInfo:
             home=home,
         )
         return builder.info
-    except (
-        InvalidCoordinate,
-        UnknownArtifact,
-        AmbiguousRevision,
-        SplitTableUnavailable,
-        ConveyorError,
-        SourceError,
-    ) as error:
-        if isinstance(error, UnknownArtifact):
-            status = hub.snapshots.status()
-            typer.echo(
-                f"unknown_artifact: source={status['source']} revision={status['revision']}",
-                err=True,
-            )
+    except (SplitTableUnavailable, ConveyorError, SourceError) as error:
         typer.secho(str(error), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from error
 
@@ -320,13 +291,20 @@ def info(
     """
     home = _apply_home(home)
     hub = _hub(ctx, registry, offline=offline)
-    if hub.offline or name.strip().startswith(("model:", "plugin:")) or (files and "@" in name):
-        key = (
-            name
-            if "@" in name or ":" in name
-            else DatasetName(name).resolve(hub.registry).canonical
-        )
-        manifest = _resolve(hub, key)
+    described = None
+    try:
+        if hub.offline or name.strip().startswith(("model:", "plugin:")) or (files and "@" in name):
+            key = name if "@" in name or ":" in name else DatasetName(name).resolve(hub.registry)
+        else:
+            described = _describe(hub, name, home)
+            key = described.coordinate
+        manifest = hub.registry.get(key)
+    except UnknownArtifact as exc:
+        status = hub.snapshots.status()
+        raise SnapshotError(
+            "unknown_artifact", f"{exc} source={status['source']} revision={status['revision']}"
+        ) from exc
+    if described is None:
         typer.echo(manifest.coordinate.canonical)
         typer.echo(f"  title      {manifest.title}")
         for label, value in (
@@ -343,9 +321,6 @@ def info(
             for feature in features:
                 typer.echo(f"  feature    {feature}  [{level}]")
     else:
-        described = _describe(hub, name, home)
-        manifest = _resolve(hub, described.coordinate.canonical)
-
         typer.echo(described.coordinate.canonical)
         typer.echo(f"  title      {manifest.title}")
         if described.description:
@@ -393,11 +368,11 @@ def fetch(
     """Download COORDINATE's files, checking any published size and digest."""
     home = _apply_home(home)
     hub = _hub(ctx, registry, offline=offline, home=home)
-    manifest = _resolve(hub, coordinate)
+    manifest = hub.resolve(coordinate)
     try:
         paths = hub.fetch(manifest.coordinate)
     except SourceError as error:
-        typer.secho(str(error), fg=typer.colors.RED, err=True)
+        typer.secho(f"all_locators_failed: {error}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from error
 
     for role, path in paths.items():

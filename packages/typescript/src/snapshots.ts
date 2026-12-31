@@ -125,7 +125,7 @@ export class Snapshots {
         current?.metadata.revision === revision &&
         current.metadata.url === `${this.origin}/snapshots/${revision}/registry.json`
       )
-        return this.select(current);
+        return this.select(await this.store.revalidate(current, url, alias));
     }
     const base = `${this.origin}/snapshots/${revision}/`;
     if (SnapshotHTTP.commit(await this.http.read(`${base}SOURCE_REVISION`, 128)) !== revision)

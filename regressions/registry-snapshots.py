@@ -1,5 +1,6 @@
 """Run after building the SDK. Only the loopback origin changes during this scenario."""
 
+import gzip
 import json
 import os
 import subprocess
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from molhub import Molhub, SnapshotError
+from molhub import Molhub, SnapshotError, snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 VECTORS = ROOT / "spec/conformance/vectors"
@@ -29,6 +30,9 @@ class Origin(BaseHTTPRequestHandler):
     revision = A
     fault = ""
     requests = []
+    alias_etag = None
+    modified = None
+    validators = []
 
     def log_message(self, *args):
         pass
@@ -40,13 +44,22 @@ class Origin(BaseHTTPRequestHandler):
         etag = '"json"'
         if self.path == "/v1/SOURCE_REVISION":
             etag = PIN["conditional"]["If-None-Match"] if self.revision == A else '"second"'
-            if validator == etag:
+            etag = self.alias_etag or etag
+            since = self.headers.get("If-Modified-Since")
+            self.validators.append((validator, since))
+            if self.modified:
+                etag = None
+            if (etag and validator == etag) or (self.modified and since == self.modified):
                 self.send_response(PIN["conditional"]["status"])
                 self.end_headers()
                 return
             data = (self.revision + "\n").encode()
         elif self.path == "/new.bin":
             data = PIN["offline_hit"].encode()
+            if fault == "short_artifact":
+                data = b"xx"
+            if fault == "empty_artifact":
+                data = b""
         elif self.path == f"/snapshots/{self.revision}/SOURCE_REVISION":
             data = (A if fault == "mismatch" else self.revision).encode()
             if fault == "streamed":
@@ -56,6 +69,15 @@ class Origin(BaseHTTPRequestHandler):
                 self.send_error(503)
                 return
             data = json.dumps(BASE if self.revision == A else SECOND).encode()
+            if fault in {"doi", "unpinned"}:
+                document = json.loads(data)
+                if fault == "doi":
+                    document["entries"][0]["doi"] += "\n"
+                else:
+                    document["entries"][0]["artifacts"][0]["locators"] = [
+                        "hf://team/qm9@main/qm9.xyz"
+                    ]
+                data = json.dumps(document).encode()
             if fault == "empty":
                 data = b'{"entries":[]}'
             if fault == "duplicate":
@@ -66,7 +88,13 @@ class Origin(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         self.send_response(200)
-        self.send_header("ETag", etag)
+        if etag:
+            self.send_header("ETag", etag)
+        else:
+            self.send_header("Last-Modified", self.modified)
+        if fault == "gzip" and self.path.endswith(".json"):
+            data = gzip.compress(data)[:-8]
+            self.send_header("Content-Encoding", "gzip")
         if fault != "streamed":
             length = len(data)
             if self.path.endswith(".json"):
@@ -146,6 +174,24 @@ def scenario(home, origin):
     os.environ.update(
         MOLHUB_HOME=str(home), MOLHUB_SOURCE_BASE=origin, MOLHUB_REGISTRY_ORIGIN=origin
     )
+    document = snapshot()
+    assert Molhub(document).registry.snapshot() == document
+    exported = home / "export.json"
+    exported.write_text(json.dumps(document))
+    run(
+        ["node", "--input-type=module", "-e"],
+        """
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {Molhub} from '@molcrafts/molhub/node'
+import {Molhub as Browser} from '@molcrafts/molhub'
+const registry=JSON.parse(readFileSync(process.argv[1],"utf8"))
+for(const hub of [new Molhub({registry}),new Browser({registry}),new Molhub()]){
+  assert.deepEqual(await hub.search(),registry.entries)
+}
+""",
+        str(exported),
+    )
     denied("fallback")
     assert "registry rollback" in run(NODE, "--help")
     old = Molhub()
@@ -190,6 +236,9 @@ def scenario(home, origin):
     for fault in (
         "status",
         "short",
+        "gzip",
+        "doi",
+        "unpinned",
         "declared",
         "streamed",
         "mismatch",
@@ -204,10 +253,27 @@ def scenario(home, origin):
             assert exc.code == ERROR[fault], (fault, exc)
         else:
             raise AssertionError(fault)
+        assert Molhub().snapshots.status() == first
         run(NODE, "registry", "update", "--revision", B, error=fault)
+        assert json.loads(run(NODE, "registry", "status")) == first
         assert Molhub().snapshots.status() == first
     Origin.fault = ""
     assert all(header is None for path, header in Origin.requests if path.startswith("/snapshots/"))
+    # A broken history entry must fail before either client reports B.
+    history = home / "registry" / f"committed-{B}"
+    history.write_text("damaged")
+    live = Molhub()
+    assert live.snapshots.status() == first
+    try:
+        live.snapshots.update(B)
+    except SnapshotError as exc:
+        assert exc.code == ERROR["interrupted"]
+    else:
+        raise AssertionError("history conflict accepted")
+    assert live.snapshots.status() == Molhub().snapshots.status() == first
+    run(NODE, "registry", "update", "--revision", B, error="interrupted")
+    assert json.loads(run(NODE, "registry", "status")) == first
+    history.unlink()
     second = json.loads(run(NODE, "registry", "update"))
     assert PIN["states"]["second"].items() <= second.items()
     assert old.snapshots.update() == second
@@ -220,21 +286,25 @@ def scenario(home, origin):
     denied("second")
     for client in (PY, NODE):
         assert "[weights] new.bin" in run(client, "info", NEW, "--files", "--offline")
+    expected_path = home / "files/model/acme/new@2/weights"
+    for fault in ("short_artifact", "empty_artifact"):
+        Origin.fault = fault
+        for client in (PY, NODE):
+            run(client, "fetch", NEW, error="bad_transfer")
+            assert not expected_path.exists()
+            run(client, "fetch", NEW, "--offline", error="miss")
+    Origin.fault = ""
+    before = Origin.requests.count(("/new.bin", None))
     payload = old.fetch(NEW)["weights"]
-    assert payload.read_text() == PIN["offline_hit"]
-    assert str(payload) in run(NODE, "fetch", NEW, "--offline")
+    assert payload == expected_path and payload.read_bytes() == PIN["offline_hit"].encode()
+    assert run(NODE, "fetch", NEW, "--offline").strip() == f"weights\t{payload}"
+    assert Origin.requests.count(("/new.bin", None)) == before + 1
     payload.unlink()
-    run(
-        ["node", "--input-type=module", "-e"],
-        """
-import {Molhub,Sources,MolhubSource} from '@molcrafts/molhub/node'
-const hub=new Molhub({sources:new Sources([new MolhubSource(process.env.MOLHUB_SOURCE_BASE)])})
-await hub.fetch(process.argv[1])
-""",
-        NEW,
-    )
-    assert old.fetch(NEW)["weights"].read_text() == PIN["offline_hit"]
-    assert Origin.requests.count(("/new.bin", None)) == 2
+    assert run(NODE, "fetch", NEW).strip() == f"weights\t{expected_path}"
+    assert expected_path.read_bytes() == PIN["offline_hit"].encode()
+    assert Origin.requests.count(("/new.bin", None)) == before + 2
+    assert Molhub(offline=True).fetch(NEW) == {"weights": expected_path}
+    assert Origin.requests.count(("/new.bin", None)) == before + 2
     local = home / "local.json"
     local.write_text(json.dumps(BASE))
     for client in (PY, NODE):
@@ -286,6 +356,28 @@ await hub.fetch(process.argv[1])
             (f"/snapshots/{B}/SOURCE_REVISION", None),
             (f"/snapshots/{B}/registry.json", None),
         ]
+    # Pin into a fresh cache, acquire and rotate alias validators without
+    # refetching JSON. The other SDK must see each change on disk.
+    for writer, reader in ((PY, NODE), (NODE, PY)):
+        isolated = {"MOLHUB_HOME": str(home / f"pin-{writer[0]}")}
+        pinned = json.loads(run(writer, "registry", "update", "--revision", B, **isolated))
+        for tag, modified in (
+            ('"fresh"', None),
+            ('"rotated"', None),
+            (None, "Wed, 21 Oct 2015 07:28:00 GMT"),
+        ):
+            Origin.alias_etag = tag
+            Origin.modified = modified
+            count = len(Origin.requests)
+            assert json.loads(run(writer, "registry", "update", **isolated)) == pinned
+            checked = json.loads(run(reader, "registry", "status", "--check", **isolated))
+            assert checked["current_revision"] == B and checked["update_available"] is False
+            assert Origin.validators[-1] == (tag, modified)
+            assert len(Origin.requests) == count + 2
+        other = origin.replace("127.0.0.1", "localhost")
+        run(reader, "registry", "status", "--check", MOLHUB_REGISTRY_ORIGIN=other, **isolated)
+        assert Origin.validators[-1] == (None, None)
+        Origin.alias_etag = Origin.modified = None
     # A retained document replaced independently of the generation is not trustworthy.
     retained = home / "registry" / "snapshots" / f"{A}.json"
     replacement = home / "other.json"

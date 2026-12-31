@@ -5,7 +5,7 @@ import type { ArtifactKind } from "./coordinate.js";
 import { Digest } from "./digest.js";
 import { SnapshotError, UnknownArtifact } from "./errors.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
-import { Locator } from "./locator.js";
+import { ManifestValidator } from "./manifest.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
 export interface SearchQuery {
@@ -70,8 +70,8 @@ export class Registry {
           throw new SnapshotError("invalid_registry", "Unsafe or unordered role");
         try {
           for (const text of artifact.locators) {
-            if (text.trim() !== text) throw new SnapshotError("invalid_registry");
-            Locator.parse(text);
+            if (ManifestValidator.locatorIssues(text, "", true).length)
+              throw new SnapshotError("invalid_registry");
           }
           if (artifact.digest) Digest.parse(artifact.digest);
         } catch {
@@ -107,9 +107,7 @@ export class Registry {
     const query = filters.query?.trim().toLowerCase();
     return this.entries
       .filter((entry) => filters.kind === undefined || entry.kind === filters.kind)
-      .filter((entry) => !query || searchable(entry).includes(query))
-      .slice()
-      .sort((left, right) => compare(left.coordinate, right.coordinate));
+      .filter((entry) => !query || searchable(entry).includes(query));
   }
 }
 
@@ -122,6 +120,7 @@ function searchable(entry: RegistryEntry): string {
     entry.doi ?? "",
     ...entry.targets.graph_level,
     ...entry.targets.atom_level,
+    ...entry.artifacts.flatMap((artifact) => [artifact.role, artifact.filename]),
   ]
     .join("\n")
     .toLowerCase();

@@ -39,6 +39,10 @@ failures:
   declared: registry_too_large
   streamed: registry_too_large
   short: registry_truncated
+  gzip: registry_http_error
+  unpinned: invalid_registry
+  doi: invalid_registry
+  bad_transfer: all_locators_failed
   malformed: invalid_registry
   duplicate: duplicate_coordinate
   traversal: invalid_revision
@@ -60,3 +64,25 @@ cases:
   - {name: bad_locator, error: invalid_registry}
   - {name: bad_digest, error: invalid_registry}
   - {name: extra_field, error: invalid_registry}
+  - {name: doi_final_lf, entry: {doi: "10.0000/qm9\n"}, error: invalid_registry}
+  - {name: doi_separator, entry: {doi: "10.0000/qm\u20289"}, error: invalid_registry}
+  - {name: version_final_lf, entry: {version: "v2\n"}, error: invalid_registry}
+  - {name: format_final_lf, artifact: {format: "extxyz\n"}, error: invalid_registry}
+  - {name: media_final_lf, artifact: {media_type: "chemical/x-xyz\n"}, error: invalid_registry}
+  - {name: digest_final_lf, artifact: {digest: "md5:0123456789abcdef0123456789abcdef\n"}, error: invalid_registry}
+  - {name: locator_final_lf, artifact: {locators: ["zenodo://2/qm9.xyz\n"]}, error: invalid_registry}
+  - {name: locator_separator, artifact: {locators: ["zenodo://2/qm\u20299.xyz"]}, error: invalid_registry}
+  - {name: figshare_missing_version, artifact: {locators: ["figshare://123/qm9.xyz"]}, error: invalid_registry}
+  - {name: hf_missing_revision, artifact: {locators: ["hf://team/qm9/qm9.xyz"]}, error: invalid_registry}
+  - {name: hf_branch, artifact: {locators: ["hf://team/qm9@main/qm9.xyz"]}, error: invalid_registry}
+  - {name: github_branch, artifact: {locators: ["https://github.com/team/qm9/raw/master/qm9.xyz"]}, error: invalid_registry}
+  - {name: github_raw, artifact: {locators: ["https://raw.githubusercontent.com/team/qm9/latest/qm9.xyz"]}, error: invalid_registry}
+  - {name: github_release, artifact: {locators: ["https://github.com/team/qm9/releases/download/main/qm9.xyz"]}, error: invalid_registry}
+  - name: pinned_and_custom
+    artifact:
+      locators:
+        - figshare://123/v2/qm9.xyz
+        - hf://team/qm9@0123456789abcdef0123456789abcdef01234567/qm9.xyz
+        - https://raw.githubusercontent.com/team/qm9/0123456789abcdef0123456789abcdef01234567/qm9.xyz
+        - https://github.com/team/qm9/releases/download/v1.2/qm9.xyz
+        - third-party://fixture/qm9.xyz

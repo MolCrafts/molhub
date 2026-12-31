@@ -233,3 +233,16 @@ class TestManifestSearchMatching:
 
     def test_does_not_match_unrelated_text(self, manifest):
         assert not manifest.matches("revmd17")
+
+
+@pytest.mark.parametrize(
+    "locator",
+    [
+        "hf://team/qm9@main/file",
+        "figshare://12/file",
+        "https://github.com/team/qm9/blob/master/file",
+    ],
+)
+def test_authored_locator_requires_a_pin(locator):
+    with pytest.raises(InvalidManifest, match="Pin"):
+        Manifest.from_yaml(manifest_yaml().replace("fake://main", locator))

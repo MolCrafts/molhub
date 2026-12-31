@@ -113,5 +113,5 @@ def artifacts(name: str | None = None) -> dict[str, Artifact] | dict[str, dict[s
 
 
 def snapshot() -> dict[str, object]:
-    """Aggregate registry document for the Web build and other non-Python clients."""
+    """Canonical entries-only registry accepted by Python, Node and the browser."""
     return Registry.builtin().snapshot()

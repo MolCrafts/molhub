@@ -123,7 +123,7 @@ class Molhub:
         Args:
             kind: Restrict to ``dataset``, ``model``, or ``plugin``.
             query: Case-insensitive substring over coordinate, title,
-                description and declared targets.
+                description, license, DOI, targets, roles and filenames.
         """
         return self.registry.search(kind=kind, query=query)
 

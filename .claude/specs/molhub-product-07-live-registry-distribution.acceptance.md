@@ -62,3 +62,6 @@ resolve cached/bundled coordinate，并确认错误信息能区分“本地没�
 `tests/test_snapshot_store.py` 和 `packages/typescript/test/snapshots.test.ts` 覆盖并发和
 切换前后中断。ac-005 的 official 通道在本地验证。ac-004 只演示客户端不重建时新增条目可用，
 正式旧发行包、生产发布和 Web dispatch 仍待验收。
+
+本地回归还检查缺 trailer 的 gzip、pin 后跨客户端 validator 更新、已损坏历史、普通 Node CLI
+冷缓存下载及 Python 离线命中。两个 conformance runner 将实际注册用例与独立计数和文件列表核对。

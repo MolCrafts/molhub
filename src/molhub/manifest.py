@@ -45,6 +45,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -101,6 +102,42 @@ class Artifact:
     digest: Digest | None = None
     size: int | None = None
 
+    @staticmethod
+    def _locator(text: str) -> Locator:
+        """Apply the platform pin rules at admission, leaving custom schemes opaque."""
+        if text.strip() != text or re.search(r"[\r\n\u2028\u2029]", text):
+            raise InvalidManifest("Invalid locator whitespace")
+        try:
+            locator = Locator.parse(text)
+        except SourceError as exc:
+            raise InvalidManifest("Invalid locator") from exc
+        path = locator.path
+        commit = r"[0-9a-fA-F]{7,64}"
+        if locator.scheme == "figshare":
+            if not re.fullmatch(r"[0-9]+/v[0-9]+/.+", path):
+                raise InvalidManifest("Pin Figshare as article/vN/file")
+        elif locator.scheme == "hf":
+            if not re.fullmatch(rf"[^/]+/[^/@]+@{commit}/.+", path):
+                raise InvalidManifest("Pin Hugging Face to a commit")
+        elif locator.scheme in {"http", "https"}:
+            try:
+                url = urlsplit(text)
+                host = url.hostname or ""
+            except ValueError as exc:
+                raise InvalidManifest("Invalid HTTP locator") from exc
+            if re.search(r"(?:^|\.)(?:github|githubusercontent)\.com$", host):
+                parts = [part for part in url.path.split("/") if part]
+                if (
+                    parts[2:4] == ["releases", "download"]
+                    and len(parts) > 5
+                    and re.search("[0-9]", parts[4])
+                ):
+                    return locator
+                index = 3 if parts[2:3] in (["blob"], ["raw"]) else 2
+                if len(parts) <= index or not re.fullmatch(commit, parts[index]):
+                    raise InvalidManifest("Pin GitHub to a commit or versioned release")
+        return locator
+
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any], *, where: str) -> "Artifact":
         """Build an artifact from one entry of a manifest's ``artifacts`` list.
@@ -127,7 +164,7 @@ class Artifact:
             raise InvalidManifest(f"{scope} expects 'locators' to be a list.")
         if not raw_locators:
             raise InvalidManifest(f"{scope} lists no locators.")
-        locators = tuple(Locator.parse(str(entry)) for entry in raw_locators)
+        locators = tuple(cls._locator(str(entry)) for entry in raw_locators)
 
         try:
             size = RemoteFile.require_size(data["size"]) if "size" in data else None
@@ -383,6 +420,8 @@ class Manifest:
                 self.doi or "",
                 *self.targets.graph_level,
                 *self.targets.atom_level,
+                *self.artifacts,
+                *(artifact.filename for artifact in self.artifacts.values()),
             ]
         ).lower()
         return needle in haystack

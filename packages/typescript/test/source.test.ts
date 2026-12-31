@@ -1,6 +1,6 @@
-import { describe, expect, it } from "@rstest/core";
+import { describe, expect, it, rs } from "@rstest/core";
 import { Locator } from "../src/locator.js";
-import { FigshareSource, ZenodoSource } from "../src/source.js";
+import { FigshareSource, MolhubSource, Sources, ZenodoSource } from "../src/source.js";
 
 const file = {
   key: "ids",
@@ -61,3 +61,19 @@ for (const [Driver, url] of [
     });
   });
 }
+
+it("uses the configured MolHub mirror only for the default source", async () => {
+  rs.stubEnv("MOLHUB_SOURCE_BASE", "https://mirror.test");
+  try {
+    const locator = Locator.parse("molhub://weights");
+    const explicit = new Sources([new MolhubSource("https://explicit.test")]);
+    expect((await Sources.defaults().for(locator).resolve(locator))[0]?.url).toBe(
+      "https://mirror.test/weights",
+    );
+    expect((await explicit.for(locator).resolve(locator))[0]?.url).toBe(
+      "https://explicit.test/weights",
+    );
+  } finally {
+    rs.unstubAllEnvs();
+  }
+});
