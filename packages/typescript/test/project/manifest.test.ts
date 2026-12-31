@@ -58,3 +58,14 @@ it("round-trips explicit selections from async metadata", async () => {
 it("rejects an unpaired surrogate in edit arguments", () => {
   expect(() => ProjectManifest.empty().add("qm9@v2", ["\ud800"])).toThrow("invalid_project");
 });
+
+it("detaches pending and explicit selections", () => {
+  const draft = ProjectManifest.empty().add("qm9@v2", ["main"]).add("qm9@v3");
+  const view = draft.selections;
+  view.get("dataset:molcrafts/qm9@v2")?.push("other");
+  view.clear();
+  expect([...draft.selections]).toEqual([
+    ["dataset:molcrafts/qm9@v2", ["main"]],
+    ["dataset:molcrafts/qm9@v3", null],
+  ]);
+});

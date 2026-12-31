@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import fs, { open, readFile, rm } from "node:fs/promises";
+import fs, { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { ProjectManifest } from "./manifest.js";
 import { ProjectError } from "./toml.js";
@@ -41,7 +41,7 @@ export class AtomicFile {
   async publish(text: string, create: boolean): Promise<void> {
     const temp = `${this.path}.${randomUUID()}.tmp`;
     try {
-      const file = await open(temp, "wx", 0o600);
+      const file = await fs.open(temp, "wx", 0o600);
       try {
         try {
           await file.writeFile(text, "utf8");

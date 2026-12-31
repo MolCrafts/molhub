@@ -6,6 +6,16 @@ from molhub.project.manifest import ProjectError, ProjectManifest
 
 
 class TestProjectManifest:
+    def test_draft_views_are_detached(self):
+        draft = ProjectManifest().add("qm9@v2", ["main"]).add("qm9@v3")
+        view = draft.selections
+        view["dataset:molcrafts/qm9@v2"].append("other")
+        view.clear()
+        assert draft.selections == {
+            "dataset:molcrafts/qm9@v2": ["main"],
+            "dataset:molcrafts/qm9@v3": None,
+        }
+
     def test_resolution_freezes_roles(self):
         draft = ProjectManifest().add("qm9@v2")
         with pytest.raises(ProjectError, match="invalid_project"):

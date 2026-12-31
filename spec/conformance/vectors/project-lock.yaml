@@ -161,6 +161,7 @@ status:
   lock_present: true
   registry_available: true
   locked_revision: null
+  revision_changed: true
   available_revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   added: []
   removed: []
@@ -373,3 +374,38 @@ cases:
   action: interrupt
   after: true
   error: project_io_error
+- name: hook in parameters
+  action: parse
+  old: token_count
+  new: on_load
+  error: unsafe_lock
+- name: undeclared plugin execution
+  action: parse
+  old: activation
+  new: entry_points
+  error: unsafe_lock
+- name: cloud credentials
+  action: parse
+  old: activation
+  new: aws_secret_access_key
+  error: unsafe_lock
+- name: encoded path
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"filename":"%2e%2e%2fsecret"'
+  error: unsafe_lock
+- name: missing profile discriminator
+  action: parse
+  old: '"kind":"model","outputs"'
+  new: '"outputs"'
+  error: invalid_lock
+- name: closed envelope
+  action: parse
+  old: '"schema_version":1'
+  new: '"schema_version":1,"out":true'
+  error: invalid_lock
+- name: bad cache segment
+  action: parse
+  old: '"role":"config"'
+  new: '"role":"con/fig"'
+  error: unsafe_lock

@@ -344,7 +344,9 @@ execution hooks and local paths out of metadata. Plugin declarations stay inert.
 
 `status` reports JSON without network requests. Check `intent_present`,
 `lock_present`, `registry_available`, `locked_revision` and `available_revision`
-first. Arrays list `added`, `removed`, `roles_changed`, `unresolved` (roles
+first. `revision_changed` compares the two revision values, including transitions
+to or from `null`. It is `null` if the lock or registry is unavailable.
+Arrays list `added`, `removed`, `roles_changed`, `unresolved` (roles
 awaiting expansion), `missing` pins, pins with `missing_roles` and `drift`.
 An unloaded remote registry gives unavailable metadata and no inferred missing
 pins. `cache` lists paths relative to the cache root (`--home` overrides it)

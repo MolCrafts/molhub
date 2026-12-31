@@ -72,7 +72,8 @@ def workflow(root, command, url):
         if error:
             assert result.returncode != 0, result
             if structured:
-                assert json.loads(result.stderr) == {"error": error}, result
+                expected = json.dumps({"error": error}, separators=(",", ":")) + "\n"
+                assert result.stderr == expected.encode(), result
             else:
                 assert result.stderr.startswith(error.encode()), result
             assert before == (
@@ -98,7 +99,8 @@ def workflow(root, command, url):
     run("lock", "--offline")
     assert lock.stat().st_mtime_ns == stamp
     assert run("status") == DATA["status"]
-    assert not run("status", "--registry", url)["registry_available"]
+    unloaded = run("status", "--registry", url)
+    assert not unloaded["registry_available"] and unloaded["revision_changed"] is None
     cached = home / DATA["status"]["cache"][0]["path"]
     cached.parent.mkdir(parents=True)
     cached.write_bytes(b"bad")
@@ -112,7 +114,9 @@ def workflow(root, command, url):
     run("lock", "--refresh")
     refreshed = DATA["golden"].replace('"source_revision":null', f'"source_revision":"{REVISION}"')
     assert lock.read_bytes() == refreshed.encode()
-    assert run("status", *flags)["available_revision"] is None
+    assert run("status")["revision_changed"] is False
+    explicit = run("status", *flags)
+    assert explicit["available_revision"] is None and explicit["revision_changed"]
     for defect, code in [
         ("profile", "invalid_profile"),
         ("checkpoint", "invalid_profile"),

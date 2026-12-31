@@ -61,6 +61,9 @@ class ProjectStatus:
             "registry_available": lookup is not None,
             "locked_revision": doc["registry"]["source_revision"] if doc else None,
             "available_revision": revision,
+            "revision_changed": doc["registry"]["source_revision"] != revision
+            if doc and lookup
+            else None,
             "added": sorted(wanted.keys() - locked.keys()),
             "removed": sorted(locked.keys() - wanted.keys()) if intent else [],
             "roles_changed": changed,

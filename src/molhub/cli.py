@@ -336,14 +336,12 @@ _JsonOption = Annotated[bool, typer.Option("--json", help="Emit structured JSON.
 
 
 def _project_failure(exc: ProjectError | SnapshotError | InvalidManifest, structured: bool):
-    typer.echo(
-        json.dumps({"error": exc.code})
-        if structured
-        else f"{exc.code}: {exc}"
-        if isinstance(exc, InvalidManifest)
-        else str(exc),
-        err=True,
-    )
+    message = str(exc)
+    if structured:
+        message = json.dumps({"error": exc.code}, separators=(",", ":"))
+    elif isinstance(exc, InvalidManifest):
+        message = f"{exc.code}: {exc}"
+    typer.echo(message, err=True)
 
 
 @app.command()

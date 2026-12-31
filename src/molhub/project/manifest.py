@@ -24,25 +24,6 @@ class _Selection:
     expand: bool
 
     @staticmethod
-    def pin(text: str, *, stored: bool = False) -> str:
-        try:
-            pin = Coordinate.parse(text)
-        except InvalidCoordinate as error:
-            raise ProjectError("invalid_coordinate", text) from error
-        version = pin.version.lower()
-        if (
-            (stored and text != pin.canonical)
-            or not text.isascii()
-            or any("\x1c" <= c <= "\x1f" for c in text)
-            or "\n" in pin.canonical
-            or version == "latest"
-            or ".." in version
-            or "x" in version.split(".")
-        ):
-            raise ProjectError("invalid_coordinate", text)
-        return pin.canonical
-
-    @staticmethod
     def check_shape(roles: Sequence[str] | None) -> None:
         if roles is not None and (
             not isinstance(roles, (list, tuple))
@@ -78,6 +59,26 @@ class ProjectManifest:
     _items: tuple[_Selection, ...] = ()
     _resolved: bool = True
 
+    @staticmethod
+    def pin(text: str, *, stored: bool = False) -> str:
+        """Validate a project pin, requiring canonical form in stored documents."""
+        try:
+            pin = Coordinate.parse(text)
+        except InvalidCoordinate as error:
+            raise ProjectError("invalid_coordinate", text) from error
+        version = pin.version.lower()
+        if (
+            (stored and text != pin.canonical)
+            or not text.isascii()
+            or any("\x1c" <= c <= "\x1f" for c in text)
+            or "\n" in pin.canonical
+            or version == "latest"
+            or ".." in version
+            or "x" in version.split(".")
+        ):
+            raise ProjectError("invalid_coordinate", text)
+        return pin.canonical
+
     @classmethod
     def parse(cls, text: str) -> "ProjectManifest":
         """Parse the shared TOML subset without consulting a registry."""
@@ -104,7 +105,7 @@ class ProjectManifest:
             _Selection.check_shape(row.get("roles"))
         items = {}
         for row in rows:
-            pin = _Selection.pin(row["coordinate"], stored=True)
+            pin = ProjectManifest.pin(row["coordinate"], stored=True)
             if pin in items:
                 raise ProjectError("duplicate_coordinate", pin)
             items[pin] = _Selection.selected(pin, row.get("roles"))
@@ -113,7 +114,7 @@ class ProjectManifest:
     def add(self, coordinate: str, roles: Sequence[str] | None = None) -> "ProjectManifest":
         """Union selected roles, or request all roles at the next resolution."""
         _Selection.check_shape(roles)
-        pin = _Selection.pin(coordinate)
+        pin = ProjectManifest.pin(coordinate)
         new = _Selection.selected(pin, roles)
         items = {item.coordinate: item for item in self._items}
         if old := items.get(pin):
@@ -123,7 +124,7 @@ class ProjectManifest:
 
     def remove(self, coordinate: str) -> "ProjectManifest":
         """Drop one pin, including a pin no longer in the registry."""
-        pin = _Selection.pin(coordinate)
+        pin = ProjectManifest.pin(coordinate)
         kept = tuple(item for item in self._items if item.coordinate != pin)
         if len(kept) == len(self._items):
             raise ProjectError("entry_missing", pin)
@@ -148,8 +149,6 @@ class ProjectManifest:
             roles = available if item.expand else item.roles
             items.append(_Selection(item.coordinate, roles, False))
         return ProjectManifest(tuple(items))
-
-    pin = staticmethod(_Selection.pin)
 
     @property
     def selections(self) -> dict[str, list[str] | None]:

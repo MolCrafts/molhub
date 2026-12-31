@@ -11,12 +11,12 @@ criteria:
     summary: "Lockfile 可重复生成"
     type: conformance
     pass_when: "相同 intent + registry revision 在 Python 与 Node 产生 byte-identical stable JSON，artifact/role/locator ordering 固定"
-    status: pending
+    status: passed
   - id: ac-003
     summary: "Lock evidence 不发明 artifact digest"
     type: data
     pass_when: "lock 只复制 registry published digest/size；metadata hash 名称与 artifact digest 明确区分，缺 digest 的 artifact 仍保持缺失"
-    status: pending
+    status: passed
   - id: ac-004
     summary: "Lock 可在 registry 离线时 sync"
     type: runtime
@@ -31,7 +31,7 @@ criteria:
     summary: "Registry drift 被识别而非静默刷新"
     type: integrity
     pass_when: "相同 coordinate manifest evidence 改变时 hard error 并保留旧 lock；revision 改变但内容相同只在显式 refresh 时产生可审查 diff"
-    status: pending
+    status: passed
   - id: ac-007
     summary: "Citation 离线且可追溯"
     type: runtime
@@ -46,7 +46,7 @@ criteria:
     summary: "项目文件写入可恢复"
     type: runtime
     pass_when: "init/add/remove/lock 使用原子写入；process interruption 保留原文件或完整新文件"
-    status: pending
+    status: passed
 out_of_scope:
   - "环境包管理器"
   - "训练/工作流执行"
@@ -65,4 +65,9 @@ ac-001 已由两端的 `spec/conformance/vectors/project_intent.yaml`、独立�
 `regressions/pin-project-intent.py` 和本地双 CLI 用例 `regressions/project-intent.py` 验证。
 ac-009 的 intent 部分已覆盖 init/add/remove。同目录发布前后注入故障见
 `tests/test_project/test_file.py` 与 `packages/typescript/test/project/file.test.ts`。
-lock 写入仍待实现与验证。
+ac-002、ac-003、ac-006 与 ac-009 的 lock 部分由
+`spec/conformance/vectors/project-lock.yaml`、独立校验
+`regressions/pin-project-lock.py` 和双 CLI 用例 `regressions/project-lock.py` 验证。
+两端 conformance 在替换前后注入故障，临时文件写入失败见
+`tests/test_project/test_locker.py` 和 `packages/typescript/test/project/locker.test.ts`。
+ac-008 已覆盖 lock 解析与发布前检查，sync 写入范围仍待验证。

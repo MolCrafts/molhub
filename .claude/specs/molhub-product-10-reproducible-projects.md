@@ -112,9 +112,14 @@ Phase 1 实现 intent、lock 和离线 status。当前封闭格式见
   unknown_artifact / unknown_role，验证完整候选，再比较所有保留项 manifest
   的规范字节。结构、重复键、非法证据为 invalid_lock，危险值为 unsafe_lock。
   禁止绝对路径、非单段文件名、不安全缓存名或冲突、凭据及签名链接、
-  认证和执行钩子字段（含参数表）。plugin.entry_points 仅作声明，永不执行。
+  认证和执行钩子字段（含参数表）。按键名小写去标点识别 api_token、on_load、
+  post_install 等保留名，允许 token_count 和 activation 等科学参数。对 URL 解码
+  检查凭据和签名。禁止保留设备名、尾点或尾空格、locator 首尾空白和控制字符。
+  plugin.entry_points 仅作声明，永不执行。先拒绝非法 UTF-8 和重复键，随后
+  检查安全性和 schema，再验证 pin、角色、checkpoint 引用和 cache 路径。
 - status 只读 JSON。intent_present、lock_present、registry_available 独立表示可用性。
-  locked_revision、available_revision 未知为 null。added、removed、roles_changed、
+  locked_revision、available_revision 未知为 null。revision_changed 比较这两个值，
+  缺 lock 或本地 registry 时为 null。added、removed、roles_changed、
   unresolved、missing、missing_roles、drift 按坐标排序。缺 intent 不推断删除，
   无本地 registry 不推断缺项，不能展开的角色记 unresolved。cache 按锁定选择列出
   相对路径及 missing / size_mismatch / present，不验证 digest。lock 无 intent 报
@@ -187,10 +192,10 @@ drift、sync plan 和 errors。
 
 ## Delivery phases
 
-### Phase 1 — Contract and deterministic lock
+### Phase 1 — Contract and deterministic lock（已验证）
 
 - language-neutral intent/lock schema；
-- Python project primitives + CLI init/add/remove/lock/status；
+- Python 与 Node project primitives + CLI init/add/remove/lock/status；
 - deterministic and drift fixtures。
 
 ### Phase 2 — Sync and verify
@@ -201,8 +206,8 @@ drift、sync plan 和 errors。
 
 ### Phase 3 — Node parity and citation
 
-- Node SDK/CLI parity；
-- cross-language byte-identical locks；
+- Node SDK/CLI parity（intent、lock、status 已验证）；
+- cross-language byte-identical locks（已验证）；
 - BibTeX/CSL/plain citation；
 - docs example from empty directory to offline reproduced cache。
 

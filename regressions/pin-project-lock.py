@@ -4,6 +4,7 @@ import json
 import subprocess
 import tomllib
 from pathlib import Path
+from urllib.parse import unquote
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -107,10 +108,16 @@ def violation(text):
             names
         ):
             return "invalid_lock"
-        if {"api_token", "post_install"} & profile.get("hyperparameters", {}).keys():
+        if {
+            "api_token",
+            "post_install",
+            "entry_points",
+            "aws_secret_access_key",
+            "on_load",
+        } & profile.get("hyperparameters", {}).keys():
             return "unsafe_lock"
         for file in entry["artifacts"]:
-            if any(c in file[k] for k in ("filename", "role") for c in "/\\:"):
+            if any(c in unquote(file[k]) for k in ("filename", "role") for c in "/\\:"):
                 return "unsafe_lock"
             for url in file["locators"]:
                 if "@" in url or "?" in url or url != url.strip():
@@ -147,6 +154,7 @@ def check(case, doc):
                 registry_available=True,
                 locked_revision=None,
                 available_revision="a" * 40,
+                revision_changed=True,
                 added=[],
                 removed=[],
                 roles_changed=[],

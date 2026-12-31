@@ -59,6 +59,7 @@ export class ProjectStatus {
       registry_available: !!lookup,
       locked_revision: doc?.registry.source_revision ?? null,
       available_revision: revision,
+      revision_changed: doc && lookup ? doc.registry.source_revision !== revision : null,
       added,
       removed,
       roles_changed,

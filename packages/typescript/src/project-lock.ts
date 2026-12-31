@@ -18,8 +18,11 @@ export interface LockDocument {
   artifacts: { coordinate: string; selected_roles: string[]; manifest: Evidence }[];
 }
 const valid = validate as ValidateFunction<LockDocument>;
+// Match normalized field names without rejecting token_count or activation.
 const secret =
-  /^(?:[a-z0-9]*(?:accesstoken|authtoken|apikey|password|credentials?|secretaccesskey|clientsecret)|(?:access|auth|api|refresh|bearer|hf|github|private|session|download|registry)?token|(?:api|private|access|secret|ssh)key|(?:client|aws|api)?secret|password|passwd|credentials?|authorization|cookie|signature|signedurl|(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell)?(?:hook|script|command)s?|exec(?:ute|utable)?|shell|entrypoint|(?:pre|post)(?:install|load|download|fetch|sync)|trustremotecode|remotecode)$/;
+  /^(?:[a-z0-9]*(?:accesstoken|authtoken|apikey|password|credentials?|secretaccesskey|clientsecret)|(?:access|auth|api|refresh|bearer|hf|github|private|session|download|registry)?token|(?:api|private|access|secret|ssh)key|(?:client|aws|api)?secret|passwd|authorization|cookie|signature|signedurl)$/;
+const hook =
+  /^(?:(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell)?(?:hook|script|command)s?|exec(?:ute|utable)?|shell|entrypoint|(?:pre|post|on)(?:install|load|download|fetch|sync)|trustremotecode|remotecode|pythoncode|cmd)$/;
 const localPath = /^(?:[/\\]|[a-zA-Z]:[/\\]|~[/\\])|(?:^|[/\\])\.\.(?:[/\\]|$)/;
 const auth =
   /:\/\/[^/\s?#]*@|(?:^|\s)bearer\s+\S|(?:^|[?&;#\s])(?:[^=&\s]*(?:token|signature|credential|secret|password|api[_-]?key)|sig|key|auth|awsaccesskeyid|policy|key-pair-id)=/i;
@@ -37,7 +40,11 @@ export function canonicalJson(value: unknown): string {
 }
 
 function decode(value: string) {
-  return decodeURIComponent(value.replace(/%(?![a-f0-9]{2})/gi, "%25"));
+  try {
+    return decodeURIComponent(value.replace(/%(?![a-f0-9]{2})/gi, "%25"));
+  } catch {
+    throw new ProjectError("invalid_lock");
+  }
 }
 
 function check(value: unknown): void {
@@ -52,14 +59,25 @@ function check(value: unknown): void {
       if (typeof key !== "string" || !field?.enumerable || !("value" in field))
         throw new ProjectError("invalid_lock");
       check(key);
-      if (secret.test(key.toLowerCase().replace(/[^a-z0-9]/g, "")))
+      const name = key.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (
+        secret.test(name) ||
+        hook.test(name) ||
+        (name === "entrypoints" && !(key === "entry_points" && Array.isArray(field.value)))
+      )
         throw new ProjectError("unsafe_lock");
       check(field.value);
     }
   } else if (typeof value === "string") {
     if (/\p{Cs}/u.test(value)) throw new ProjectError("invalid_lock");
     const text = decode(value);
-    if (localPath.test(text) || auth.test(text) || text.includes("\0") || /^file:/i.test(text))
+    if (
+      localPath.test(text) ||
+      auth.test(text) ||
+      /-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----/.test(text) ||
+      text.includes("\0") ||
+      /^file:/i.test(text)
+    )
       throw new ProjectError("unsafe_lock");
   } else if (value !== null && typeof value !== "boolean" && !Number.isFinite(value))
     throw new ProjectError("invalid_lock");
@@ -72,6 +90,7 @@ export class ProjectLock {
     try {
       check(document);
       if (!valid(document)) throw new ProjectError("invalid_lock");
+      // Registry admission requires every role to survive cache normalization verbatim.
       const paths = new Set<string>();
       const entries = document.artifacts.map(({ coordinate, selected_roles, manifest }) => {
         ProjectManifest.pin(coordinate, true);
@@ -142,22 +161,22 @@ export class ProjectLock {
     lookup: (pin: string) => RegistryEntry | undefined,
     revision: string | null,
   ) {
-    const evidence = new Map<string, Evidence>();
+    const evidence = new Map<string, RegistryEntry>();
     const resolved = await intent.resolve((pin) => {
       const entry = lookup(pin);
       if (!entry) return;
-      check(entry);
-      evidence.set(pin, ProjectLock.project(structuredClone(entry)));
+      evidence.set(pin, entry);
       return entry.artifacts.map((a) => a.role);
     });
     return new ProjectLock({
       schema_version: 1,
       registry: { schema: REGISTRY_SCHEMA.$id, source_revision: revision },
-      artifacts: resolved.entries.map(({ coordinate, roles }) => ({
-        coordinate,
-        selected_roles: roles,
-        manifest: evidence.get(coordinate),
-      })),
+      artifacts: resolved.entries.map(({ coordinate, roles }) => {
+        const entry = evidence.get(coordinate);
+        if (!entry) throw new ProjectError("unknown_artifact", coordinate);
+        check(entry);
+        return { coordinate, selected_roles: roles, manifest: ProjectLock.project(entry) };
+      }),
     });
   }
 

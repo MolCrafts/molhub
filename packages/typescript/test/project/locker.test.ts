@@ -23,3 +23,35 @@ it("never publishes after a failed initial link", async () => {
     await fs.rm(directory, { recursive: true });
   }
 });
+
+it("removes a partially written temporary lock without changing the previous lock", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "partial-"));
+  const locker = new ProjectLocker(directory);
+  await locker.intent.init();
+  const snapshots = { selected: Promise.resolve({ registry: {}, metadata: null }) } as Pick<
+    Snapshots,
+    "selected"
+  >;
+  const original = (await locker.lock(snapshots)).toJson();
+  const open = fs.open;
+  const spy = rstest.spyOn(fs, "open").mockImplementation(async (file, flags, mode) => {
+    const handle = await open(file, flags, mode);
+    rstest.spyOn(handle, "writeFile").mockImplementation(async () => {
+      await handle.write("partial");
+      throw new Error("disk full");
+    });
+    return handle;
+  });
+  try {
+    const revised = {
+      selected: Promise.resolve({ registry: {}, metadata: { revision: "b".repeat(40) } }),
+    } as Pick<Snapshots, "selected">;
+    await expect(locker.lock(revised, { refresh: true })).rejects.toThrow("project_io_error");
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(await fs.readFile(locker.path, "utf8")).toBe(original);
+    expect((await fs.readdir(directory)).sort()).toEqual(["molhub.lock", "molhub.toml"]);
+  } finally {
+    spy.mockRestore();
+    await fs.rm(directory, { recursive: true });
+  }
+});

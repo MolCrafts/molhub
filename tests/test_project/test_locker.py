@@ -31,3 +31,29 @@ class TestProjectLocker:
         with pytest.raises(ProjectError, match="invalid_lock"):
             locker.lock(object())
         assert locker.path.read_bytes() == b"\xff"
+
+    def test_interrupted_partial_write(self, tmp_path, monkeypatch):
+        from tempfile import NamedTemporaryFile
+
+        locker = ProjectLocker(tmp_path)
+        locker.intent.init()
+        snapshots = Mock()
+        snapshots.status.return_value = {"revision": None}
+        original = locker.lock(snapshots).to_json()
+        snapshots.status.return_value = {"revision": "b" * 40}
+
+        def partial(**kwargs):
+            temp = NamedTemporaryFile(**kwargs)
+
+            def interrupt(data):
+                temp.file.write(data[:5])
+                raise OSError("disk full")
+
+            temp.write = interrupt
+            return temp
+
+        monkeypatch.setattr("molhub.project.file.NamedTemporaryFile", partial)
+        with pytest.raises(ProjectError, match="project_io_error"):
+            locker.lock(snapshots, refresh=True)
+        assert locker.path.read_text() == original
+        assert set(tmp_path.iterdir()) == {locker.path, locker.intent.path}

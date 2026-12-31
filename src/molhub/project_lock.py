@@ -7,6 +7,7 @@ import math
 import re
 from collections.abc import Callable
 from copy import deepcopy
+from decimal import Decimal
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -21,8 +22,17 @@ from molhub.project.manifest import ProjectError, ProjectManifest
 from molhub.registry import Registry
 from molhub.snapshot_errors import SnapshotError
 
+# Match normalized field names, not substrings such as token_count or activation.
 _SECRET = re.compile(
-    r"[a-z0-9]*(?:accesstoken|authtoken|apikey|password|credentials?|secretaccesskey|clientsecret)|(?:access|auth|api|refresh|bearer|hf|github|private|session|download|registry)?token|(?:api|private|access|secret|ssh)key|(?:client|aws|api)?secret|password|passwd|credentials?|authorization|cookie|signature|signedurl|(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell)?(?:hook|script|command)s?|exec(?:ute|utable)?|shell|entrypoint|(?:pre|post)(?:install|load|download|fetch|sync)|trustremotecode|remotecode"
+    r"[a-z0-9]*(?:accesstoken|authtoken|apikey|password|credentials?|secretaccesskey|clientsecret)"
+    r"|(?:access|auth|api|refresh|bearer|hf|github|private|session|download|registry)?token"
+    r"|(?:api|private|access|secret|ssh)key|(?:client|aws|api)?secret"
+    r"|passwd|authorization|cookie|signature|signedurl"
+)
+_HOOK = re.compile(
+    r"(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell)?"
+    r"(?:hook|script|command)s?|exec(?:ute|utable)?|shell|entrypoint"
+    r"|(?:pre|post|on)(?:install|load|download|fetch|sync)|trustremotecode|remotecode|pythoncode|cmd"
 )
 _PATH = re.compile(r"^(?:[/\\]|[a-zA-Z]:[/\\]|~[/\\])|(?:^|[/\\])\.\.(?:[/\\]|$)")
 _AUTH = re.compile(
@@ -50,8 +60,6 @@ class LockJson:
             return digits.removesuffix(".0")
         power = int(exponent)
         if -6 <= power < 21:
-            from decimal import Decimal
-
             return format(Decimal(repr(value)), "f")
         return f"{digits}e{power:+d}"
 
@@ -76,7 +84,15 @@ class LockJson:
                 if not isinstance(key, str):
                     raise ProjectError("invalid_lock")
                 cls.check(key)
-                if _SECRET.fullmatch(re.sub("[^a-z0-9]", "", key.lower())):
+                field = re.sub("[^a-z0-9]", "", key.lower())
+                if (
+                    _SECRET.fullmatch(field)
+                    or _HOOK.fullmatch(field)
+                    or (
+                        field == "entrypoints"
+                        and not (key == "entry_points" and isinstance(item, list))
+                    )
+                ):
                     raise ProjectError("unsafe_lock")
                 cls.check(item)
         elif isinstance(value, list):
@@ -88,6 +104,7 @@ class LockJson:
             if (
                 _PATH.search(text)
                 or _AUTH.search(text)
+                or re.search(r"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----", text)
                 or "\0" in text
                 or text.lower().startswith("file:")
             ):
@@ -131,6 +148,8 @@ class ProjectLock:
                 prefix = Coordinate.parse(pin).cache_path()
                 for file in manifest["artifacts"]:
                     file.setdefault("digest", None)
+                    # Registry admission restricts roles to segments that the
+                    # shared cache preserves verbatim. No lossy alias is valid.
                     key = prefix + "/" + file["role"]
                     if key in paths:
                         raise ProjectError("invalid_lock")
@@ -194,13 +213,13 @@ class ProjectLock:
         revision: str | None,
     ) -> ProjectLock:
         """Resolve one selected registry without fetching any artifact."""
-        evidence = {}
+        evidence: dict[str, dict[str, Any]] = {}
 
         def roles(pin: str):
             entry = lookup(pin)
             if entry is None:
                 return None
-            evidence[pin] = cls.project(entry)
+            evidence[pin] = entry
             return [a["role"] for a in entry["artifacts"]]
 
         selections = intent.resolve(roles).selections
@@ -209,7 +228,11 @@ class ProjectLock:
                 "schema_version": 1,
                 "registry": {"schema": Registry.schema_id(), "source_revision": revision},
                 "artifacts": [
-                    {"coordinate": pin, "selected_roles": names, "manifest": evidence[pin]}
+                    {
+                        "coordinate": pin,
+                        "selected_roles": names,
+                        "manifest": cls.project(evidence[pin]),
+                    }
                     for pin, names in selections.items()
                 ],
             }
