@@ -18,20 +18,35 @@ class ManifestLoader(yaml.SafeLoader):
     _special = re.compile(r"[+-]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)")
 
     def compose_mapping_node(self, anchor: str | None) -> yaml.MappingNode:
-        # Composition visits each definition once. Later merge expansion can
-        # revisit an alias after inherited and overriding keys have been combined.
+        # Composition visits each definition once, before aliases are expanded.
         node = super().compose_mapping_node(anchor)
-        seen = set()
-        for key, _ in node.value:
-            if not isinstance(key, yaml.ScalarNode) or key.tag not in (
-                self.DEFAULT_SCALAR_TAG,
-                "tag:yaml.org,2002:merge",
-            ):
-                raise yaml.YAMLError(f"Manifest keys must be strings at {key.start_mark}")
-            name = "<<" if key.tag == "tag:yaml.org,2002:merge" else key.value
-            if name in seen:
-                raise yaml.YAMLError(f"duplicate key {name!r} at {key.start_mark}")
-            seen.add(name)
+        explicit = {}
+        merge = None
+        for key, value in node.value:
+            if key.tag == "tag:yaml.org,2002:merge":
+                if merge is not None:
+                    raise yaml.YAMLError(f"duplicate key '<<' at {key.start_mark}")
+                merge = value
+                continue
+            if not isinstance(key, yaml.ScalarNode) or key.tag != self.DEFAULT_SCALAR_TAG:
+                raise yaml.YAMLError(
+                    f"Manifest keys must be strings. Found a non-string key at {key.start_mark}"
+                )
+            if key.value in explicit:
+                raise yaml.YAMLError(f"duplicate key {key.value!r} at {key.start_mark}")
+            explicit[key.value] = (key, value)
+
+        if merge is not None:
+            # PyYAML flattening deduplicates key nodes by identity. A repeated
+            # alias can then lose precedence to an intervening override.
+            # Each composed source already contains its effective string keys.
+            sources = merge.value if isinstance(merge, yaml.SequenceNode) else [merge]
+            for source in sources:
+                if not isinstance(source, yaml.MappingNode):
+                    raise yaml.YAMLError(f"expected a mapping for merging at {source.start_mark}")
+                for key, value in source.value:
+                    explicit.setdefault(key.value, (key, value))
+            node.value = list(explicit.values())
         return node
 
     def resolve(self, kind: Any, value: Any, implicit: Any) -> str:
@@ -49,9 +64,10 @@ class ManifestLoader(yaml.SafeLoader):
             return self.DEFAULT_SCALAR_TAG
         return super().resolve(kind, value, implicit)
 
-    def construct_scalar(self, node: yaml.ScalarNode) -> str:
-        """Validate explicit tags before PyYAML's YAML 1.1 constructors see them."""
-        value = super().construct_scalar(node)
+    def compose_scalar_node(self, anchor: str | None) -> yaml.ScalarNode:
+        """Validate every scalar before a merge can discard an overridden default."""
+        node = super().compose_scalar_node(anchor)
+        value = node.value
         tag = node.tag.removeprefix("tag:yaml.org,2002:")
         if tag == "int" and (self._decimal.fullmatch(value) or self._based.fullmatch(value)):
             # The inherited constructor treats a leading zero as octal.
@@ -60,18 +76,19 @@ class ManifestLoader(yaml.SafeLoader):
                 float(number)
             except OverflowError as error:
                 raise yaml.YAMLError(f"!!int overflow at {node.start_mark}") from error
-            return str(number)
+            node.value = str(number)
+            return node
         if tag == "float":
             if self._special.fullmatch(value):
-                return value
+                return node
             if self._real.fullmatch(value):
                 if not math.isfinite(float(value)):
                     raise yaml.YAMLError(f"!!float overflow at {node.start_mark}")
-                return value
+                return node
         elif tag == "bool" and self._boolean.fullmatch(value):
-            return value
+            return node
         elif tag == "null" and self._null.fullmatch(value):
-            return value
+            return node
         elif tag in ("str", "merge"):
-            return value
+            return node
         raise yaml.YAMLError(f"invalid !!{tag} scalar at {node.start_mark}")

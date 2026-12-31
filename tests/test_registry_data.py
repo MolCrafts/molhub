@@ -41,8 +41,13 @@ class TestBuiltinCatalogIsUsable:
         assert len(Molhub()) >= 1
 
     def test_snapshot_lists_every_catalog_entry(self):
+        import jsonschema
+
         registry = Registry.builtin()
         document = snapshot()
+
+        schema = Path(__file__).resolve().parents[1] / "spec" / "registry.schema.yaml"
+        jsonschema.Draft202012Validator(yaml.safe_load(schema.read_text())).validate(document)
         assert set(document) == {"entries"}
         assert Molhub(document).registry.snapshot() == document
         assert len(document["entries"]) == len(registry)

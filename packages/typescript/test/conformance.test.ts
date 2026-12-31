@@ -17,6 +17,7 @@ import {
   FileStore,
   InvalidCoordinate,
   InvalidDigest,
+  InvalidManifest,
   ManifestValidator,
   type MolhubRegistry,
   ProjectError,
@@ -39,6 +40,14 @@ afterEach(async () => {
   );
 });
 
+const registered: string[] = [];
+
+function register(file: string, name: string, body: () => void | Promise<void>): void {
+  const id = `${file}:${name}`;
+  it(id, body);
+  registered.push(id);
+}
+
 function vector(name: string): VectorCase {
   return yaml.load(requireText(path.join(vectorRoot, name))) as VectorCase;
 }
@@ -49,6 +58,13 @@ function requireText(file: string): string {
   return fs.readFileSync(file, "utf8");
 }
 
+function cases(name: string): VectorCase[] {
+  return vector(name).cases;
+}
+
+const inventory: string[] = JSON.parse(
+  requireText(path.join(vectorRoot, "../required-cases.json")),
+);
 const pinnedCounts: Record<string, number> = {
   "authored.yaml": 31,
   "cache_layout.yaml": 4,
@@ -56,34 +72,22 @@ const pinnedCounts: Record<string, number> = {
   "digest.yaml": 4,
   "fallback.yaml": 16,
   "family_versions.yaml": 31,
-  "manifest.yaml": 15,
-  "registry.yaml": 5,
+  "manifest.yaml": 49,
+  "registry.yaml": 10,
   "registry-snapshots.yaml": 25,
   "http-locators.yaml": 32,
   "project_intent.yaml": 39,
 };
-const registered = new Map<string, string[]>();
 
-function cases(file: string): VectorCase[] {
-  return vector(file).cases.map((row: VectorCase) => ({ ...row, file }));
-}
-
-function register(row: VectorCase, check: () => void | Promise<void>) {
-  it(`${row.file}:${row.name}`, check);
-  const names = registered.get(row.file) ?? [];
-  names.push(row.name);
-  registered.set(row.file, names);
-}
-
-function checkCoverage(file: string, corpus: string[], tests: string[]) {
-  expect(corpus.length, file).toBe(pinnedCounts[file]);
-  expect(new Set(corpus).size, file).toBe(corpus.length);
-  expect(tests, file).toEqual(corpus);
+function checkCoverage(corpus: string[], tests: string[]) {
+  expect([...corpus].sort()).toEqual(inventory);
+  expect(new Set(corpus).size).toBe(corpus.length);
+  expect(tests).toEqual(corpus);
 }
 
 describe("coordinate conformance", () => {
   for (const testCase of cases("coordinate.yaml")) {
-    register(testCase, () => {
+    register("coordinate.yaml", testCase.name, () => {
       const expected = testCase.expect;
       if (expected.error) {
         expect(expected.error).toBe("invalid_coordinate");
@@ -106,7 +110,7 @@ describe("coordinate conformance", () => {
 
 describe("digest conformance", () => {
   for (const testCase of cases("digest.yaml")) {
-    register(testCase, async () => {
+    register("digest.yaml", testCase.name, async () => {
       const expected = testCase.expect;
       if (expected.error) {
         expect(expected.error).toBe("invalid_digest");
@@ -124,7 +128,7 @@ describe("digest conformance", () => {
 
 describe("cache-layout conformance", () => {
   for (const testCase of cases("cache_layout.yaml")) {
-    register(testCase, async () => {
+    register("cache_layout.yaml", testCase.name, async () => {
       const root = await temporaryDirectory();
       const relative = path
         .relative(root, new FileStore(root).pathFor(testCase.key))
@@ -138,17 +142,26 @@ describe("cache-layout conformance", () => {
 describe("manifest conformance", () => {
   const validator = new ManifestValidator();
   for (const testCase of cases("manifest.yaml")) {
-    register(testCase, () => {
+    register("manifest.yaml", testCase.name, () => {
       const result = validator.validate(testCase.document);
       if (testCase.expect.valid) {
         expect(result.ok).toBe(true);
+        if (!result.ok) throw new Error("Expected a valid manifest.");
+        const entry = toRegistryEntry(result.value);
+        expect(entry.coordinate).toBe(testCase.expect.coordinate);
+        expect("profile" in entry).toBe("profile" in testCase.expect);
+        expect(entry.profile).toStrictEqual(testCase.expect.profile);
+        expect(result.value.profile).toStrictEqual(testCase.expect.profile);
+        expect(yaml.load(serializeManifest(result.value))).toStrictEqual(testCase.document);
         return;
       }
       expect(result.ok).toBe(false);
       if (result.ok) throw new Error("Expected invalid manifest.");
       const stableCode = result.issues.some((issue) => issue.code === "duplicate_role")
         ? "duplicate_role"
-        : "invalid_manifest";
+        : result.issues.some((issue) => issue.code === "invalid_profile")
+          ? "invalid_profile"
+          : "invalid_manifest";
       expect(stableCode).toBe(testCase.expect.error);
     });
   }
@@ -157,7 +170,7 @@ describe("manifest conformance", () => {
 describe("authored YAML conformance", () => {
   const validator = new ManifestValidator();
   for (const item of cases("authored.yaml")) {
-    register(item, () => {
+    register("authored.yaml", item.name, () => {
       let document: unknown;
       try {
         document = ManifestValidator.parseYaml(item.yaml);
@@ -187,9 +200,26 @@ describe("registry conformance", () => {
   const document = vector("registry.yaml");
   const registry = new Registry(document.registry as MolhubRegistry);
   for (const testCase of cases("registry.yaml")) {
-    register(testCase, () => {
+    register("registry.yaml", testCase.name, () => {
+      if (testCase.action === "reject") {
+        const entries = (document.registry as MolhubRegistry).entries.map((entry) =>
+          entry.kind === "model" ? { ...entry, profile: testCase.profile } : entry,
+        );
+        try {
+          new Registry({ entries });
+        } catch (error) {
+          expect(error).toBeInstanceOf(InvalidManifest);
+          if (!(error instanceof InvalidManifest)) throw error;
+          expect(error.code).toBe(testCase.expect.error);
+          expect(error.message).toContain("/profile");
+          return;
+        }
+        throw new Error("Expected registry rejection.");
+      }
       if (testCase.action === "resolve") {
-        expect(registry.resolve(testCase.coordinate).coordinate).toBe(testCase.expect.coordinate);
+        const entry = registry.resolve(testCase.coordinate);
+        expect(entry.coordinate).toBe(testCase.expect.coordinate);
+        expect(entry.profile).toStrictEqual(testCase.expect.profile);
         return;
       }
       expect(testCase.action).toBe("search");
@@ -203,7 +233,7 @@ describe("family conformance", () => {
   const document = vector("family_versions.yaml");
   const registry = new Registry(document.registry as MolhubRegistry);
   for (const c of cases("family_versions.yaml")) {
-    register(c, () => {
+    register("family_versions.yaml", c.name, () => {
       let actual: unknown;
       try {
         switch (c.action) {
@@ -243,7 +273,7 @@ describe("family conformance", () => {
 
 describe("fallback conformance", () => {
   for (const testCase of cases("fallback.yaml")) {
-    register(testCase, async () => {
+    register("fallback.yaml", testCase.name, async () => {
       const root = await temporaryDirectory();
       const store = new FileStore(root);
       const key = "dataset/molcrafts/example@v1/main";
@@ -314,29 +344,24 @@ describe("fallback conformance", () => {
 
 it("collects every language-neutral vector case", async () => {
   const names = (await readdir(vectorRoot)).filter((name) => name.endsWith(".yaml"));
-  const required = JSON.parse(requireText(path.join(vectorRoot, "../required-cases.json")));
-  const expected = names.flatMap((file) => cases(file).map((item) => `${file}:${item.name}`));
-  expect(expected).toEqual(expect.arrayContaining(required));
-  expect(Object.keys(pinnedCounts).sort()).toEqual(names.sort());
-  expect([...registered.keys()].sort()).toEqual(names);
-  for (const file of names) {
-    const corpus = vector(file).cases.map((row: VectorCase) => row.name);
-    checkCoverage(file, corpus, registered.get(file) ?? []);
-  }
+  names.sort();
+  const corpus = names.flatMap((file) => cases(file).map((item) => `${file}:${item.name}`));
+  expect([...new Set(registered.map((id) => id.split(":")[0]))].sort()).toEqual(names.sort());
+  checkCoverage(
+    corpus,
+    names.flatMap((file) => registered.filter((id) => id.startsWith(`${file}:`))),
+  );
+  expect(Object.keys(pinnedCounts).sort()).toEqual(names);
+  for (const file of names) expect(cases(file).length, file).toBe(pinnedCounts[file]);
 });
 
 it("detects a deleted case even when every remaining case is registered", () => {
-  const file = "fallback.yaml";
-  const reduced = cases(file)
-    .slice(1)
-    .map((row) => row.name);
-  expect(() => checkCoverage(file, reduced, reduced)).toThrow();
+  const reduced = inventory.filter((id) => id !== "manifest.yaml:missing checkpoint");
+  expect(() => checkCoverage(reduced, reduced)).toThrow();
 });
 
 it("detects a missing registration even when the complete file was read", () => {
-  const file = "fallback.yaml";
-  const corpus = cases(file).map((row) => row.name);
-  expect(() => checkCoverage(file, corpus, corpus.slice(1))).toThrow();
+  expect(() => checkCoverage(inventory, inventory.slice(1))).toThrow();
 });
 
 it("the runner rejects an intentionally wrong expectation", () => {
@@ -365,7 +390,7 @@ async function countFiles(root: string): Promise<number> {
 
 describe("snapshot aggregate conformance", () => {
   for (const item of cases("registry-snapshots.yaml")) {
-    register(item, () => {
+    register("registry-snapshots.yaml", item.name, () => {
       const document = vector("registry.yaml").registry;
       const entries = document.entries;
       const artifacts = entries[0].artifacts;
@@ -421,7 +446,7 @@ describe("snapshot aggregate conformance", () => {
 describe("HTTP locator admission", () => {
   const validator = new ManifestValidator();
   for (const item of cases("http-locators.yaml")) {
-    register(item, async () => {
+    register("http-locators.yaml", item.name, async () => {
       const authored = vector("manifest.yaml").cases[0].document;
       const registry = vector("registry.yaml").registry;
       for (const record of [authored, registry.entries[0]]) {
@@ -452,7 +477,7 @@ describe("project intent", () => {
     for (const row of schema_cases) expect(validate(row.document)).toBe(row.valid);
   });
   for (const row of cases("project_intent.yaml")) {
-    register(row, async () => {
+    register("project_intent.yaml", row.name, async () => {
       let resolved: ProjectManifest;
       try {
         let project = ProjectManifest.parse(row.input);

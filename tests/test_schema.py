@@ -254,3 +254,52 @@ class TestSchemaRejectsWhatTheParserRejects:
     def test_invalid_artifact_field(self, validator, base, field, value):
         base["artifacts"][0][field] = value
         self._both_reject(validator, base)
+
+
+class TestStandaloneSchemaRejections:
+    """Check schema diagnostics independently of the parser."""
+
+    @pytest.fixture
+    def base(self):
+        return yaml.safe_load(manifest_yaml())
+
+    def test_unknown_top_level_key(self, validator, base):
+        base["notafield"] = 1
+        with pytest.raises(jsonschema.ValidationError):
+            validator.validate(base)
+
+    def test_locator_without_a_scheme(self, validator, base):
+        base["artifacts"][0]["locators"] = ["/just/a/path"]
+        with pytest.raises(jsonschema.ValidationError):
+            validator.validate(base)
+
+
+class TestProfileSchemas:
+    """The two standalone contracts share closed, kind-selected branches."""
+
+    @pytest.mark.parametrize("filename", ["manifest.schema.yaml", "registry.schema.yaml"])
+    def test_shared_profile_vectors(self, filename):
+        contract = CONTRACT_SCHEMA.with_name(filename)
+        schema = yaml.safe_load(contract.read_text())
+        jsonschema.Draft202012Validator.check_schema(schema)
+        validator = jsonschema.Draft202012Validator(schema)
+        root = contract.parent / "conformance" / "vectors"
+        if filename == "registry.schema.yaml":
+            vectors = yaml.safe_load((root / "registry.yaml").read_text())
+            registry = vectors["registry"]
+            validator.validate(registry)
+            model = next(e for e in registry["entries"] if e["kind"] == "model")
+            for case in vectors["cases"]:
+                if case["action"] == "reject":
+                    entry = {**model, "profile": case["profile"]}
+                    assert validator.is_valid({"entries": [entry]}) == case["expect"].get(
+                        "schema_valid", False
+                    ), case["name"]
+            return
+
+        vectors = yaml.safe_load((root / "manifest.yaml").read_text())
+        for case in vectors["cases"]:
+            # Role membership and artifact role uniqueness require the semantic pass.
+            expected = case["expect"]
+            valid = expected.get("schema_valid", expected.get("valid", False))
+            assert validator.is_valid(case["document"]) == valid, case["name"]

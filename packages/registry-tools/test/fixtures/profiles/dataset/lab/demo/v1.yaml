@@ -1,0 +1,19 @@
+kind: dataset
+namespace: lab
+name: demo
+version: v1
+title: Demo
+license: MIT
+doi: 10.0000/dataset
+artifacts:
+  - role: main
+    filename: demo.bin
+    size: 4
+    locators: [zenodo://1/demo.bin]
+profile:
+  kind: dataset
+  <<: {domains: [chemistry], tasks: [energy]}
+  splits: [train, test]
+  roles: [main]
+  authors: [Ada]
+  sample_count: 0

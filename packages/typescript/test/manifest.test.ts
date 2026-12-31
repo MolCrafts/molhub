@@ -6,7 +6,7 @@ import {
   serializeManifest,
   toRegistryEntry,
 } from "../src/manifest.js";
-import { REGISTRY } from "./fixtures.js";
+import { REGISTRY, MODEL_PROFILE as profile } from "./fixtures.js";
 
 const DOCUMENT = {
   kind: "dataset",
@@ -28,6 +28,19 @@ const DOCUMENT = {
 } as const;
 
 describe("ManifestValidator", () => {
+  it("checks resolved merge sources before sequence indexes become keys", () => {
+    const text = "elements: &elements [O, H]\nhyperparameters: {<<: [*elements]}";
+    expect(() => ManifestValidator.parseYaml(text)).toThrow("expected a mapping for merging");
+  });
+
+  it("accepts an alias to an ordered sequence of mappings", () => {
+    const text =
+      "defaults: &defaults [{seed: 1}, {seed: 2}]\nparameters: {<<: *defaults, bias: false}";
+    expect(ManifestValidator.parseYaml(text)).toMatchObject({
+      parameters: { seed: 1, bias: false },
+    });
+  });
+
   it("validates and projects the canonical contract", () => {
     const result = new ManifestValidator().validate(DOCUMENT);
     expect(result.ok).toBe(true);
@@ -94,6 +107,77 @@ describe("ManifestValidator", () => {
       artifacts: [{ ...DOCUMENT.artifacts[0], digest: "md5:0" }],
     });
     expect(result.ok).toBe(false);
+  });
+});
+
+describe("model profiles", () => {
+  const model = { ...DOCUMENT, kind: "model", profile };
+
+  it("rejects parameter getters without reading them", () => {
+    let calls = 0;
+    const getter = {
+      enumerable: true,
+      get() {
+        calls++;
+        throw new Error("unavailable");
+      },
+    };
+    for (const candidate of [
+      Object.defineProperty({ ...profile }, "hyperparameters", getter),
+      { ...profile, hyperparameters: Object.defineProperty({}, "layers", getter) },
+    ]) {
+      const entry = { ...model, profile: candidate };
+      expect(new ManifestValidator().validate(entry)).toMatchObject({
+        ok: false,
+        issues: [{ code: "invalid_profile", path: "/profile/hyperparameters" }],
+      });
+    }
+    expect(calls).toBe(0);
+  });
+
+  it("preserves plain and null-prototype parameters", () => {
+    const expected = { layers: 6, bias: false };
+    for (const hyperparameters of [expected, Object.assign(Object.create(null), expected)]) {
+      const entry = { ...model, profile: { ...profile, hyperparameters } };
+      const result = new ManifestValidator().validate(entry);
+      if (!result.ok) throw new Error(JSON.stringify(result.issues));
+      const admitted = result.value;
+      expect(JSON.parse(JSON.stringify(admitted.profile)).hyperparameters).toStrictEqual(expected);
+    }
+  });
+
+  it("rejects nonfinite and unsafe values with a parameter diagnostic", () => {
+    const validator = new ManifestValidator();
+    for (const x of [Number.NaN, Number.POSITIVE_INFINITY, -9007199254740992]) {
+      const document = { ...model, profile: { ...profile, hyperparameters: { x } } };
+      const result = validator.validate(document);
+      expect(result.ok).toBe(false);
+      expect(result.issues.some((issue) => issue.path === "/profile/hyperparameters/x")).toBe(true);
+      expect(result.issues.some((issue) => issue.message.includes("digest"))).toBe(false);
+    }
+  });
+
+  it("reports only the bad pin in the selected profile branch", () => {
+    const document = {
+      ...model,
+      profile: { ...profile, training_datasets: ["dataset:lab/train"] },
+    };
+    const result = new ManifestValidator().validate(document);
+    expect(result.issues).toMatchObject([
+      { code: "invalid_profile", path: "/profile/training_datasets/0" },
+    ]);
+  });
+
+  it("refuses a parameter Map before projection", () => {
+    const document = {
+      ...model,
+      profile: { ...profile, hyperparameters: new Map([["layers", 6]]) },
+    };
+    const result = new ManifestValidator().validate(document);
+    expect(result.ok).toBe(false);
+    expect(result.issues).toMatchObject([
+      { code: "invalid_profile", path: "/profile/hyperparameters" },
+    ]);
   });
 });
 

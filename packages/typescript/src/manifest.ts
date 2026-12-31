@@ -5,9 +5,11 @@ import { Coordinate } from "./coordinate.js";
 import { InvalidManifest } from "./errors.js";
 import validateManifestDocument from "./generated-manifest-validator.js";
 import { Locator } from "./locator.js";
+import { parameterIssue, profileIssues } from "./profiles.js";
 import type { ManifestDocument, RegistryArtifact, RegistryEntry } from "./types.js";
 
 export type ManifestIssueCode =
+  | "invalid_profile"
   | "schema"
   | "missing_doi"
   | "duplicate_role"
@@ -66,27 +68,44 @@ export class ManifestValidator {
   static parseYaml(text: string): unknown {
     // js-yaml checks ordinary duplicates but expands each merge immediately.
     // Record explicit << keys on their enclosing node before expansion.
-    const hasMerge: boolean[] = [];
+    const merges: ("none" | "pending" | "seen")[] = [];
     return yaml.load(text, {
       schema: MANIFEST_YAML,
       listener(event, state) {
         if (event === "open") {
-          hasMerge.push(false);
+          merges.push("none");
           return;
         }
-        hasMerge.pop();
+        merges.pop();
+        const parent = merges.length - 1;
+        if (merges[parent] === "pending") {
+          // The sibling immediately after a merge key is its resolved value.
+          // js-yaml otherwise copies nested array indexes as mapping keys.
+          const sources = Array.isArray(state.result) ? state.result : [state.result];
+          for (const source of sources) {
+            if (source === null || typeof source !== "object" || Array.isArray(source)) {
+              throw new yaml.YAMLException(
+                `expected a mapping for merging on line ${state.line + 1}.`,
+              );
+            }
+          }
+          merges[parent] = "seen";
+          return;
+        }
         // The close event precedes js-yaml's conversion of mapping keys to
         // JS property names. It also sees aliases and explicit scalar tags.
-        if (typeof state.result === "string" && state.result !== "<<") return;
+        const merge = "tag" in state && state.tag === "tag:yaml.org,2002:merge";
+        if (!merge && typeof state.result === "string") return;
         const separator = /(?:\s|#[^\r\n]*[\r\n])*:/y;
         separator.lastIndex = state.position;
         if (!separator.test(state.input)) return;
-        if (state.result === "<<") {
-          const parent = hasMerge.length - 1;
-          if (hasMerge[parent]) {
-            throw new yaml.YAMLException(`Duplicate merge key << on line ${state.line + 1}.`);
+        if (merge) {
+          if (merges[parent] === "seen") {
+            throw new yaml.YAMLException(
+              `Duplicate merge key << (duplicate key '<<') on line ${state.line + 1}.`,
+            );
           }
-          hasMerge[parent] = true;
+          merges[parent] = "pending";
         } else {
           throw new yaml.YAMLException(
             `Expected a string key on line ${state.line + 1}. Quote numeric and boolean names.`,
@@ -97,6 +116,8 @@ export class ManifestValidator {
   }
 
   validate(input: unknown): ManifestValidation {
+    const issue = parameterIssue(input);
+    if (issue) return { ok: false, issues: [issue] };
     if (!this.validateSchema(input)) {
       return {
         ok: false,
@@ -124,6 +145,10 @@ export class ManifestValidator {
           ),
         );
       }
+    }
+    if (document.profile?.kind === "model") {
+      const roles = new Set(document.artifacts.map((artifact) => artifact.role));
+      issues.push(...profileIssues(document.profile, roles));
     }
     return issues.length === 0 ? { ok: true, value: document, issues: [] } : { ok: false, issues };
   }
@@ -272,22 +297,29 @@ export class ManifestValidator {
         ? ` Remove ${JSON.stringify(error.params.additionalProperty)}.`
         : "";
     return {
-      code: "schema",
+      code: error.instancePath.startsWith("/profile") ? "invalid_profile" : "schema",
       path: error.instancePath || "/",
       message: `${error.message ?? "Invalid value"}.${detail}`,
     };
   }
 
   private static schemaIssues(errors: readonly ErrorObject[]): ManifestIssue[] {
-    const digestOrSize = errors.some((error) => error.schemaPath.includes("/anyOf"));
+    const crossCheck = (error: ErrorObject) =>
+      error.instancePath.startsWith("/artifacts/") && error.schemaPath.includes("/anyOf");
+    const digestOrSize = errors.find(crossCheck);
+    // The enclosing kind enum and the selected profile already report the
+    // actionable errors. Suppress the branch-selection diagnostics.
     const issues = errors
-      .filter((error) => !error.schemaPath.includes("/anyOf"))
+      .filter(
+        (error) =>
+          !crossCheck(error) &&
+          !(error.instancePath === "" && error.schemaPath.startsWith("#/oneOf")),
+      )
       .map(ManifestValidator.schemaIssue);
     if (digestOrSize) {
       issues.push({
         code: "schema",
-        path:
-          errors.find((error) => error.schemaPath.includes("/anyOf"))?.instancePath || "/artifacts",
+        path: digestOrSize.instancePath,
         message: "Each artifact needs a published digest or a positive byte size.",
       });
     }
@@ -324,6 +356,7 @@ export function toRegistryEntry(document: ManifestDocument): RegistryEntry {
       graph_level: document.targets?.graph_level ?? [],
       atom_level: document.targets?.atom_level ?? [],
     },
+    ...(document.profile === undefined ? {} : { profile: document.profile }),
     artifacts: document.artifacts
       .map(
         (artifact): RegistryArtifact => ({

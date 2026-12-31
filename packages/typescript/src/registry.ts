@@ -8,6 +8,7 @@ import { InvalidCoordinate, InvalidManifest, SnapshotError, UnknownArtifact } fr
 import { ArtifactFamily } from "./family.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
 import { ManifestValidator, artifactsByRole, compareCodePoints } from "./manifest.js";
+import { parameterIssue, profileIssues } from "./profiles.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
 export interface SearchQuery {
@@ -26,10 +27,26 @@ export class Registry {
   readonly #byCoordinate: ReadonlyMap<string, RegistryEntry>;
 
   constructor(document: MolhubRegistry) {
-    if (!VALIDATE_REGISTRY(document))
+    if (Array.isArray(document?.entries)) {
+      for (const [index, entry] of document.entries.entries()) {
+        const issue = parameterIssue(entry);
+        if (issue)
+          throw new InvalidManifest(
+            `/entries/${index}${issue.path}: ${issue.message}`,
+            "invalid_profile",
+          );
+      }
+    }
+    if (!VALIDATE_REGISTRY(document)) {
+      const profile = VALIDATE_REGISTRY.errors?.find((error) =>
+        error.instancePath.includes("/profile"),
+      );
+      if (profile)
+        throw new InvalidManifest(`${profile.instancePath}: ${profile.message}`, "invalid_profile");
       throw new InvalidRegistry(
         "invalid_registry: Registry does not match spec/registry.schema.yaml.",
       );
+    }
     Registry.checkCoordinates(document.entries);
     this.entries = document.entries;
     this.#byCoordinate = new Map(document.entries.map((entry) => [entry.coordinate, entry]));
@@ -63,6 +80,14 @@ export class Registry {
         );
       }
       const roles = artifactsByRole(entry);
+      if (entry.profile?.kind === "model") {
+        const [issue] = profileIssues(entry.profile, roles);
+        if (issue)
+          throw new InvalidManifest(
+            `${entry.coordinate}${issue.path}: ${issue.message}`,
+            "invalid_profile",
+          );
+      }
       let last = "";
       for (const artifact of roles.values()) {
         const role = artifact.role;

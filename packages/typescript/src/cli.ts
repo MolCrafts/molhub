@@ -61,6 +61,7 @@ const USAGE = [
   "  molhub-js compare <left@version> <right@version> [--json] [--registry snapshot.json]",
   "  molhub-js search [query] [--kind dataset|model|plugin] [--registry snapshot.json]",
   "  molhub-js info <coordinate> [--files] [--registry snapshot.json]",
+  "    Use @version. Profiles print as JSON without fetching files.",
   "  molhub-js fetch <coordinate> [--into path] [--registry snapshot.json]",
 ].join("\n");
 
@@ -153,6 +154,20 @@ try {
     field("doi", entry.doi);
     field("graph", entry.targets.graph_level.join(", "));
     field("atom", entry.targets.atom_level.join(", "));
+    if (entry.profile) {
+      field(
+        "profile",
+        JSON.stringify(entry.profile, (_, value) =>
+          value && typeof value === "object" && !Array.isArray(value)
+            ? Object.fromEntries(
+                Object.keys(value)
+                  .sort()
+                  .map((key) => [key, value[key]]),
+              )
+            : value,
+        ),
+      );
+    }
     // File-level detail stays behind --files, mirroring the Python CLI: what
     // a dataset IS leads; which shards carry it is plumbing on request.
     for (const artifact of args.files ? entry.artifacts : []) {

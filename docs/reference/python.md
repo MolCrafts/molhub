@@ -293,6 +293,41 @@ else:
 
 ::: molhub.manifest.Manifest
 
+`Manifest.profile` is a frozen `DatasetProfile`, `ModelProfile` or `PluginProfile`,
+or `None` when omitted. Use `profile.to_mapping()` for JSON-compatible values.
+Manifests and model profiles support pickle round trips for spawned dataset workers.
+The restored artifact and parameter mappings remain read-only.
+This local example runs from the repository root.
+
+<!-- test: exec -->
+```python
+from molhub import ModelProfile, Molhub
+
+hub = Molhub("packages/registry-tools/test/fixtures/profiles")
+model = hub.resolve("model:lab/demo@v1")
+assert isinstance(model.profile, ModelProfile)
+assert model.profile.hyperparameters["bias"] is False
+assert model.artifact(model.profile.checkpoint_roles[0]).filename == "demo.bin"
+```
+
+See [kind profiles](manifest-schema.md#kind-profiles) for scalar limits and evidence fields.
+
+`Registry.snapshot()` exports the shared aggregate as an object whose only key is
+`entries`. The entries are ordered by coordinate. Pass the exported JSON directly
+to the TypeScript registry. Use `molhub.snapshot()` for the built-in catalog.
+
+<!-- test: exec -->
+```python
+import json
+from molhub import Registry
+
+catalog = Registry.load("packages/registry-tools/test/fixtures/profiles")
+snapshot_json = json.dumps(catalog.snapshot(), allow_nan=False)
+assert [e["profile"]["kind"] for e in json.loads(snapshot_json)["entries"]] == [
+    "dataset", "model", "plugin"
+]
+```
+
 ## Sources
 
 ::: molhub.sources.Source
@@ -318,6 +353,9 @@ An SDK origin overrides the environment. Catch `molhub.SnapshotError` and
 inspect `.code` for lifecycle and offline failures. `Registry.from_document`
 accepts the entries-only aggregate returned by `molhub.snapshot()` or
 `Registry.snapshot()`. Pass the same document to Node or browser clients.
+When a profile fails validation, `Registry.from_document` and `Molhub.resolve`
+raise `SnapshotError` with `code == "invalid_profile"`. This applies to both
+in-memory documents and local JSON files passed to `Molhub`.
 Known platforms require pinned locators, including a versioned Figshare
 article, a Hugging Face commit and a GitHub commit or versioned release asset.
 

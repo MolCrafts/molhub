@@ -4,8 +4,9 @@ The verbs deliberately match the Python API and the planned TypeScript client:
 ``search`` / ``info`` / ``fetch`` mean the same thing everywhere, so moving
 between the three does not mean relearning the vocabulary.
 
-``info`` is **content first** (``hf-facade-04-streaming-prepare`` ac-006): what a
-record carries and which splits exist, sourced from
+Profiled entries, models and plugins are inspected from registry metadata alone.
+For core-only datasets, ``info`` is **content first** (``hf-facade-04-streaming-prepare`` ac-006):
+what a record carries and which splits exist, sourced from
 :attr:`~molhub.loader.builder.DatasetBuilder.info` — the same answer the Python
 API gives, rather than a second rendering of the manifest. Roles, filenames,
 sizes, digests and locators are transport, and transport moved behind
@@ -432,6 +433,7 @@ def info(
 ) -> None:
     """Show what NAME contains — and, with --files, which files carry it.
 
+    Models and plugins require @version. Profiles print as JSON without downloading.
     With a pinned coordinate and --files, read just the manifest.
     Describing some datasets downloads them: where no split table is published,
     the split counts are the dataset's own and reading them is the only way to
@@ -441,16 +443,22 @@ def info(
     hub = _hub(ctx, registry, offline=offline)
     described = None
     try:
-        if hub.offline or name.strip().startswith(("model:", "plugin:")) or (files and "@" in name):
-            key = name if "@" in name or ":" in name else DatasetName(name).resolve(hub.registry)
-        else:
+        requested = DatasetName(name)
+        if requested.revision is None and not requested.unversioned.startswith("dataset:"):
+            raise InvalidCoordinate(f"{name} requires an explicit @version.")
+        coordinate = requested.resolve(hub.registry)
+        manifest = hub.registry.get(coordinate.canonical)
+        if (
+            manifest.profile is None
+            and coordinate.kind == "dataset"
+            and not hub.offline
+            and not (files and requested.revision is not None)
+        ):
             described = _describe(hub, name, home)
-            key = described.coordinate
-        manifest = hub.registry.get(key)
     except UnknownArtifact as exc:
         raise _catalog_error(exc, False, hub) from exc
     if described is None:
-        typer.echo(manifest.coordinate.canonical)
+        typer.echo(coordinate.canonical)
         typer.echo(f"  title      {manifest.title}")
         for label, value in (
             ("about", manifest.description),
@@ -465,6 +473,14 @@ def info(
         ):
             for feature in features:
                 typer.echo(f"  feature    {feature}  [{level}]")
+        if manifest.profile is not None:
+            profile = json.dumps(
+                manifest.profile.to_mapping(),
+                sort_keys=True,
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+            typer.echo(f"  profile    {profile}")
     else:
         typer.echo(described.coordinate.canonical)
         typer.echo(f"  title      {manifest.title}")

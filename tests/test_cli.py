@@ -912,6 +912,66 @@ class TestInfoOnAWholeViewDataset:
         assert "Traceback" not in runner.invoke(app, ["info", "qm9@v2", *idx]).output
 
 
+class TestProfileInfo:
+    @pytest.fixture
+    def boundaries(self, monkeypatch):
+        from unittest.mock import Mock
+
+        hub = Mock()
+        requested = Mock()
+        resolve = hub.registry.get
+        hub.offline = False
+        monkeypatch.setattr("molhub.cli._hub", Mock(return_value=hub))
+        monkeypatch.setattr("molhub.cli.DatasetName", Mock(return_value=requested))
+        monkeypatch.setattr(
+            "molhub.cli.DatasetBuilder", Mock(side_effect=AssertionError("builder"))
+        )
+        return hub, requested, resolve
+
+    @pytest.mark.parametrize("kind", ["model", "plugin"])
+    def test_no_automatic_revision(self, kind, boundaries):
+        _, requested, resolve = boundaries
+        requested.revision = None
+        requested.unversioned = f"{kind}:lab/test"
+        result = runner.invoke(app, ["info", requested.unversioned])
+        assert result.exit_code == 1
+        assert "explicit @version" in result.output
+        requested.resolve.assert_not_called()
+        resolve.assert_not_called()
+
+    @pytest.mark.parametrize("kind", ["dataset", "model", "plugin"])
+    def test_metadata_only(self, kind, boundaries):
+        import json
+        from types import SimpleNamespace
+
+        hub, requested, resolve = boundaries
+        requested.unversioned = f"{kind}:molcrafts/qm9"
+        requested.revision = None if kind == "dataset" else "v2"
+        pin = f"{requested.unversioned}@v2"
+        requested.resolve.return_value = SimpleNamespace(kind=kind, canonical=pin)
+        manifest = resolve.return_value
+        manifest.title = "Test"
+        manifest.targets.graph_level = manifest.targets.atom_level = ()
+        manifest.description = manifest.license = manifest.doi = None
+        profile = {
+            "kind": kind,
+            **({"hyperparameters": {"bias": False}} if kind == "model" else {}),
+        }
+        manifest.profile.to_mapping.return_value = profile
+        manifest.artifacts = {
+            "main": SimpleNamespace(filename="qm9.tar.bz2", size=4, digest=None, locators=[])
+        }
+        args = ["info", "qm9" if kind == "dataset" else pin]
+        result = runner.invoke(app, args)
+        assert result.exit_code == 0, result.output
+        requested.resolve.assert_called_once_with(hub.registry)
+        resolve.assert_called_once_with(pin)
+        assert json.loads(result.stdout.split("profile    ")[1]) == profile
+        assert "qm9.tar.bz2" not in result.stdout
+        assert "qm9.tar.bz2" in runner.invoke(app, [*args, "--files"]).stdout
+        hub.fetch.assert_not_called()
+
+
 @pytest.mark.parametrize("verb", ["add", "remove"])
 def test_project_edit_errors(verb, monkeypatch):
     class Missing:

@@ -22,12 +22,13 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ManifestValidator } from "@molcrafts/molhub/core";
+import { ManifestValidator, type MolhubRegistry, Registry } from "@molcrafts/molhub/core";
+import yaml from "js-yaml";
 import { RegistryBuilder } from "./lib/builder.js";
-import { TOOL_ROOT } from "./lib/repo.js";
+import { REPO_ROOT, TOOL_ROOT } from "./lib/repo.js";
 
 /** A registry the gate must refuse, and the words it must refuse it with. */
 interface RejectedFixture {
@@ -38,6 +39,9 @@ interface RejectedFixture {
 }
 
 const REJECTED: readonly RejectedFixture[] = [
+  { directory: "missing-checkpoint", expects: 'Unknown checkpoint role "missing"' },
+  { directory: "unpinned-training", expects: "/profile/training_datasets/0" },
+  { directory: "nonfinite-parameter", expects: "/profile/hyperparameters/rate" },
   { directory: "figshare-unpinned", expects: "Pin a Figshare article version" },
   { directory: "github-branch-ref", expects: "Pin GitHub URLs to a commit" },
   { directory: "hf-no-revision", expects: "Pin Hugging Face to a commit revision" },
@@ -59,7 +63,7 @@ const REJECTED: readonly RejectedFixture[] = [
 ];
 
 /** Registries the gate must accept, so that a broken gate cannot pass silently. */
-const ACCEPTED: readonly string[] = ["good", "ordered-merge"];
+const ACCEPTED: readonly string[] = ["good", "profiles", "ordered-merge"];
 
 const FIXTURES_DIR = join(TOOL_ROOT, "test", "fixtures");
 const VALIDATE = join(TOOL_ROOT, "src", "validate.ts");
@@ -140,22 +144,77 @@ function main(): number {
     const valid = new RegistryBuilder().build(join(FIXTURES_DIR, "good"), join(scratch, "good"));
     if (valid.entries !== 1) failures.push("builder did not build the valid fixture");
 
-    const source = join(FIXTURES_DIR, "ordered-merge");
-    const built = new RegistryBuilder().build(source, join(scratch, "first"));
-    const repeated = new RegistryBuilder().build(source, join(scratch, "second"));
-    const json = readFileSync(built.jsonPath, "utf8");
-    const yaml = readFileSync(built.yamlPath, "utf8");
-    assert.equal(readFileSync(repeated.jsonPath, "utf8"), json);
-    assert.equal(readFileSync(repeated.yamlPath, "utf8"), yaml);
-    const registry = JSON.parse(json);
-    assert.deepEqual(ManifestValidator.parseYaml(yaml), registry);
-    const [entry] = registry.entries;
-    assert.equal(entry.coordinate, "dataset:lab/gas@50e2025");
-    assert.equal(entry.version, "50e2025");
-    assert.equal(entry.title, "1e999");
-    assert.deepEqual(entry.targets.graph_level, ["1.10", "2026-01-01", "true"]);
-    assert.equal(entry.artifacts[2].role, "validation");
-    assert.equal(entry.artifacts[2].size, 1200);
+    const source = join(FIXTURES_DIR, "profiles");
+    const builder = new RegistryBuilder();
+    const first = builder.build(source, join(scratch, "first"));
+    const second = builder.build(source, join(scratch, "second"));
+    const json = readFileSync(first.jsonPath);
+    const text = readFileSync(first.yamlPath);
+    assert.deepEqual(json, readFileSync(second.jsonPath));
+    assert.deepEqual(text, readFileSync(second.yamlPath));
+    const document: MolhubRegistry = JSON.parse(json.toString());
+    assert.deepEqual(yaml.load(text.toString()), document);
+    const registry = new Registry(document);
+    assert.deepEqual(
+      registry.entries.map((entry) => entry.profile?.kind),
+      ["dataset", "model", "plugin"],
+    );
+    const model = registry.resolve("model:lab/demo@v1").profile;
+    assert(model?.kind === "model");
+    assert.deepEqual(model.hyperparameters, {
+      rate: 0.001,
+      bias: false,
+      mode: "on",
+      answer: "yes",
+      code: "007",
+      seed: 0,
+      day: "2026-01-01",
+    });
+
+    // Feed the same raw parameter spellings to both readers, including merge
+    // sources. Reuse a single scratch manifest so every build sees one case.
+    const cases: { yaml: string; expect?: unknown; error?: string }[] = JSON.parse(
+      readFileSync(join(REPO_ROOT, "spec/conformance/profile-yaml.json"), "utf8"),
+    );
+    const raw = join(scratch, "raw");
+    const relative = "model/lab/demo/v1.yaml";
+    mkdirSync(join(raw, "model/lab/demo"), { recursive: true });
+    const template = readFileSync(join(source, relative), "utf8");
+    for (const item of cases) {
+      writeFileSync(
+        join(raw, relative),
+        template.replace(/^ {2}hyperparameters:.*$/m, () => `  hyperparameters: ${item.yaml}`),
+      );
+      if (item.error) {
+        const output = join(scratch, "rejected");
+        assert.throws(() => builder.build(raw, output), new RegExp(item.error));
+        assert(!existsSync(output));
+        continue;
+      }
+      const built = builder.build(raw, join(scratch, "accepted"));
+      const json = JSON.parse(readFileSync(built.jsonPath, "utf8"));
+      assert.deepEqual(json.entries[0].profile.hyperparameters, item.expect);
+      assert.deepEqual(yaml.load(readFileSync(built.yamlPath, "utf8")), json);
+    }
+
+    {
+      const source = join(FIXTURES_DIR, "ordered-merge");
+      const built = new RegistryBuilder().build(source, join(scratch, "ordered-first"));
+      const repeated = new RegistryBuilder().build(source, join(scratch, "ordered-second"));
+      const json = readFileSync(built.jsonPath, "utf8");
+      const yaml = readFileSync(built.yamlPath, "utf8");
+      assert.equal(readFileSync(repeated.jsonPath, "utf8"), json);
+      assert.equal(readFileSync(repeated.yamlPath, "utf8"), yaml);
+      const registry = JSON.parse(json);
+      assert.deepEqual(ManifestValidator.parseYaml(yaml), registry);
+      const [entry] = registry.entries;
+      assert.equal(entry.coordinate, "dataset:lab/gas@50e2025");
+      assert.equal(entry.version, "50e2025");
+      assert.equal(entry.title, "1e999");
+      assert.deepEqual(entry.targets.graph_level, ["1.10", "2026-01-01", "true"]);
+      assert.equal(entry.artifacts[2].role, "validation");
+      assert.equal(entry.artifacts[2].size, 1200);
+    }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

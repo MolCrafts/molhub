@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+import yaml
 
 from molhub.manifest import InvalidManifest
 from molhub.registry import Registry, RegistrySource, UnknownArtifact
+from molhub.snapshot_errors import SnapshotError
 
 from .conftest import manifest_yaml
 
@@ -42,6 +45,22 @@ class TestRegistrySourceResolution:
 
     def test_missing_directory_yields_no_manifests(self, tmp_path):
         assert list(RegistrySource(tmp_path / "absent").manifest_paths()) == []
+
+
+class TestRegistryAdmission:
+    def test_nested_profile_error_reports_instance_path(self):
+        vectors = Path(__file__).parents[1] / "spec/conformance/vectors/registry.yaml"
+        document = yaml.safe_load(vectors.read_text())["registry"]
+        document["entries"][0]["profile"] = {}
+        with pytest.raises(SnapshotError) as failure:
+            Registry.from_document(document)
+        assert failure.value.code == "invalid_profile"
+        assert "entries[0].profile" in str(failure.value)
+
+    def test_unrelated_schema_error_stays_generic(self):
+        with pytest.raises(SnapshotError) as failure:
+            Registry.from_document({"entries": "profile"})
+        assert failure.value.code == "invalid_registry"
 
 
 class TestRegistryLoading:
@@ -176,8 +195,6 @@ class TestRegistrySearch:
 
 
 def test_duplicate_overlay_names_both_paths(tmp_path):
-    from molhub import SnapshotError
-
     paths = [tmp_path / "first.yaml", tmp_path / "second.yaml"]
     for path in paths:
         path.write_text(manifest_yaml())

@@ -40,7 +40,11 @@ const typescriptRegistryValidatorPath = path.join(
 const check = process.argv.includes("--check");
 
 const manifestSource = await readFile(manifestSourcePath, "utf8");
-const registrySource = await readFile(registrySourcePath, "utf8");
+const registryTemplate = await readFile(registrySourcePath, "utf8");
+const shared = /^  # BEGIN shared profiles$[\s\S]*?^  # END shared profiles$/m;
+const profiles = manifestSource.match(shared)?.[0];
+if (!profiles || !shared.test(registryTemplate)) throw new Error("Missing profile markers.");
+const registrySource = registryTemplate.replace(shared, () => profiles);
 
 function typescriptBundle(source: string, sourceName: string, exportName: string): string {
   const parsed = yaml.load(source);
@@ -83,6 +87,7 @@ function typescriptValidator(source: string, sourceName: string): string {
 }
 
 const outputs = [
+  { path: registrySourcePath, contents: registrySource },
   { path: pythonPath, contents: manifestSource },
   { path: path.join(path.dirname(pythonPath), "registry.schema.yaml"), contents: registrySource },
   {

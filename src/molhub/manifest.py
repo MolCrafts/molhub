@@ -45,6 +45,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from ipaddress import IPv4Address
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -52,6 +53,7 @@ import yaml
 
 from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.manifest_yaml import ManifestLoader
+from molhub.profiles import DatasetProfile, ModelProfile, PluginProfile, Profile
 from molhub.sources import Digest, InvalidDigest, InvalidLocator, Locator, RemoteFile, SourceError
 
 __all__ = ["Artifact", "TargetDeclaration", "Manifest", "InvalidManifest"]
@@ -61,7 +63,11 @@ MEDIA_TYPE_PATTERN = re.compile(r"^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$"
 
 
 class InvalidManifest(ValueError):
-    """A manifest is missing a required field or has one of the wrong shape."""
+    """A manifest violation with a stable conformance code."""
+
+    def __init__(self, message: str, *, code: str = "invalid_manifest") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class _Fields:
@@ -124,6 +130,10 @@ class Artifact:
     media_type: str | None = None
     digest: Digest | None = None
     size: int | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.role, str) or not self.role:
+            raise InvalidManifest("Artifact role must be a nonempty string.")
 
     @staticmethod
     def _locator(text: str) -> Locator:
@@ -311,6 +321,43 @@ class Manifest:
     Figshare gives one per article. It is both the citation and the assurance
     that the pinned locator means what the manifest says."""
     targets: TargetDeclaration = field(default_factory=TargetDeclaration)
+    profile: Profile | None = None
+
+    def __post_init__(self) -> None:
+        artifacts = dict(self.artifacts)
+        for key, artifact in artifacts.items():
+            if not isinstance(key, str) or key != artifact.role:
+                raise InvalidManifest(
+                    f"{self.coordinate} artifact key {key!r} disagrees with role {artifact.role!r}."
+                )
+        object.__setattr__(self, "artifacts", MappingProxyType(artifacts))
+        if self.profile is None:
+            return
+        if not isinstance(self.profile, Profile) or self.profile.kind != self.coordinate.kind:
+            raise InvalidManifest(
+                f"{self.coordinate} profile.kind must match the artifact kind",
+                code="invalid_profile",
+            )
+        if isinstance(self.profile, ModelProfile):
+            for role in self.profile.checkpoint_roles:
+                if role not in self.artifacts:
+                    raise InvalidManifest(
+                        f"{self.coordinate} profile.checkpoint_roles: unknown role {role!r}",
+                        code="invalid_profile",
+                    )
+
+    def __reduce__(self):
+        """Revalidate detached artifacts and checkpoint links in spawned workers."""
+        return type(self), (
+            self.coordinate,
+            self.title,
+            dict(self.artifacts),
+            self.description,
+            self.license,
+            self.doi,
+            self.targets,
+            self.profile,
+        )
 
     @staticmethod
     def authored_fields(entry: Mapping[str, Any]) -> dict[str, Any]:
@@ -353,6 +400,7 @@ class Manifest:
                 "doi",
                 "artifacts",
                 "targets",
+                "profile",
             },
             where,
         )
@@ -385,12 +433,27 @@ class Manifest:
         for entry in raw_artifacts:
             artifact = Artifact.from_mapping(entry, where=scope)
             if artifact.role in artifacts:
-                raise InvalidManifest(f"{scope} declares role {artifact.role!r} twice.")
+                raise InvalidManifest(
+                    f"{scope} declares role {artifact.role!r} twice.", code="duplicate_role"
+                )
             artifacts[artifact.role] = artifact
         if not artifacts:
             raise InvalidManifest(f"{scope} lists no artifacts.")
 
+        profile = None
+        if "profile" in data:
+            record = {"dataset": DatasetProfile, "model": ModelProfile, "plugin": PluginProfile}[
+                coordinate.kind
+            ]
+            try:
+                profile = record.from_mapping(data["profile"])
+            except (ValueError, OverflowError) as error:
+                raise InvalidManifest(
+                    f"{scope} profile: {error}", code="invalid_profile"
+                ) from error
+
         return cls(
+            profile=profile,
             coordinate=coordinate,
             title=fields.text("title"),
             artifacts=artifacts,
@@ -486,14 +549,16 @@ class Manifest:
                 "graph_level": list(self.targets.graph_level),
                 "atom_level": list(self.targets.atom_level),
             }
+        if self.profile is not None:
+            document["profile"] = self.profile.to_mapping()
         return document
 
     def to_entry(self) -> dict[str, Any]:
         """Aggregate-registry entry for the frontend snapshot.
 
-        Every key is present. Optional values that the authored document
-        omitted become ``null`` / empty lists so a consumer never branches
-        on missing keys. Artifacts are ordered by ``role``.
+        Every core key is present. An undeclared profile stays absent.
+        Missing optional core values become ``null`` or empty lists.
+        Artifacts are ordered by ``role``.
         """
         artifacts = [
             {
@@ -522,6 +587,7 @@ class Manifest:
                 "atom_level": list(self.targets.atom_level),
             },
             "artifacts": artifacts,
+            **({"profile": self.profile.to_mapping()} if self.profile is not None else {}),
         }
 
     def matches(self, query: str) -> bool:

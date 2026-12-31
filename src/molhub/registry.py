@@ -142,8 +142,20 @@ class Registry:
 
     @classmethod
     def from_document(cls, document: dict[str, Any]) -> Registry:
-        """Validate an entries-only aggregate before indexing it."""
-        if not cls.schema().is_valid(document):
+        """Validate an entries-only aggregate, reporting profile errors as invalid_profile."""
+        error = next(iter(cls.schema().iter_errors(document)), None)
+        if error is not None:
+            # The discriminator's oneOf reports the entry. Its child errors
+            # carry the instance paths of the fields that failed validation.
+            pending = [error]
+            while pending:
+                failure = pending.pop()
+                path = failure.absolute_path
+                if len(path) >= 3 and path[0] == "entries" and path[2] == "profile":
+                    raise SnapshotError(
+                        "invalid_profile", f"{failure.json_path}: {failure.message}"
+                    )
+                pending.extend(reversed(failure.context))
             raise SnapshotError("invalid_registry", "Expected spec/registry.schema.yaml")
         manifests = {}
         previous = ""
@@ -166,7 +178,9 @@ class Registry:
                 raise SnapshotError("invalid_registry", "Invalid DOI")
             try:
                 manifest = Manifest.from_mapping(entry)
-            except (InvalidManifest, InvalidLocator, ValueError, OverflowError) as exc:
+            except (InvalidLocator, ValueError, OverflowError) as exc:
+                if isinstance(exc, InvalidManifest) and exc.code == "invalid_profile":
+                    raise SnapshotError(exc.code, str(exc)) from exc
                 raise SnapshotError("invalid_registry") from exc
             if key <= previous or key != manifest.coordinate.canonical or "\n" in key:
                 raise SnapshotError("invalid_registry", "Inconsistent or unordered coordinate")

@@ -92,13 +92,18 @@ def test_cache_layout_vectors(case: dict[str, Any], tmp_path: Path) -> None:
 def test_manifest_vectors(case: dict[str, Any]) -> None:
     expected = case["expect"]
     if expected.get("error"):
-        error = expected["error"]
-        assert error in {"invalid_manifest", "duplicate_role"}
-        with pytest.raises(InvalidManifest):
+        with pytest.raises(InvalidManifest) as failure:
             Manifest.from_mapping(case["document"])
+        assert failure.value.code == expected["error"]
         return
     manifest = Manifest.from_mapping(case["document"])
-    assert manifest.coordinate.canonical == "dataset:molcrafts/example@v1"
+    assert manifest.coordinate.canonical == expected["coordinate"]
+    assert Manifest.from_mapping(manifest.to_mapping()) == manifest
+    for projection in (manifest.to_mapping(), manifest.to_entry()):
+        assert ("profile" in projection) == ("profile" in expected)
+        assert json.dumps(projection.get("profile"), sort_keys=True) == json.dumps(
+            expected.get("profile"), sort_keys=True
+        )
 
 
 @pytest.mark.parametrize("case", _cases("authored.yaml"))
@@ -119,9 +124,22 @@ def test_authored_vectors(case: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize("case", _cases("registry.yaml"))
 def test_registry_vectors(case: dict[str, Any]) -> None:
+    if case["action"] == "reject":
+        document = _document("registry.yaml")["registry"]
+        model = next(entry for entry in document["entries"] if entry["kind"] == "model")
+        model["profile"] = case["profile"]
+        with pytest.raises(SnapshotError) as failure:
+            Registry.from_document(document)
+        assert failure.value.code == case["expect"]["error"]
+        assert "profile" in str(failure.value)
+        return
     registry = _registry("registry.yaml")
     if case["action"] == "resolve":
-        assert registry.get(case["coordinate"]).coordinate.canonical == case["expect"]["coordinate"]
+        manifest = registry.get(case["coordinate"])
+        assert manifest.coordinate.canonical == case["expect"]["coordinate"]
+        assert json.dumps(manifest.to_entry().get("profile"), sort_keys=True) == json.dumps(
+            case["expect"].get("profile"), sort_keys=True
+        )
     else:
         assert case["action"] == "search"
         result = registry.search(kind=case.get("kind"), query=case.get("query"))
@@ -223,8 +241,8 @@ PINNED_COUNTS = {
     "coordinate.yaml": 6,
     "digest.yaml": 4,
     "cache_layout.yaml": 4,
-    "manifest.yaml": 15,
-    "registry.yaml": 5,
+    "manifest.yaml": 49,
+    "registry.yaml": 10,
     "project_intent.yaml": 39,
     "registry-snapshots.yaml": 25,
     "http-locators.yaml": 32,
@@ -250,7 +268,7 @@ def test_every_vector_case_is_collected(request) -> None:
         for item in request.session.items
         if item.path == request.node.path and hasattr(item, "callspec")
     ]
-    assert set(required) <= set(expected)
+    assert sorted(expected) == required
     assert sorted(collected) == sorted(expected)
     names = {path.name for path in VECTOR_ROOT.glob("*.yaml")}
     assert names == set(PINNED_COUNTS)

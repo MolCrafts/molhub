@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pickle
 import textwrap
 
 import pytest
@@ -368,6 +369,73 @@ class TestManifestSearchMatching:
 
     def test_does_not_match_unrelated_text(self, manifest):
         assert not manifest.matches("revmd17")
+
+
+class TestManifestProfiles:
+    def test_yaml_and_direct_relationships(self):
+        from dataclasses import replace
+
+        from molhub.profiles import ModelProfile
+
+        text = (
+            manifest_yaml(kind="model")
+            + """
+profile:
+  kind: model
+  framework: torch
+  format: pt
+  task: energy
+  elements: []
+  inputs: [{name: xyz, type: tensor}]
+  outputs: [{name: energy, type: scalar}]
+  hyperparameters: {rate: 1e-3, enabled: false, label: "001", mode: on, answer: yes}
+  training_datasets: []
+  checkpoint_roles: [main]
+  evaluations: []
+"""
+        )
+        manifest = Manifest.from_yaml(text)
+        assert isinstance(manifest.profile, ModelProfile)
+        assert manifest.profile.hyperparameters == {
+            "rate": 0.001,
+            "enabled": False,
+            "label": "001",
+            "mode": "on",
+            "answer": "yes",
+        }
+        assert manifest.profile.hyperparameters["enabled"] is False
+        with pytest.raises(InvalidManifest, match="checkpoint_roles"):
+            replace(manifest, artifacts={})
+        main = manifest.artifact("main")
+        with pytest.raises(InvalidManifest, match="disagrees"):
+            replace(manifest, artifacts={"main": replace(main, role="last")})
+        for role in (1, True, ""):
+            with pytest.raises(InvalidManifest, match="role"):
+                replace(main, role=role)
+        with pytest.raises(InvalidManifest, match="role"):
+            Manifest.from_yaml(text.replace("role: main", "role: 1").replace("[main]", '["1"]'))
+        original = {"main": main}
+        detached = replace(manifest, artifacts=original)
+        original.clear()
+        restored = pickle.loads(pickle.dumps(detached))
+        assert restored == detached
+        assert restored.artifacts is not detached.artifacts
+        assert restored.profile.checkpoint_roles == ("main",)
+        assert restored.artifact(restored.profile.checkpoint_roles[0]) == main
+        with pytest.raises(TypeError):
+            restored.artifacts["main"] = replace(main, role="other")
+        assert detached.to_entry()["artifacts"][0]["role"] == "main"
+        with pytest.raises(TypeError):
+            detached.artifacts["main"] = replace(main, role="other")
+        with pytest.raises(InvalidManifest, match="profile.kind"):
+            replace(manifest, coordinate=replace(manifest.coordinate, kind="dataset"))
+        with pytest.raises(InvalidManifest, match="hyperparameters"):
+            Manifest.from_yaml(text.replace("1e-3", ".inf"))
+
+    @pytest.mark.parametrize("value", ["!!bool 0", "!!int nope", "!!float invalid", "!!null 1"])
+    def test_explicit_tag_error_is_a_manifest_diagnostic(self, value):
+        with pytest.raises(InvalidManifest, match="not valid YAML"):
+            Manifest.from_yaml(manifest_yaml() + f"extra: {value}\n")
 
 
 @pytest.mark.parametrize(
