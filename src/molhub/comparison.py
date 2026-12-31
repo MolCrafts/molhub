@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Literal
+
+from molhub.manifest import InvalidManifest
 
 
 class FamilyMismatch(ValueError):
@@ -44,8 +47,8 @@ class VersionComparison:
                     MetadataChange(
                         path,
                         "added" if before is None else "removed" if after is None else "changed",
-                        before,
-                        after,
+                        deepcopy(before),
+                        deepcopy(after),
                     )
                 )
 
@@ -56,8 +59,8 @@ class VersionComparison:
             record([key], before, after)
         for scope in ("graph_level", "atom_level"):
             record(["targets", scope], left["targets"][scope], right["targets"][scope])
-        old = {item["role"]: item for item in left["artifacts"]}
-        new = {item["role"]: item for item in right["artifacts"]}
+        old = cls._by_role(left)
+        new = cls._by_role(right)
         for role in sorted(old.keys() | new.keys()):
             if role not in old or role not in new:
                 record(["artifacts", role], old.get(role), new.get(role))
@@ -65,3 +68,13 @@ class VersionComparison:
             for key in ("filename", "format", "media_type", "size", "locators", "digest"):
                 record(["artifacts", role, key], old[role][key], new[role][key])
         return cls(a, b, changes)
+
+    @staticmethod
+    def _by_role(entry: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        roles = {}
+        for item in entry["artifacts"]:
+            role = item["role"]
+            if role in roles:
+                raise InvalidManifest(f"{entry['coordinate']} declares role {role!r} twice.")
+            roles[role] = item
+        return roles

@@ -25,7 +25,7 @@ class Locator:
 
     Attributes:
         scheme: Lower-cased driver selector.
-        path: Driver-specific remainder, never empty.
+        path: Driver-specific remainder, never empty. Whitespace is significant.
     """
 
     scheme: str
@@ -45,8 +45,7 @@ class Locator:
             InvalidLocator: If *text* lacks a scheme, lacks a path, or does not
                 contain the ``://`` separator.
         """
-        candidate = text.strip()
-        scheme, separator, path = candidate.partition(_SEPARATOR)
+        scheme, separator, path = text.partition(_SEPARATOR)
         if not separator or not scheme or not path:
             raise InvalidLocator(
                 f"Malformed locator {text!r}; expected 'scheme://path' with both parts non-empty."
@@ -59,7 +58,7 @@ class Locator:
 
         The check is against :class:`Locator`, not ``cls``: narrowing on a
         subclass would send an already-parsed base ``Locator`` down the string
-        branch and fail on ``text.strip()``.
+        branch and fail on ``text.partition()``.
         """
         return value if isinstance(value, Locator) else cls.parse(value)
 

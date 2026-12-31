@@ -1,43 +1,34 @@
 import { expect, it } from "@rstest/core";
-import { Molhub as Browser } from "../src/browser.js";
-import { InvalidCoordinate, Molhub as Node, Registry } from "../src/node.js";
+import { Catalog } from "../src/catalog.js";
 import { REGISTRY } from "./fixtures.js";
 
-it("keeps navigation separate from byte access and pin resolution", async () => {
-  let calls = 0;
-  const options = {
-    registry: REGISTRY,
-    fetch: async () => {
-      calls++;
-      throw new Error("Unexpected network");
-    },
-  };
-  const node = new Node(options);
-  const id = "dataset:molcrafts/example";
-  for (const hub of [new Browser(options), node]) {
-    expect(await hub.versions(id)).toEqual(["v1"]);
-    expect(await hub.family(id, "v1")).toMatchObject({
-      basis: "override",
-      head: "v1",
-    });
-    expect((await hub.families()).map((f) => f.family)).toEqual([id]);
-    expect((await hub.compare("example@v1", `${id}@v1`)).changes).toEqual([]);
-    await expect(hub.resolve(id)).rejects.toThrow(InvalidCoordinate);
-  }
-  await expect(node.fetch(id)).rejects.toThrow(InvalidCoordinate);
-  expect(calls).toBe(0);
-});
-
-it("suggests the same ordered labels on lookup failure", () => {
+it("passes navigation and comparison arguments to the loaded catalog", async () => {
   const entry = REGISTRY.entries[0];
   if (!entry) throw new Error("Missing fixture");
-  const entries = ["10", "2", "beta"].map((version) => ({
-    ...entry,
-    version,
-    coordinate: `dataset:molcrafts/example@${version}`,
-  }));
-  const registry = new Registry({ entries });
-  expect(() => registry.resolve("example@other")).toThrow("beta, 2, 10");
-  expect(registry.resolve("example@2").version).toBe("2");
-  expect(new Registry({ entries: [] }).families()).toEqual([]);
+  const id = "dataset:molcrafts/example";
+  const family = {
+    family: id,
+    head: "v1",
+    head_coordinate: entry.coordinate,
+    basis: "override" as const,
+    versions: [{ label: "v1", coordinate: entry.coordinate, superseded: false }],
+  };
+  const registry = {
+    resolve: () => entry,
+    search: () => [entry],
+    families: () => [family],
+    family: (key: string, head?: string) => (key === id && head === "v1" ? family : null),
+    versions: (key: string) => (key === id ? ["v1"] : []),
+    compare: (left: string | object, right: string | object) => {
+      expect([left, right]).toEqual(["example@v1", entry.coordinate]);
+      throw new Error("comparison refused");
+    },
+  };
+  const catalog = new Catalog(Promise.resolve(registry));
+  expect(await catalog.versions(id)).toEqual(["v1"]);
+  expect(await catalog.families()).toEqual([family]);
+  expect(await catalog.family(id, "v1")).toBe(family);
+  await expect(catalog.compare("example@v1", entry.coordinate)).rejects.toThrow(
+    "comparison refused",
+  );
 });

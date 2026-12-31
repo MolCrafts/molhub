@@ -8,3 +8,8 @@ it("compares long decimal components and proper prefixes without integer convers
   expect(group.versions.map((v) => v.superseded)).toEqual([false, true, true, true, false, false]);
   expect(group.head).toBe(huge);
 });
+
+it("cannot invent a head for missing labels", () => {
+  expect(() => new ArtifactFamily("model:lab/a", [])).toThrow("not registered");
+  expect(() => new ArtifactFamily("model:lab/a", ["2"], "10")).toThrow("not registered");
+});

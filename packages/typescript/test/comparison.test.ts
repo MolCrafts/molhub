@@ -29,3 +29,11 @@ it("preserves whitespace and ordered target arrays", () => {
     },
   ]);
 });
+
+it("rejects duplicate roles on either side before indexing", () => {
+  const entry = REGISTRY.entries[0];
+  if (!entry) throw new Error("Missing fixture");
+  const duplicate = { ...entry, artifacts: [...entry.artifacts, ...entry.artifacts] };
+  expect(() => new VersionComparison(duplicate, entry)).toThrow("main");
+  expect(() => new VersionComparison(entry, duplicate)).toThrow("main");
+});

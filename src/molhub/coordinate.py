@@ -54,15 +54,15 @@ class Coordinate:
     version: str
 
     def __post_init__(self) -> None:
-        if self.kind not in KINDS:
+        if not isinstance(self.kind, str) or self.kind not in KINDS:
             raise InvalidCoordinate(f"Unknown kind {self.kind!r}; expected one of {sorted(KINDS)}.")
         for label, value in (("namespace", self.namespace), ("name", self.name)):
-            if not _SEGMENT.match(value):
+            if not isinstance(value, str) or not _SEGMENT.fullmatch(value):
                 raise InvalidCoordinate(
                     f"Invalid {label} {value!r}; expected lower-case letters, "
                     "digits and hyphens, starting with a letter or digit."
                 )
-        if not _VERSION.match(self.version):
+        if not isinstance(self.version, str) or not _VERSION.fullmatch(self.version):
             raise InvalidCoordinate(
                 f"Invalid version {self.version!r}; expected letters, digits, "
                 "dot, underscore or hyphen, starting with a letter or digit."
@@ -87,6 +87,8 @@ class Coordinate:
             InvalidCoordinate: If any segment is missing or malformed. In
                 particular, a coordinate without ``@version`` is rejected.
         """
+        if not isinstance(text, str):
+            raise InvalidCoordinate("Expected a coordinate string.")
         candidate = text.strip()
         if not candidate:
             raise InvalidCoordinate("Coordinate must not be empty.")

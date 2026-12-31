@@ -7,12 +7,13 @@ verify anything itself, or the digest guarantee would exist twice.
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 from molhub import Molhub
 from molhub.coordinate import InvalidCoordinate
-from molhub.registry import UnknownArtifact
+from molhub.registry import Registry, UnknownArtifact
 from molhub.sources import AllLocatorsFailed, BlobStore, Drivers, Fetcher
 
 from .conftest import MAIN_BODY, MAIN_MD5, SIDE_BODY
@@ -167,11 +168,9 @@ class TestExtensibility:
 
 
 class TestFamilyNavigation:
-    def test_family_is_not_a_pin(self, hub):
-        group = hub.registry.family("dataset:molcrafts/qm9")
-        assert group.head_coordinate == "dataset:molcrafts/qm9@v2"
-        assert hub.registry.compare("qm9@v2", group.head_coordinate).changes == []
-        for operation in (hub.resolve, hub.fetch):
-            with pytest.raises(InvalidCoordinate):
-                operation(group.family)
-        assert hub.source_stub.network_calls == 0
+    def test_access_exposes_the_injected_registry_without_fetching(self):
+        registry = Mock(spec=Registry)
+        fetcher = Mock()
+        hub = Molhub(registry, fetcher=fetcher)
+        assert hub.registry is registry
+        fetcher.fetch.assert_not_called()

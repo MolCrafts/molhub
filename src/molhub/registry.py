@@ -16,25 +16,12 @@ from pathlib import Path
 
 from molhub.comparison import VersionComparison
 from molhub.coordinate import Coordinate, InvalidCoordinate
-from molhub.family import ArtifactFamily
+from molhub.family import ArtifactFamily, UnknownArtifact
 from molhub.manifest import Manifest
 
 __all__ = ["RegistrySource", "Registry", "UnknownArtifact"]
 
 ENV_VAR = "MOLHUB_REGISTRY"
-
-
-class UnknownArtifact(KeyError):
-    """No manifest in the registry matches the requested coordinate."""
-
-    code = "unknown_artifact"
-
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-        self._message = message
-
-    def __str__(self) -> str:
-        return self._message
 
 
 class RegistrySource:
@@ -165,16 +152,19 @@ class Registry:
     def family(self, unversioned: str, head: str | None = None) -> ArtifactFamily | None:
         """Look up a full family ID, returning None if absent. A head must exist."""
         # Validate with the coordinate grammar, but reject shorthand expansion.
-        if Coordinate.parse(f"{unversioned}@0").unversioned != unversioned:
+        if (
+            not isinstance(unversioned, str)
+            or Coordinate.parse(f"{unversioned}@0").unversioned != unversioned
+        ):
             raise InvalidCoordinate("Expected kind:namespace/name.")
         labels = [
             m.coordinate.version
             for m in self._by_coordinate.values()
             if m.coordinate.unversioned == unversioned
         ]
-        if head is not None and head not in labels:
-            raise UnknownArtifact(f"{unversioned}@{head} is not registered.")
-        return ArtifactFamily.from_labels(unversioned, labels, head) if labels else None
+        if not labels and head is None:
+            return None
+        return ArtifactFamily.from_labels(unversioned, labels, head)
 
     def versions(self, unversioned: str) -> tuple[str, ...]:
         """List opaque then numeric labels in family order, or () if absent."""

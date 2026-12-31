@@ -2,6 +2,7 @@ import type { ErrorObject, ValidateFunction } from "ajv";
 import yaml from "js-yaml";
 
 import { Coordinate } from "./coordinate.js";
+import { InvalidManifest } from "./errors.js";
 import validateManifestDocument from "./generated-manifest-validator.js";
 import { Locator } from "./locator.js";
 import type { ManifestDocument, RegistryArtifact, RegistryEntry } from "./types.js";
@@ -217,4 +218,18 @@ export function compareCodePoints(left: string, right: string): number {
     offset += a > 0xffff ? 2 : 1;
   }
   return Math.sign(left.length - right.length);
+}
+
+/** Index aggregate evidence without letting a later role hide an earlier file. */
+export function artifactsByRole(entry: RegistryEntry): Map<string, RegistryArtifact> {
+  const roles = new Map<string, RegistryArtifact>();
+  for (const artifact of entry.artifacts) {
+    if (roles.has(artifact.role)) {
+      throw new InvalidManifest(
+        `${entry.coordinate} declares role ${JSON.stringify(artifact.role)} twice.`,
+      );
+    }
+    roles.set(artifact.role, artifact);
+  }
+  return roles;
 }

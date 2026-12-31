@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "@rstest/core";
 import yaml from "js-yaml";
 
+import { toRegistryEntry } from "../src/manifest.js";
 import {
   AllLocatorsFailed,
   Coordinate,
@@ -34,10 +35,15 @@ afterEach(async () => {
   );
 });
 
-const registered = new Set<string>();
+const registered: string[] = [];
+
+function register(file: string, name: string, body: () => void | Promise<void>): void {
+  const id = `${file}:${name}`;
+  it(id, body);
+  registered.push(id);
+}
 
 function vector(name: string): VectorCase {
-  registered.add(name);
   return yaml.load(requireText(path.join(vectorRoot, name))) as VectorCase;
 }
 
@@ -53,7 +59,7 @@ function cases(name: string): VectorCase[] {
 
 describe("coordinate conformance", () => {
   for (const testCase of cases("coordinate.yaml")) {
-    it(testCase.name, () => {
+    register("coordinate.yaml", testCase.name, () => {
       const expected = testCase.expect;
       if (expected.error) {
         expect(expected.error).toBe("invalid_coordinate");
@@ -76,7 +82,7 @@ describe("coordinate conformance", () => {
 
 describe("digest conformance", () => {
   for (const testCase of cases("digest.yaml")) {
-    it(testCase.name, async () => {
+    register("digest.yaml", testCase.name, async () => {
       const expected = testCase.expect;
       if (expected.error) {
         expect(expected.error).toBe("invalid_digest");
@@ -94,7 +100,7 @@ describe("digest conformance", () => {
 
 describe("cache-layout conformance", () => {
   for (const testCase of cases("cache_layout.yaml")) {
-    it(testCase.name, async () => {
+    register("cache_layout.yaml", testCase.name, async () => {
       const root = await temporaryDirectory();
       const relative = path
         .relative(root, new FileStore(root).pathFor(testCase.key))
@@ -108,7 +114,7 @@ describe("cache-layout conformance", () => {
 describe("manifest conformance", () => {
   const validator = new ManifestValidator();
   for (const testCase of cases("manifest.yaml")) {
-    it(testCase.name, () => {
+    register("manifest.yaml", testCase.name, () => {
       const result = validator.validate(testCase.document);
       if (testCase.expect.valid) {
         expect(result.ok).toBe(true);
@@ -124,11 +130,30 @@ describe("manifest conformance", () => {
   }
 });
 
+describe("authored YAML conformance", () => {
+  const validator = new ManifestValidator();
+  for (const item of cases("authored.yaml")) {
+    register("authored.yaml", item.name, () => {
+      const result = validator.validate(yaml.load(item.yaml));
+      if (!result.ok) {
+        expect(item.expect).toEqual({ error: "invalid_manifest" });
+        return;
+      }
+      const entry = toRegistryEntry(result.value);
+      expect({
+        coordinate: entry.coordinate,
+        targets: entry.targets.graph_level,
+        locators: entry.artifacts[0]?.locators,
+      }).toEqual(item.expect);
+    });
+  }
+});
+
 describe("registry conformance", () => {
   const document = vector("registry.yaml");
   const registry = new Registry(document.registry as MolhubRegistry);
   for (const testCase of document.cases) {
-    it(testCase.name, () => {
+    register("registry.yaml", testCase.name, () => {
       if (testCase.action === "resolve") {
         expect(registry.resolve(testCase.coordinate).coordinate).toBe(testCase.expect.coordinate);
         return;
@@ -144,7 +169,7 @@ describe("family conformance", () => {
   const document = vector("family_versions.yaml");
   const registry = new Registry(document.registry as MolhubRegistry);
   for (const c of document.cases) {
-    it(c.name, () => {
+    register("family_versions.yaml", c.name, () => {
       let actual: unknown;
       try {
         switch (c.action) {
@@ -184,7 +209,7 @@ describe("family conformance", () => {
 
 describe("fallback conformance", () => {
   for (const testCase of cases("fallback.yaml")) {
-    it(testCase.name, async () => {
+    register("fallback.yaml", testCase.name, async () => {
       const root = await temporaryDirectory();
       const store = new FileStore(root);
       const key = "dataset/molcrafts/example@v1/main";
@@ -228,7 +253,10 @@ describe("fallback conformance", () => {
 
 it("collects every language-neutral vector case", async () => {
   const names = (await readdir(vectorRoot)).filter((name) => name.endsWith(".yaml"));
-  expect([...registered].sort()).toEqual(names.sort());
+  const required = JSON.parse(requireText(path.join(vectorRoot, "../required-cases.json")));
+  const expected = names.flatMap((file) => cases(file).map((item) => `${file}:${item.name}`));
+  expect(expected).toEqual(expect.arrayContaining(required));
+  expect([...registered].sort()).toEqual(expected.sort());
 });
 
 it("the runner rejects an intentionally wrong expectation", () => {

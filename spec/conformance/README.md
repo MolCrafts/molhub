@@ -23,3 +23,9 @@ the complete cache-relative path, manifest validation, registry resolution and
 search ordering, family navigation and pinned comparisons, and ordered source
 fallback. Driver discovery and browser/Node module boundaries remain
 language-specific and are covered by their own tests.
+
+`required-cases.json` pins the minimum inventory by filename and case name.
+Keep existing identities when adding cases. Both runners check inclusion of
+that inventory and compare every discovered case with the registered tests.
+The `authored.yaml` cases carry raw YAML strings so the client loader sees
+the original scalar spellings.

@@ -1,5 +1,5 @@
 import { FamilyMismatch } from "./errors.js";
-import { compareCodePoints } from "./manifest.js";
+import { artifactsByRole, compareCodePoints } from "./manifest.js";
 import type { RegistryArtifact, RegistryEntry } from "./types.js";
 
 type Evidence = string | number | null | string[] | RegistryArtifact;
@@ -31,8 +31,8 @@ export class VersionComparison {
     for (const scope of ["graph_level", "atom_level"] as const) {
       this.record(["targets", scope], a.targets[scope], b.targets[scope]);
     }
-    const old = new Map(a.artifacts.map((item) => [item.role, item]));
-    const current = new Map(b.artifacts.map((item) => [item.role, item]));
+    const old = artifactsByRole(a);
+    const current = artifactsByRole(b);
     const roles = new Set([...old.keys(), ...current.keys()]);
     for (const role of [...roles].sort(compareCodePoints)) {
       const before = old.get(role);
@@ -66,8 +66,8 @@ export class VersionComparison {
     this.changes.push({
       path,
       operation: before === null ? "added" : after === null ? "removed" : "changed",
-      before,
-      after,
+      before: structuredClone(before),
+      after: structuredClone(after),
     });
   }
 }

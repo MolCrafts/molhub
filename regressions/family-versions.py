@@ -5,8 +5,12 @@ import os
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import Mock
 
 import yaml
+
+from molhub import InvalidCoordinate, Molhub, UnknownArtifact
+from molhub.coordinate import Coordinate
 
 ROOT = Path(__file__).resolve().parents[1]
 VECTOR = ROOT / "spec/conformance/vectors/family_versions.yaml"
@@ -26,6 +30,34 @@ def main() -> None:
             authored = {key: value for key, value in entry.items() if key != "coordinate"}
             (path / (entry["version"] + ".yaml")).write_text(yaml.safe_dump(authored))
 
+        fetcher = Mock()
+        hub = Molhub(root, fetcher=fetcher)
+        family = "dataset:molcrafts/a"
+        group = hub.registry.family(family)
+        assert group and group.head_coordinate == family + "@v10"
+        assert hub.resolve("a@2").coordinate.canonical == family + "@2"
+        assert not hub.registry.compare(Coordinate.parse("a@2"), "a@2").changes
+        for operation in (hub.resolve, hub.fetch):
+            try:
+                operation(family)
+            except InvalidCoordinate as error:
+                assert error.code == "invalid_coordinate"
+            else:
+                raise AssertionError("An unversioned family resolved")
+        try:
+            hub.resolve("a@missing")
+        except UnknownArtifact as error:
+            assert "beta, 01, 1.2, 1.10, 2, v2, 10, v10" in str(error)
+        else:
+            raise AssertionError("An unknown pin resolved")
+        fetcher.fetch.assert_not_called()
+        subprocess.run(
+            ["node", "regressions/family-versions.mjs", str(snapshot)],
+            cwd=ROOT,
+            env=env,
+            check=True,
+        )
+
         for command, source in [
             (["molhub"], root),
             (["node", "packages/typescript/dist/cli.js"], snapshot),
@@ -38,6 +70,8 @@ def main() -> None:
                     args.append(case["family"])
                 if case["action"] == "compare":
                     args = ["compare", case["left"], case["right"]]
+                if not all(isinstance(arg, str) for arg in args):
+                    continue  # JSON runtime types cannot be passed as argv.
                 result = subprocess.run(
                     [*command, *args, "--registry", str(source), "--json"],
                     cwd=ROOT,

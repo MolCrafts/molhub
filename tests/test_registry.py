@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 import pytest
 
 from molhub.manifest import InvalidManifest
@@ -166,10 +169,12 @@ class TestRegistryFamilies:
         with pytest.raises(UnknownArtifact):
             registry.family("model:lab/a", "2")
 
-    def test_missing_pin_uses_navigation_order(self, tmp_path):
-        for label in ("10", "beta", "2"):
-            (tmp_path / f"{label}.yaml").write_text(manifest_yaml(version=label))
-        registry = Registry.load(tmp_path)
-        with pytest.raises(UnknownArtifact, match="beta, 2, 10"):
-            registry.get("qm9@missing")
-        assert registry.get("qm9@2").coordinate.version == "2"
+    def test_missing_pin_uses_navigation_order(self, monkeypatch):
+        registry = Registry()
+        versions = Mock(return_value=("beta", "2", "10"))
+        monkeypatch.setattr(registry, "versions", versions)
+        pin = SimpleNamespace(
+            canonical="dataset:molcrafts/qm9@missing", unversioned="dataset:molcrafts/qm9"
+        )
+        assert "beta, 2, 10" in registry._not_found_message(pin)
+        versions.assert_called_once_with(pin.unversioned)

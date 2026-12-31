@@ -64,7 +64,7 @@ registry:
       media_type: application/octet-stream
       size: 8
       locators:
-      - zenodo://1/a.bin
+      - "zenodo://1/a.bin "
       - zenodo://2/a.bin
       digest: null
   - coordinate: dataset:molcrafts/a@1.10
@@ -815,3 +815,62 @@ cases:
       operation: changed
       before: md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       after: md5:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- name: family name ends in newline
+  action: family
+  family: "dataset:molcrafts/a\n"
+  expect: {error: invalid_coordinate}
+- name: family namespace ends in newline
+  action: versions
+  family: "dataset:molcrafts\n/a"
+  expect: {error: invalid_coordinate}
+- name: embedded newline in pin
+  action: compare
+  left: "a\n@2"
+  right: a@10
+  expect: {error: invalid_coordinate}
+- name: outer whitespace on pin
+  action: compare
+  left: " a@2\n"
+  right: a@2
+  expect: {left: dataset:molcrafts/a@2, right: dataset:molcrafts/a@2, changes: []}
+- name: null left pin
+  action: compare
+  left: null
+  right: a@2
+  expect: {error: invalid_coordinate}
+- name: numeric right pin
+  action: compare
+  left: a@2
+  right: 10
+  expect: {error: invalid_coordinate}
+- name: list pin
+  action: compare
+  left: [a@2]
+  right: a@10
+  expect: {error: invalid_coordinate}
+- name: forged coordinate
+  action: compare
+  left: {canonical: dataset:molcrafts/a@2}
+  right: a@10
+  expect: {error: invalid_coordinate}
+- name: missing left before invalid right
+  action: compare
+  left: a@99
+  right: null
+  expect: {error: unknown_artifact}
+- name: nonstring family
+  action: family
+  family: [dataset:molcrafts/a]
+  expect: {error: invalid_coordinate}
+- name: locator trailing whitespace alone
+  action: compare
+  left: a@01
+  right: a@1.10
+  expect:
+    left: dataset:molcrafts/a@01
+    right: dataset:molcrafts/a@1.10
+    changes:
+    - path: [artifacts, main, locators]
+      operation: changed
+      before: ["zenodo://1/a.bin ", zenodo://2/a.bin]
+      after: [zenodo://1/a.bin, zenodo://2/a.bin]

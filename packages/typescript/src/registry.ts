@@ -6,7 +6,7 @@ import type { ArtifactKind } from "./coordinate.js";
 import { InvalidCoordinate, InvalidManifest, UnknownArtifact } from "./errors.js";
 import { ArtifactFamily } from "./family.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
-import { compareCodePoints } from "./manifest.js";
+import { artifactsByRole, compareCodePoints } from "./manifest.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
 export interface SearchQuery {
@@ -46,13 +46,14 @@ export class Registry {
       if (previous !== undefined && compareCodePoints(previous, entry.coordinate) > 0) {
         throw new InvalidManifest("Registry entries are not ordered by coordinate.");
       }
+      artifactsByRole(entry);
       seen.add(entry.coordinate);
       previous = entry.coordinate;
     }
   }
 
   resolve(value: string | Coordinate): RegistryEntry {
-    const coordinate = typeof value === "string" ? Coordinate.parse(value) : value;
+    const coordinate = value instanceof Coordinate ? value : Coordinate.parse(value);
     const entry = this.#byCoordinate.get(coordinate.canonical);
     if (entry) return entry;
     const versions = this.versions(coordinate.unversioned);
@@ -79,7 +80,7 @@ export class Registry {
 
   /** Return null for an absent family. An explicit head must exist. */
   family(id: string, head?: string): ArtifactFamily | null {
-    if (Coordinate.parse(`${id}@0`).unversioned !== id)
+    if (typeof id !== "string" || Coordinate.parse(`${id}@0`).unversioned !== id)
       throw new InvalidCoordinate("Expected kind:namespace/name.");
     const prefix = `${id}@`;
     const labels = this.entries

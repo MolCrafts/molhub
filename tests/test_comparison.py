@@ -1,6 +1,9 @@
 """Compare evidence without treating whitespace as absence."""
 
+import pytest
+
 from molhub.comparison import MetadataChange, VersionComparison
+from molhub.manifest import InvalidManifest
 
 
 class TestVersionComparison:
@@ -25,3 +28,21 @@ class TestVersionComparison:
             MetadataChange(["license"], "added", None, " "),
             MetadataChange(["targets", "graph_level"], "changed", ["a", "b"], ["b", "a"]),
         ]
+
+    @pytest.mark.parametrize("side", [0, 1])
+    def test_duplicate_roles_cannot_hide_a_change(self, side):
+        entries = [
+            dict(
+                coordinate=f"model:lab/a@{i}",
+                title="A",
+                description=None,
+                license=None,
+                doi=None,
+                targets={"graph_level": [], "atom_level": []},
+                artifacts=[],
+            )
+            for i in range(2)
+        ]
+        entries[side]["artifacts"] = [{"role": "main", "filename": name} for name in ("a", "b")]
+        with pytest.raises(InvalidManifest, match="main"):
+            VersionComparison.between(*entries)

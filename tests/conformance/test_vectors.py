@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -32,13 +33,9 @@ def _document(name: str) -> dict[str, Any]:
     return yaml.safe_load((VECTOR_ROOT / name).read_text(encoding="utf-8"))
 
 
-_registered: dict[str, list[str]] = {}
-
-
 def _cases(name: str) -> list[pytest.param]:
     cases = _document(name)["cases"]
-    _registered[name] = [case["name"] for case in cases]
-    return [pytest.param(case, id=case["name"]) for case in cases]
+    return [pytest.param(case, id=f"{name}:{case['name']}") for case in cases]
 
 
 @pytest.mark.parametrize("case", _cases("coordinate.yaml"))
@@ -97,6 +94,20 @@ def test_manifest_vectors(case: dict[str, Any]) -> None:
         return
     manifest = Manifest.from_mapping(case["document"])
     assert manifest.coordinate.canonical == "dataset:molcrafts/example@v1"
+
+
+@pytest.mark.parametrize("case", _cases("authored.yaml"))
+def test_authored_vectors(case: dict[str, Any]) -> None:
+    try:
+        entry = Manifest.from_yaml(case["yaml"]).to_entry()
+    except InvalidManifest:
+        assert case["expect"] == {"error": "invalid_manifest"}
+        return
+    assert {
+        "coordinate": entry["coordinate"],
+        "targets": entry["targets"]["graph_level"],
+        "locators": entry["artifacts"][0]["locators"],
+    } == case["expect"]
 
 
 @pytest.mark.parametrize("case", _cases("registry.yaml"))
@@ -190,11 +201,20 @@ def test_fallback_vectors(case: dict[str, Any], tmp_path: Path) -> None:
     assert len(files) == expected["files_written"]
 
 
-def test_every_vector_case_is_collected() -> None:
-    assert _registered == {
-        path.name: [case["name"] for case in _document(path.name)["cases"]]
+def test_every_vector_case_is_collected(request: pytest.FixtureRequest) -> None:
+    required = json.loads((VECTOR_ROOT.parent / "required-cases.json").read_text())
+    expected = [
+        f"{path.name}:{case['name']}"
         for path in VECTOR_ROOT.glob("*.yaml")
-    }
+        for case in _document(path.name)["cases"]
+    ]
+    collected = [
+        item.callspec.id
+        for item in request.session.items
+        if item.path == request.node.path and hasattr(item, "callspec")
+    ]
+    assert set(required) <= set(expected)
+    assert sorted(collected) == sorted(expected)
 
 
 def test_runner_rejects_an_intentionally_wrong_expectation() -> None:

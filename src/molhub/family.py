@@ -9,6 +9,19 @@ from typing import Literal
 _NUMERIC = re.compile(r"v?[0-9]+(?:\.[0-9]+)*")
 
 
+class UnknownArtifact(KeyError):
+    """No manifest in the registry matches the requested coordinate."""
+
+    code = "unknown_artifact"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self._message = message
+
+    def __str__(self) -> str:
+        return self._message
+
+
 @dataclass(frozen=True)
 class FamilyVersion:
     """A pinned version and whether a strictly greater numeric version exists."""
@@ -37,7 +50,9 @@ class ArtifactFamily:
 
     @classmethod
     def from_labels(cls, family: str, labels: list[str], head: str | None = None) -> ArtifactFamily:
-        """Project nonempty registry labels with an already checked optional head."""
+        """Project registry labels, rejecting an absent family or override."""
+        if not labels or (head is not None and head not in labels):
+            raise UnknownArtifact(f"{family}@{head or ''} is not registered.")
         ordered = sorted((cls._components(label), label) for label in labels)
         maximum, last = ordered[-1]
         selected = last if head is None else head

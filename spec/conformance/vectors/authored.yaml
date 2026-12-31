@@ -1,0 +1,52 @@
+description: Raw authored YAML must retain identity and metadata through projection
+cases:
+  - name: chemistry labels and quoted locator whitespace
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect:
+      coordinate: dataset:lab/gas@NO
+      targets: [ "NO" ]
+      locators: ["zenodo://123/a.csv "]
+  - name: quoted numeric version
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: "1.10", title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect:
+      coordinate: dataset:lab/gas@1.10
+      targets: [ "NO" ]
+      locators: ["zenodo://123/a.csv "]
+  - name: unquoted decimal version
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: 1.10, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: integer identity
+    yaml: |
+      {kind: dataset, namespace: 1, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: boolean title
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: false, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: scalar targets
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: NO}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: numeric target
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [0]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: fractional size
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 1.5, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: boolean size
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: true, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
+  - name: numeric locator
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: [123]}]}
+    expect: {error: invalid_manifest}
+  - name: numeric role
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: NO, title: Gas, doi: 10.1234/gas, targets: {graph_level: [NO]}, artifacts: [{role: 12, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}
