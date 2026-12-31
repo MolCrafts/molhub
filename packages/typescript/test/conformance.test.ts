@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "@rstest/core";
 import yaml from "js-yaml";
 
-import { toRegistryEntry } from "../src/manifest.js";
+import { serializeManifest, toRegistryEntry } from "../src/manifest.js";
 import {
   AllLocatorsFailed,
   Coordinate,
@@ -147,6 +147,8 @@ describe("authored YAML conformance", () => {
         expect(item.expect).toEqual({ error: "invalid_manifest" });
         return;
       }
+      const reloaded = ManifestValidator.parseYaml(serializeManifest(result.value));
+      expect(reloaded).toEqual(result.value);
       const entry = toRegistryEntry(result.value);
       expect({
         coordinate: entry.coordinate,

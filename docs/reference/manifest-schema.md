@@ -17,7 +17,11 @@ Targets are arrays of strings. YAML core treats `NO` as text, so
 such as `"true"`. Plain dates such as `version: 2026-01-01` are opaque text.
 File sizes must be positive integer byte counts. Both `012` and `!!int 012`
 mean decimal 12. YAML merges can inherit and override earlier mappings.
-An explicit key may occur only once per mapping.
+An explicit key may occur only once per mapping, including the merge key
+`<<`. To combine two anchored mappings, write `<<: [*train, *test]`.
+When both declare a size, the first mapping wins. An explicit `size` in
+the receiving mapping overrides both. The TypeScript manifest and registry
+writers quote ambiguous strings such as `"50e2025"` so they reload as text.
 
 Omit optional fields when their value is unknown. For example, write
 `size: 12` and omit `digest` when no checksum is published. Explicit

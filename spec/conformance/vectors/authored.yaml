@@ -143,3 +143,69 @@ cases:
     yaml: |
       {kind: dataset, namespace: lab, name: gas, version: 1e999, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
     expect: {error: invalid_manifest}
+  - name: opaque exponent and boolean text
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: "50e2025", title: Gas, doi: 10.1234/gas, targets: {graph_level: ["true", "false"]}, artifacts: [{role: main, filename: a.csv, size: 12, locators: [zenodo://123/a.csv]}]}
+    expect:
+      coordinate: dataset:lab/gas@50e2025
+      targets: ["true", "false"]
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: [zenodo://123/a.csv], format: null, media_type: null, digest: null}
+  - name: duplicate flow merge keys
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{<<: {size: 12}, <<: {size: 24}, role: main, filename: a.csv, locators: [zenodo://123/a.csv]}]}
+    expect: {error: invalid_manifest}
+  - name: nested flow merge sequences
+    yaml: |
+      kind: dataset
+      namespace: lab
+      name: gas
+      version: v1
+      title: Gas
+      doi: 10.1234/gas
+      artifacts:
+        - {<<: [{<<: [{size: 12}, {size: 24}]}, {size: 36}], role: main, filename: a.csv, locators: [zenodo://123/a.csv]}
+    expect:
+      coordinate: dataset:lab/gas@v1
+      targets: []
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: [zenodo://123/a.csv], format: null, media_type: null, digest: null}
+  - name: duplicate block merge keys
+    yaml: |
+      kind: dataset
+      namespace: lab
+      name: gas
+      version: v1
+      title: Gas
+      doi: 10.1234/gas
+      artifacts:
+        - &train {role: train, filename: train.csv, format: csv, size: 1200, locators: [zenodo://123/train.csv]}
+        - &test {role: test, filename: test.csv, format: csv, size: 300, locators: [zenodo://123/test.csv]}
+        - <<: *train
+          <<: *test
+          role: validation
+          filename: validation.csv
+          locators: [zenodo://123/validation.csv]
+    expect: {error: invalid_manifest}
+  - name: ordered block merge sequence
+    yaml: |
+      kind: dataset
+      namespace: lab
+      name: gas
+      version: v1
+      title: Gas
+      doi: 10.1234/gas
+      artifacts:
+        - &train {role: train, filename: train.csv, format: csv, size: 1200, locators: [zenodo://123/train.csv]}
+        - &test {role: test, filename: test.csv, format: csv, size: 300, locators: [zenodo://123/test.csv]}
+        - <<: [*train, *test]
+          role: validation
+          filename: validation.csv
+          locators: [zenodo://123/validation.csv]
+    expect:
+      coordinate: dataset:lab/gas@v1
+      targets: []
+      artifacts:
+        - {role: test, filename: test.csv, size: 300, locators: [zenodo://123/test.csv], format: csv, media_type: null, digest: null}
+        - {role: train, filename: train.csv, size: 1200, locators: [zenodo://123/train.csv], format: csv, media_type: null, digest: null}
+        - {role: validation, filename: validation.csv, size: 1200, locators: [zenodo://123/validation.csv], format: csv, media_type: null, digest: null}

@@ -5,6 +5,7 @@ import {
   ManifestValidator,
   type MolhubRegistry,
   type RegistryEntry,
+  YAML_OUTPUT_SCHEMA,
   compareCodePoints,
   toRegistryEntry,
 } from "@molcrafts/molhub/core";
@@ -44,7 +45,7 @@ export class RegistryBuilder {
     writeFileSync(jsonPath, `${JSON.stringify(registry, null, 2)}\n`, "utf8");
     writeFileSync(
       yamlPath,
-      yaml.dump(registry, { noRefs: true, sortKeys: false, indent: 2 }),
+      yaml.dump(registry, { schema: YAML_OUTPUT_SCHEMA, noRefs: true, sortKeys: false, indent: 2 }),
       "utf8",
     );
     return {

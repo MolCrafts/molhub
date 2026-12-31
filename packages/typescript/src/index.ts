@@ -4,6 +4,7 @@ export * from "./errors.js";
 export { Locator } from "./locator.js";
 export {
   ManifestValidator,
+  YAML_OUTPUT_SCHEMA,
   compareCodePoints,
   manifestCoordinate,
   serializeManifest,

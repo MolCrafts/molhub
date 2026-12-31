@@ -1,0 +1,14 @@
+kind: dataset
+namespace: lab
+name: gas
+version: v1
+title: Gas
+doi: 10.1234/gas
+artifacts:
+  - &train {role: train, filename: train.csv, format: csv, size: 1200, locators: [zenodo://123/train.csv]}
+  - &test {role: test, filename: test.csv, format: csv, size: 300, locators: [zenodo://123/test.csv]}
+  - <<: *train
+    <<: *test
+    role: validation
+    filename: validation.csv
+    locators: [zenodo://123/validation.csv]

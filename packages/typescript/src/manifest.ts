@@ -28,21 +28,26 @@ export type ManifestValidation =
     }
   | { readonly ok: false; readonly issues: readonly ManifestIssue[] };
 
+// CORE_SCHEMA falls back to text for overflowing numbers. Require the
+// author to quote that spelling if it is intended as a string.
+const NUMERIC_OVERFLOW = new yaml.Type("!numeric-overflow", {
+  kind: "scalar",
+  resolve: (value: string) => {
+    const unsigned = value.replace(/^[+-]/, "");
+    return /^(?:[0-9]|\.[0-9])/.test(unsigned) && Number(unsigned) === Number.POSITIVE_INFINITY;
+  },
+  construct: () => {
+    throw new yaml.YAMLException("YAML numeric overflow. Quote the value for text.");
+  },
+});
+
+// Keep the default dumper's quoting of dates for other YAML consumers.
+export const YAML_OUTPUT_SCHEMA = yaml.DEFAULT_SCHEMA.extend({ implicit: [NUMERIC_OVERFLOW] });
+
 // Keep YAML merges, but treat plain dates as text rather than JS Date instances.
 const MANIFEST_YAML = yaml.CORE_SCHEMA.extend({
   implicit: [
-    // CORE_SCHEMA falls back to text for overflowing numbers. Require the
-    // author to quote that spelling if it is intended as a string.
-    new yaml.Type("!numeric-overflow", {
-      kind: "scalar",
-      resolve: (value: string) => {
-        const unsigned = value.replace(/^[+-]/, "");
-        return /^(?:[0-9]|\.[0-9])/.test(unsigned) && Number(unsigned) === Number.POSITIVE_INFINITY;
-      },
-      construct: () => {
-        throw new yaml.YAMLException("YAML numeric overflow. Quote the value for text.");
-      },
-    }),
+    NUMERIC_OVERFLOW,
     new yaml.Type("tag:yaml.org,2002:merge", { kind: "scalar", resolve: (text) => text === "<<" }),
   ],
 });
@@ -59,15 +64,30 @@ export class ManifestValidator {
 
   /** Parse authored YAML with core scalars and merge keys. Validate the result separately. */
   static parseYaml(text: string): unknown {
+    // js-yaml checks ordinary duplicates but expands each merge immediately.
+    // Record explicit << keys on their enclosing node before expansion.
+    const hasMerge: boolean[] = [];
     return yaml.load(text, {
       schema: MANIFEST_YAML,
       listener(event, state) {
+        if (event === "open") {
+          hasMerge.push(false);
+          return;
+        }
+        hasMerge.pop();
         // The close event precedes js-yaml's conversion of mapping keys to
         // JS property names. It also sees aliases and explicit scalar tags.
-        if (event !== "close" || typeof state.result === "string") return;
+        if (typeof state.result === "string" && state.result !== "<<") return;
         const separator = /(?:\s|#[^\r\n]*[\r\n])*:/y;
         separator.lastIndex = state.position;
-        if (separator.test(state.input)) {
+        if (!separator.test(state.input)) return;
+        if (state.result === "<<") {
+          const parent = hasMerge.length - 1;
+          if (hasMerge[parent]) {
+            throw new yaml.YAMLException(`Duplicate merge key << on line ${state.line + 1}.`);
+          }
+          hasMerge[parent] = true;
+        } else {
           throw new yaml.YAMLException(
             `Expected a string key on line ${state.line + 1}. Quote numeric and boolean names.`,
           );
@@ -211,7 +231,12 @@ export function manifestCoordinate(document: ManifestDocument): Coordinate {
 }
 
 export function serializeManifest(document: ManifestDocument): string {
-  return yaml.dump(document, { noRefs: true, sortKeys: false, lineWidth: 100 });
+  return yaml.dump(document, {
+    schema: YAML_OUTPUT_SCHEMA,
+    noRefs: true,
+    sortKeys: false,
+    lineWidth: 100,
+  });
 }
 
 export function toRegistryEntry(document: ManifestDocument): RegistryEntry {
