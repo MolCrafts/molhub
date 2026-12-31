@@ -28,7 +28,7 @@ def main() -> None:
 
         for command, source in [
             (["molhub"], root),
-            (["node", "node_modules/.bin/molhub-js"], snapshot),
+            (["node", "packages/typescript/dist/cli.js"], snapshot),
         ]:
             for case in data["cases"]:
                 if "head" in case or case["action"] not in {"families", "family", "compare"}:
@@ -55,7 +55,7 @@ def main() -> None:
             for args in (
                 ["compare", "a@2"],
                 ["compare", "a@2", "a@10", "extra"],
-                ["versions", "x", "y"],
+                ["versions", "dataset:molcrafts/a", "extra"],
             ):
                 result = subprocess.run(
                     [*command, *args, "--registry", str(source)],
