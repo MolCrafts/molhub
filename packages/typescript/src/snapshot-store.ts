@@ -14,6 +14,7 @@ import {
 import { join } from "node:path";
 import { SnapshotError } from "./errors.js";
 import { DuplicateRole } from "./manifest.js";
+import { RegistryJson } from "./registry-json.js";
 import { Registry } from "./registry.js";
 import { JSON_LIMIT, type Resource, SnapshotHTTP } from "./snapshot-http.js";
 
@@ -44,9 +45,7 @@ export class SnapshotStore {
   static parse(bytes: Uint8Array, official = false) {
     if (bytes.byteLength > JSON_LIMIT) throw new SnapshotError("registry_too_large");
     try {
-      const document = JSON.parse(
-        new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
-      );
+      const document = RegistryJson.parse(bytes);
       const registry = new Registry(document);
       if (official && !registry.entries.length) throw new SnapshotError("empty_registry");
       return registry;

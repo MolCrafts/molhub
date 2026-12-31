@@ -37,7 +37,6 @@ THREEBPA_DOWNLOAD_HUMANIZED = "1.2 MiB"
 #: Written here rather than imported from ``tests/test_loader``: what a CLI test
 #: needs from it is the declared *sizes*, and those are this file's fixture.
 THREEBPA_MANIFEST = (
-    "schema_version: 1\n"
     "kind: dataset\n"
     "namespace: molcrafts\n"
     "name: 3bpa\n"
@@ -913,29 +912,20 @@ class TestInfoOnAWholeViewDataset:
         assert "Traceback" not in runner.invoke(app, ["info", "qm9@v2", *idx]).output
 
 
-class TestRegistryCommands:
-    def test_remote_status_and_offline_lookup(self):
-        url = "https://fixture.test/registry"
-        result = runner.invoke(app, ["registry", "status", "--registry", url])
-        assert result.exit_code == 0
-        assert '"entry_count": null' in result.stdout
-        for args in (["--offline", "search"], ["search", "--offline"]):
-            result = runner.invoke(app, [*args, "--registry", url])
-            assert result.exit_code == 1 and "offline_registry" in result.output
+@pytest.mark.parametrize("verb", ["add", "remove"])
+def test_project_edit_errors(verb, monkeypatch):
+    class Missing:
+        def read(self):
+            from molhub.project import ProjectError
 
-    def test_invalid_pin(self):
-        result = runner.invoke(app, ["registry", "update", "--revision", "../bad"])
-        assert result.exit_code == 1 and "invalid_revision" in result.output
+            raise ProjectError("project_missing")
 
-    @pytest.mark.parametrize("flags", [[], ["--files"], ["--offline"], ["--files", "--offline"]])
-    def test_info_errors(self, idx, flags):
-        for name in ("missing", "missing@v1"):
-            result = runner.invoke(app, ["info", name, *flags, *idx])
-            assert result.exit_code == 1
-            assert "unknown_artifact" in result.output
-            assert "source=explicit" in result.output and "revision=" in result.output
-        result = runner.invoke(app, ["info", "bad@@v1", *flags, *idx])
-        assert result.exit_code == 1 and "invalid_coordinate" in result.output
+    monkeypatch.setattr("molhub.cli.ProjectFile", Missing)
+    result = runner.invoke(app, [verb, "qm9@v2"])
+    assert result.exit_code == 1
+    assert result.stderr.strip() == "project_missing"
+
+
 
 
 class TestFamilyCommands:

@@ -37,6 +37,10 @@ JSON_LIMIT = 32 * 1024 * 1024
 ENV_VAR = "MOLHUB_REGISTRY"
 
 
+class _DuplicateCoordinate(SnapshotError, InvalidManifest):
+    """A duplicate authored pin violates both manifest and snapshot admission."""
+
+
 class RegistrySource:
     """A directory of manifests laid out as ``<kind>/<namespace>/<name>/<version>.yaml``.
 
@@ -97,12 +101,18 @@ class Registry:
         """The package catalog: every ``MANIFEST`` declared in Python."""
         from molhub.catalog import builtin_manifests
 
+        index = {}
+        for manifest in builtin_manifests():
+            pin = manifest.coordinate.canonical
+            if pin in index:
+                raise InvalidManifest(f"Registry contains {pin} twice.")
+            index[pin] = manifest
         return cls(
             {
                 manifest.coordinate.canonical: replace(
                     manifest, artifacts=dict(sorted(manifest.artifacts.items()))
                 )
-                for manifest in builtin_manifests()
+                for manifest in index.values()
             }
         )
 
@@ -169,8 +179,17 @@ class Registry:
         """Read bounded UTF-8 JSON. Official snapshots must contain entries."""
         if len(raw) > JSON_LIMIT:
             raise SnapshotError("registry_too_large")
+
+        def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            fields = dict(pairs)
+            if len(fields) != len(pairs):
+                raise SnapshotError("invalid_registry", "Duplicate JSON key")
+            return fields
+
         try:
-            registry = cls.from_document(json.loads(raw.decode("utf-8")))
+            registry = cls.from_document(
+                json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
+            )
         except (ValueError, RecursionError) as exc:
             raise SnapshotError("invalid_registry") from exc
         if official and not registry:
@@ -206,7 +225,10 @@ class Registry:
             manifest = Manifest.from_path(path)
             key = manifest.coordinate.canonical
             if key in paths:
-                raise SnapshotError("duplicate_coordinate", f"{key} in {paths[key]} and {path}")
+                raise _DuplicateCoordinate(
+                    "duplicate_coordinate",
+                    f"Registry contains {key} twice in {paths[key]} and {path}",
+                )
             paths[key] = path
             manifests[key] = manifest
         return cls(manifests)

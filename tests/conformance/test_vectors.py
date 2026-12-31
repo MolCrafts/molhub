@@ -9,10 +9,12 @@ from typing import Any
 
 import pytest
 import yaml
+from jsonschema import Draft202012Validator
 
 from molhub.comparison import FamilyMismatch
 from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.manifest import InvalidManifest, Manifest
+from molhub.project import ProjectError, ProjectManifest
 from molhub.registry import Registry, UnknownArtifact
 from molhub.snapshot_errors import SnapshotError
 from molhub.sources import (
@@ -223,6 +225,7 @@ PINNED_COUNTS = {
     "cache_layout.yaml": 4,
     "manifest.yaml": 15,
     "registry.yaml": 5,
+    "project_intent.yaml": 39,
     "registry-snapshots.yaml": 25,
     "http-locators.yaml": 32,
     "fallback.yaml": 16,
@@ -342,3 +345,29 @@ def test_http_locator_admission(case):
             Registry.from_document(aggregate).get("qm9@v2"),
         ):
             assert str(manifest.artifact("main").locators[0]) == case["url"]
+
+
+@pytest.mark.parametrize("case", _cases("project_intent.yaml"))
+def test_project_intent_vectors(case: dict[str, Any]) -> None:
+    roles = _document("project_intent.yaml")["roles"]
+    expected = case["expect"]
+    try:
+        project = ProjectManifest.parse(case["input"])
+        if "add" in case:
+            project = project.add(case["add"], case.get("roles"))
+        if "remove" in case:
+            project = project.remove(case["remove"])
+        resolved = project.resolve(roles.get)
+    except ProjectError as error:
+        assert error.code == expected.get("error")
+        return
+    assert resolved.entries == expected["entries"]
+    assert resolved.to_toml() == expected["toml"]
+    assert ProjectManifest.parse(resolved.to_toml()).resolve(roles.get) == resolved
+
+
+def test_project_schema() -> None:
+    schema = yaml.safe_load((VECTOR_ROOT.parents[1] / "project-intent.schema.yaml").read_text())
+    validator = Draft202012Validator(schema)
+    for case in _document("project_intent.yaml")["schema_cases"]:
+        assert validator.is_valid(case["document"]) == case["valid"]

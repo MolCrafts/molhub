@@ -83,5 +83,8 @@ export {
   type Source,
 } from "./source.js";
 export type * from "./types.js";
+export { ProjectFile } from "./project/file.js";
+export { ProjectManifest } from "./project/manifest.js";
+export { ProjectError } from "./project/toml.js";
 export { ArtifactFamily, type FamilyVersion } from "./family.js";
 export { VersionComparison, type MetadataChange } from "./comparison.js";

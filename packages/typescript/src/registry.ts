@@ -80,7 +80,7 @@ export class Registry {
           }
           if (artifact.digest) Digest.parse(artifact.digest);
         } catch {
-          throw new SnapshotError("invalid_registry", "Invalid artifact");
+          throw new InvalidRegistry("invalid_registry: Invalid artifact");
         }
 
         last = role;

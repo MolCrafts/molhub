@@ -1,0 +1,23 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: MolHub project intent
+description: Decoded input. Omitted roles expand before output. Coordinate uniqueness and registry membership are semantic checks.
+type: object
+additionalProperties: false
+required: [schema_version]
+properties:
+  schema_version: {const: 1}
+  artifacts:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [coordinate]
+      properties:
+        coordinate:
+          type: string
+          pattern: '^(dataset|model|plugin):[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*@(?![Ll][Aa][Tt][Ee][Ss][Tt]$)(?!.*\.\.)(?!(?:.*\.)?[xX](?:\.|$))[A-Za-z0-9][A-Za-z0-9._-]*(?![\s\S])'
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {type: string, minLength: 1}

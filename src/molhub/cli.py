@@ -68,6 +68,7 @@ from molhub.loader.info import ByteSize, DatasetInfo
 from molhub.loader.naming import DatasetName
 from molhub.manifest import InvalidManifest
 from molhub.molhub import Molhub
+from molhub.project import ProjectError, ProjectFile, ProjectManifest
 from molhub.registry import UnknownArtifact
 from molhub.snapshot_errors import SnapshotError
 from molhub.sources import BlobStore, Digest, Fetcher, SourceError
@@ -123,6 +124,72 @@ _HomeOption = Annotated[
 # desynchronize the claims `cache coverage` replays.
 _RAW_SUBDIR = "conveyor/raw"
 _BLOCKS_SUBDIR = "conveyor/blocks"
+
+
+@app.command()
+def init() -> None:
+    """Create molhub.toml in this directory without downloading artifacts."""
+    try:
+        ProjectFile().init()
+    except ProjectError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+
+@app.command()
+def add(
+    ctx: typer.Context,
+    coordinate: str,
+    offline: _Offline = False,
+    role: Annotated[
+        Optional[list[str]],
+        typer.Option("--role", help="Repeat for each role. Defaults to all current roles."),
+    ] = None,
+    registry: _RegistryOption = None,
+) -> None:
+    """Add a pinned coordinate to molhub.toml without fetching files."""
+    _edit_project(coordinate, registry, offline=offline or ctx.obj, roles=role or None)
+
+
+@app.command()
+def remove(
+    ctx: typer.Context, coordinate: str, offline: _Offline = False, registry: _RegistryOption = None
+) -> None:
+    """Remove one pinned coordinate from molhub.toml."""
+    _edit_project(coordinate, registry, offline=offline or ctx.obj, remove_pin=True)
+
+
+def _edit_project(
+    coordinate: str,
+    registry: str | None,
+    *,
+    offline: bool = False,
+    roles: list[str] | None = None,
+    remove_pin: bool = False,
+) -> None:
+    project = ProjectFile()
+    try:
+        original = project.read()
+        intent = ProjectManifest.parse(original)
+        edited = intent.remove(coordinate) if remove_pin else intent.add(coordinate, roles)
+        catalog = None
+
+        def lookup(pin: str):
+            nonlocal catalog
+            if catalog is None:
+                catalog = Molhub(registry, offline=offline).registry
+            try:
+                return catalog.get(pin).artifacts.keys()
+            except UnknownArtifact:
+                return None
+
+        project.write(edited.resolve(lookup), original)
+    except ProjectError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    except (SnapshotError, InvalidManifest, OSError, UnicodeError, SourceError) as error:
+        typer.echo(f"project_io_error: {error}", err=True)
+        raise typer.Exit(1) from error
 
 
 def _apply_home(home: Path | None) -> Path | None:

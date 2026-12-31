@@ -45,6 +45,7 @@ failures:
   bad_transfer: all_locators_failed
   malformed: invalid_registry
   duplicate: duplicate_coordinate
+  duplicate_key: invalid_registry
   traversal: invalid_revision
   mismatch: revision_mismatch
   empty: empty_registry

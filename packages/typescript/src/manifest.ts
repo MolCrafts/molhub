@@ -114,16 +114,8 @@ export class ManifestValidator {
       });
     }
 
-    const roles = new Set<string>();
+    issues.push(...ManifestValidator.roleIssues(document.artifacts));
     for (const [artifactIndex, artifact] of document.artifacts.entries()) {
-      if (roles.has(artifact.role)) {
-        issues.push({
-          code: "duplicate_role",
-          path: `/artifacts/${artifactIndex}/role`,
-          message: `Role ${JSON.stringify(artifact.role)} is declared more than once.`,
-        });
-      }
-      roles.add(artifact.role);
       for (const [locatorIndex, text] of artifact.locators.entries()) {
         issues.push(
           ...ManifestValidator.locatorIssues(
@@ -134,6 +126,30 @@ export class ManifestValidator {
       }
     }
     return issues.length === 0 ? { ok: true, value: document, issues: [] } : { ok: false, issues };
+  }
+
+  /** Check role identity before indexing either authored or snapshot artifacts. */
+  static roleIssues(artifacts: readonly { readonly role: string }[]): ManifestIssue[] {
+    const issues: ManifestIssue[] = [];
+    const roles = new Set<string>();
+    for (const [artifactIndex, artifact] of artifacts.entries()) {
+      if (/\p{Cs}/u.test(artifact.role)) {
+        issues.push({
+          code: "schema",
+          path: `/artifacts/${artifactIndex}/role`,
+          message: "Expected a Unicode role name.",
+        });
+      }
+      if (roles.has(artifact.role)) {
+        issues.push({
+          code: "duplicate_role",
+          path: `/artifacts/${artifactIndex}/role`,
+          message: `Role ${JSON.stringify(artifact.role)} is declared more than once.`,
+        });
+      }
+      roles.add(artifact.role);
+    }
+    return issues;
   }
 
   static locatorIssues(raw: string, path: string, allowCustom = false): ManifestIssue[] {
@@ -342,14 +358,9 @@ export class DuplicateRole extends InvalidManifest {
 
 /** Index aggregate evidence without letting a later role hide an earlier file. */
 export function artifactsByRole(entry: RegistryEntry): Map<string, RegistryArtifact> {
-  const roles = new Map<string, RegistryArtifact>();
-  for (const artifact of entry.artifacts) {
-    if (roles.has(artifact.role)) {
-      throw new DuplicateRole(
-        `duplicate_role: ${entry.coordinate} declares role ${JSON.stringify(artifact.role)} twice.`,
-      );
-    }
-    roles.set(artifact.role, artifact);
-  }
-  return roles;
+  const [issue] = ManifestValidator.roleIssues(entry.artifacts);
+  if (issue?.code === "duplicate_role")
+    throw new DuplicateRole(`duplicate_role: ${entry.coordinate} ${issue.message}`);
+  if (issue) throw new InvalidManifest(`${entry.coordinate} ${issue.message}`);
+  return new Map(entry.artifacts.map((artifact) => [artifact.role, artifact]));
 }

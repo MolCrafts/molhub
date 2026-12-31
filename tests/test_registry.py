@@ -45,6 +45,19 @@ class TestRegistrySourceResolution:
 
 
 class TestRegistryLoading:
+    def test_duplicate_coordinate_across_files(self, registry_dir):
+        (registry_dir / "duplicate.yaml").write_text(manifest_yaml())
+        with pytest.raises(InvalidManifest, match="dataset:molcrafts/qm9@v2 twice"):
+            Registry.load(registry_dir)
+
+    def test_duplicate_builtin_coordinate(self, monkeypatch):
+        from types import SimpleNamespace
+
+        entry = SimpleNamespace(coordinate=SimpleNamespace(canonical="dataset:lab/a@1"))
+        monkeypatch.setattr("molhub.catalog.builtin_manifests", lambda: (entry, entry))
+        with pytest.raises(InvalidManifest, match="dataset:lab/a@1 twice"):
+            Registry.builtin()
+
     def test_loads_a_manifest(self, registry_dir):
         assert len(Registry.load(registry_dir)) == 1
 

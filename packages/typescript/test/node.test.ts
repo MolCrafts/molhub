@@ -153,3 +153,11 @@ describe("node Molhub", () => {
     expect(await new FileStore(root).has("dataset/molcrafts/example@v1/main")).toBe(false);
   });
 });
+
+it("rejects escaped duplicate snapshot keys from HTTP", async () => {
+  const hub = new Molhub({
+    registry: "https://example.test/registry.json",
+    fetch: async () => new Response('{"entries":[],"entr\\u0069es":[]}'),
+  });
+  await expect(hub.search()).rejects.toThrow(/Duplicate registry JSON key/);
+});

@@ -5,10 +5,96 @@ from __future__ import annotations
 import textwrap
 
 import pytest
+import yaml
 
 from molhub.manifest import Artifact, InvalidManifest, Manifest, TargetDeclaration
 
 from .conftest import MAIN_MD5, manifest_yaml
+
+
+class TestManifestYaml:
+    @pytest.mark.parametrize(
+        ("original", "duplicate"),
+        [
+            ("title:", "<<: {}\n<<: {}\ntitle:"),
+            ("title:", "title: first\ntitle:"),
+            ("- role: main", '- "r\\u006fle": other\n    role: main'),
+            ("  atom_level: []", "  atom_level: [x]\n  atom_level: []"),
+        ],
+    )
+    def test_duplicate_mapping_keys(self, original, duplicate):
+        with pytest.raises(InvalidManifest, match="duplicate key"):
+            Manifest.from_yaml(manifest_yaml().replace(original, duplicate))
+
+    def test_artifact_can_override_inherited_fields(self):
+        text = manifest_yaml(with_side=False).replace("- role: main", "- &base\n    role: main")
+        text = text.replace(
+            "targets:", "  - <<: *base\n    role: copy\n    filename: other.tar.bz2\ntargets:"
+        )
+        manifest = Manifest.from_yaml(text)
+        original = manifest.artifact("main")
+        copy = manifest.artifact("copy")
+        assert original.filename == "qm9.tar.bz2"
+        assert copy.filename == "other.tar.bz2"
+        assert copy.format == original.format == "tar-bz2"
+        assert copy.locators == original.locators
+        assert copy.size == original.size == 19
+
+    def test_merge_sequence_prefers_earlier_sources_and_explicit_keys(self):
+        text = (
+            manifest_yaml()
+            .replace(
+                "- role: main",
+                "- role: main\n    <<: [{role: first, format: csv}, {role: second, format: txt}]",
+            )
+            .replace("    format: tar-bz2\n", "")
+        )
+        assert Manifest.from_yaml(text).artifact("main").format == "csv"
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "{role: first, role: second}",
+            r'[{role: first, "r\u006fle": second}, {}]',
+            "{<<: {}, <<: {}}",
+            "{<<: {}, !!merge other: {}}",
+        ],
+    )
+    def test_duplicate_keys_in_merge_only_source(self, source):
+        text = manifest_yaml().replace("- role: main", f"- <<: {source}\n    role: main")
+        with pytest.raises(InvalidManifest, match="duplicate key"):
+            Manifest.from_yaml(text)
+
+    def test_nonstring_key_in_merge_source(self):
+        text = manifest_yaml().replace("- role: main", "- <<: {1: bad}\n    role: main")
+        with pytest.raises(InvalidManifest, match="keys must be strings"):
+            Manifest.from_yaml(text)
+
+    def test_plain_core_scalars_are_text(self):
+        text = manifest_yaml().replace('"v2"', "2025-02-29")
+        label = "1" + ":01" * 210 + ".0"
+        manifest = Manifest.from_yaml(text.replace("title:", f"title: {label} #"))
+        assert manifest.coordinate.version == "2025-02-29"
+        assert manifest.title == label
+
+    def test_quoted_date_and_independent_artifact_keys(self):
+        manifest = Manifest.from_yaml(manifest_yaml(version="2025-02-29"))
+        assert manifest.coordinate.version == "2025-02-29"
+        assert set(manifest.artifacts) == {"main", "exclude"}
+
+    @pytest.mark.parametrize(
+        "scalar",
+        [
+            "!!timestamp 2025-02-29",
+            "!!float 1" + ":01" * 210 + ".0",
+            "!!timestamp bad",
+            "!!bool bad",
+            '!!int ""',
+        ],
+    )
+    def test_construction_failures(self, scalar):
+        with pytest.raises(InvalidManifest, match="bad.yaml is not valid YAML"):
+            Manifest.from_yaml(manifest_yaml().replace('"v2"', scalar), where="bad.yaml")
 
 
 class TestManifestFields:
@@ -80,6 +166,16 @@ class TestArtifactCrossCheck:
     def _artifact(self, **extra) -> Artifact:
         entry = {"role": "main", "filename": "qm9.tar.bz2", "locators": ["fake://main"]}
         return Artifact.from_mapping({**entry, **extra}, where="manifest")
+
+    @pytest.mark.parametrize("role", [2, True, ["main"], "\ud800"])
+    def test_invalid_role(self, role):
+        with pytest.raises(InvalidManifest, match="role"):
+            self._artifact(role=role, size=1)
+
+    @pytest.mark.parametrize("size", ["6 KB", "6", True, 1.5, None])
+    def test_invalid_size(self, size):
+        with pytest.raises(InvalidManifest, match="size"):
+            self._artifact(size=size, digest=f"md5:{MAIN_MD5}")
 
     def test_a_digest_alone_is_enough(self):
         artifact = self._artifact(digest=f"md5:{MAIN_MD5}")
@@ -171,7 +267,46 @@ class TestArtifactCrossCheck:
             Manifest.from_yaml(bad)
 
 
+class TestTargetDeclaration:
+    @pytest.mark.parametrize("data", [None, [], {"graph_level": "gap"}, {"atom_level": [1]}])
+    def test_rejects_invalid_targets(self, data):
+        with pytest.raises(InvalidManifest, match="targets"):
+            TargetDeclaration.from_mapping(data)
+
+    def test_absent_levels_are_empty(self):
+        assert TargetDeclaration.from_mapping({"atom_level": ["x"]}) == TargetDeclaration(
+            graph_level=(), atom_level=("x",)
+        )
+
+
 class TestManifestRejection:
+    @pytest.mark.parametrize("field", ["version", "namespace", "name"])
+    def test_coordinate_fields_must_be_single_line(self, field):
+        data = yaml.safe_load(manifest_yaml())
+        data[field] += "\n"
+        with pytest.raises(InvalidManifest, match="coordinate"):
+            Manifest.from_mapping(data)
+
+    def test_empty_optional_text_and_absent_targets(self):
+        data = yaml.safe_load(manifest_yaml())
+        data.update(license="", description="")
+        del data["targets"]
+        manifest = Manifest.from_mapping(data)
+        assert manifest.description == manifest.license == ""
+        assert manifest.targets == TargetDeclaration()
+
+    def test_nested_error_names_source(self):
+        data = yaml.safe_load(manifest_yaml())
+        data["targets"]["graph_level"] = ["gap", 42]
+        with pytest.raises(InvalidManifest, match="example.yaml.*targets.*graph_level"):
+            Manifest.from_mapping(data, where="example.yaml")
+
+    def test_invalid_locator_becomes_manifest_error(self):
+        data = yaml.safe_load(manifest_yaml())
+        data["artifacts"][0]["locators"] = ["fake:// "]
+        with pytest.raises(InvalidManifest, match="locator"):
+            Manifest.from_mapping(data)
+
     def test_malformed_digest_is_refused(self):
         bad = manifest_yaml().replace(f'"md5:{MAIN_MD5}"', '"not-a-digest"')
         with pytest.raises(InvalidManifest, match="digest"):

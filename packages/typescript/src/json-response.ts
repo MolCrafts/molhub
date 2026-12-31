@@ -20,18 +20,22 @@ export class BoundedJsonReader {
     let total = 0;
     const reader = response.body?.getReader();
     if (reader) {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.byteLength;
-        if (total > this.maximumBytes) {
-          await reader.cancel();
-          throw new SnapshotError(
-            "registry_too_large",
-            `JSON response exceeds ${this.maximumBytes} bytes.`,
-          );
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > this.maximumBytes) {
+            await reader.cancel();
+            throw new SnapshotError(
+              "registry_too_large",
+              `JSON response exceeds ${this.maximumBytes} bytes.`,
+            );
+          }
+          chunks.push(value);
         }
-        chunks.push(value);
+      } finally {
+        reader.releaseLock();
       }
     }
     if (

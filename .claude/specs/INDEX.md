@@ -26,7 +26,7 @@
 | 07 | [Live Registry 分发](molhub-product-07-live-registry-distribution.md) | in-progress | 官方静态 snapshot、显式更新、离线 cache/bundled fallback、跨 SDK revision |
 | 08 | [Catalog 2.0](molhub-product-08-catalog-v2.md) | proposed | 20+ curated families、版本比较、科学 facets、kind profiles 与 UI 信息架构 |
 | 09 | [Assisted Onboarding](molhub-product-09-assisted-onboarding.md) | proposed | DOI/source URL import、证据化预填、向导式 manifest 与安全 metadata API |
-| 10 | [Reproducible Projects](molhub-product-10-reproducible-projects.md) | proposed | molhub.toml/lock、多 artifact sync、drift、citation 与跨 SDK parity |
+| 10 | [Reproducible Projects](molhub-product-10-reproducible-projects.md) | in-progress | molhub.toml/lock、多 artifact sync、drift、citation 与跨 SDK parity |
 
 每份 spec 都有同名 `.acceptance.md`。Acceptance status 比 spec 顶层状态更细；不得为了
 让整份 spec 看起来完成而把 production、visual 或 cross-repo criteria 提前标绿。
@@ -108,8 +108,8 @@ run-specific configuration.
 6. 实现 10 的 Python deterministic lock/sync，再做 Node parity 与 citation；
 7. 只有 kind profile schema 和真实内容都准备好后，执行 08 Phase 4 并在首页推广 model/plugin。
 
-08–10 当前为 `proposed`。进入实现前逐份确认产品选择，尤其是 07 的“显式更新而非默认联网”、
-08 的 20-family launch gate、09 的 allowlisted importer boundary，以及 10 的 pinned-only intent。
+08–09 当前为 `proposed`。进入实现前逐份确认产品选择，尤其是 07 的“显式更新而非默认联网”、
+08 的 20-family launch gate、09 的 allowlisted importer boundary。10 已确认 pinned-only intent。
 
 ## Superseded specs
 

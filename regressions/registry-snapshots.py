@@ -93,6 +93,8 @@ class Origin(BaseHTTPRequestHandler):
                 data = b'{"entries":[]}'
             if fault == "duplicate":
                 data = json.dumps({"entries": BASE["entries"] * 2}).encode()
+            if fault == "duplicate_key":
+                data = data.replace(b'"entries":', b'"entr\\u0069es": [], "entries":', 1)
             if fault == "malformed":
                 data = b'{"entries":[{}]}'
         else:
@@ -254,6 +256,7 @@ for(const hub of [new Molhub({registry}),new Browser({registry}),new Molhub()]){
         "streamed",
         "mismatch",
         "duplicate",
+        "duplicate_key",
         "malformed",
         "empty",
     ):
