@@ -108,6 +108,21 @@ class TestArtifactCrossCheck:
         assert artifact.digest.hexdigest == MAIN_MD5
         assert artifact.size == 19
 
+    def test_integral_float_is_normalized_to_int(self):
+        size = self._artifact(size=4096.0).size
+        assert type(size) is int
+        assert size == 4096
+
+    @pytest.mark.parametrize("size", [True, "4", 4.9, None, float("inf"), float("nan"), 2**53])
+    def test_bad_size_is_not_coerced_or_ignored(self, size):
+        with pytest.raises(InvalidManifest, match="size"):
+            self._artifact(size=size, digest=f"md5:{MAIN_MD5}")
+
+    @pytest.mark.parametrize("digest", ["", None, False, f"MD5:{MAIN_MD5}"])
+    def test_invalid_digest_is_not_omission(self, digest):
+        with pytest.raises(InvalidManifest, match="digest"):
+            self._artifact(size=19, digest=digest)
+
     def test_a_zero_size_is_refused(self):
         """`size: 0` would satisfy the cross-check rule while checking nothing.
 

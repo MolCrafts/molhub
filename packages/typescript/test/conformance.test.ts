@@ -49,8 +49,8 @@ const pinnedCounts: Record<string, number> = {
   "cache_layout.yaml": 3,
   "coordinate.yaml": 6,
   "digest.yaml": 4,
-  "fallback.yaml": 5,
-  "manifest.yaml": 3,
+  "fallback.yaml": 16,
+  "manifest.yaml": 15,
   "registry.yaml": 3,
   "project_intent.yaml": 39,
 };
@@ -173,33 +173,57 @@ describe("fallback conformance", () => {
         await writeFile(cached, testCase.cached_body_utf8, "utf8");
       }
 
-      let calls = 0;
+      const resolutions: string[] = [];
+      const transfers: string[] = [];
       const source: Source = {
         scheme: "mock",
         async resolve(locator) {
-          return [{ url: locator.toString(), filename: locator.path }];
+          const url = locator.toString();
+          resolutions.push(url);
+          return [{ url, filename: locator.path, size: testCase.responses[url].remote_size }];
         },
       };
       const fetcher = new Fetcher({
         sources: new Sources([source]),
         store,
         fetch: async (input) => {
-          calls += 1;
+          transfers.push(String(input));
           const response = testCase.responses[String(input)];
+          if (response.interrupted) {
+            return new Response(
+              new ReadableStream({
+                start(controller) {
+                  controller.enqueue(new TextEncoder().encode(response.body_utf8));
+                },
+                pull(controller) {
+                  controller.error(new Error("interrupted stream"));
+                },
+              }),
+            );
+          }
           return new Response(response.body_utf8, { status: response.status });
         },
       });
 
+      const transfer = fetcher.fetch(testCase.locators, key, testCase.digest, testCase.size);
       if (testCase.expect.error) {
         expect(testCase.expect.error).toBe("all_locators_failed");
-        await expect(fetcher.fetch(testCase.locators, key, testCase.digest)).rejects.toThrow(
-          AllLocatorsFailed,
-        );
+        await expect(transfer).rejects.toThrow(AllLocatorsFailed);
+        await expect(transfer).rejects.toMatchObject({
+          reasons: testCase.locators.map((url: string) => [url, expect.any(Error)]),
+        });
       } else {
-        const result = await fetcher.fetch(testCase.locators, key, testCase.digest);
-        expect(await readFile(result, "utf8")).toBe(testCase.expect.body_utf8);
+        const result = await transfer;
+        expect(path.relative(root, result)).toBe(
+          path.join("files", "dataset", "molcrafts", "example@v1", "main"),
+        );
+        expect(await readFile(result)).toEqual(Buffer.from(testCase.expect.body_utf8));
       }
-      expect(calls).toBe(testCase.expect.network_calls);
+      const attempted = testCase.locators.slice(0, testCase.expect.network_calls);
+      expect(resolutions).toEqual(testCase.expect.resolutions ?? attempted);
+      expect(transfers).toHaveLength(testCase.expect.network_calls);
+      expect(transfers).toEqual(testCase.expect.transfers ?? attempted);
+      expect(await countFiles(path.join(root, "tmp"))).toBe(0);
       expect(await countFiles(path.join(root, "files"))).toBe(testCase.expect.files_written);
     });
   }
@@ -247,7 +271,8 @@ async function countFiles(root: string): Promise<number> {
   try {
     const entries = await readdir(root, { withFileTypes: true, recursive: true });
     return entries.filter((entry) => entry.isFile()).length;
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return 0;
   }
 }

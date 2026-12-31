@@ -114,10 +114,15 @@ class Artifact:
         scope = f"{where} artifact {role!r}"
 
         raw_digest = data.get("digest")
+        if "digest" in data and not isinstance(raw_digest, str):
+            raise InvalidManifest(f"{scope} expects 'digest' to be a string.")
         try:
-            digest = Digest.parse(str(raw_digest)) if raw_digest else None
+            digest = Digest.parse(raw_digest) if raw_digest is not None else None
         except InvalidDigest as error:
             raise InvalidManifest(f"{scope} has an unusable digest: {error}") from error
+
+        if digest is not None and str(digest) != raw_digest:
+            raise InvalidManifest(f"{scope} expects a canonical lowercase digest.")
 
         raw_locators = _require(data, "locators", scope)
         if isinstance(raw_locators, str) or not isinstance(raw_locators, Sequence):
