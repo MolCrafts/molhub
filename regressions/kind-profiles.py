@@ -7,7 +7,9 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from molhub import ModelProfile, Molhub
+import yaml
+
+from molhub import ModelProfile, Molhub, SnapshotError
 from molhub.dataset.qm9 import QM9
 from molhub.manifest import InvalidManifest, Manifest
 
@@ -156,3 +158,48 @@ process.stdout.write(JSON.stringify(values));
                 [*command, "info", PIN, "--files", "--registry", registry], cwd=ROOT, text=True
             )
             assert "[main] demo.bin" in details
+
+        vectors = yaml.safe_load((ROOT / "spec/conformance/vectors/registry.yaml").read_text())
+        document = vectors["registry"]
+        model = next(entry for entry in document["entries"] if entry["kind"] == "model")
+        original = model["profile"]
+        rejected = [case for case in vectors["cases"] if case["action"] == "reject"]
+        assert len(rejected) == 4
+        for case in [*rejected, {"name": "bad title", "expect": {"error": "invalid_registry"}}]:
+            if "profile" in case:
+                model["profile"] = case["profile"]
+            else:
+                model["profile"] = original
+                model["title"] = False
+            expected = case["expect"]["error"]
+            Path(snapshot).write_text(json.dumps(document), encoding="utf-8")
+            for source in (document, snapshot):
+                try:
+                    Molhub(source).resolve(model["coordinate"])
+                except SnapshotError as error:
+                    assert error.code == expected, (case["name"], error)
+                else:
+                    raise AssertionError(case["name"])
+            subprocess.run(
+                [
+                    "node",
+                    "--input-type=module",
+                    "-e",
+                    """
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Molhub, InvalidManifest, SnapshotError } from "@molcrafts/molhub/node";
+const [file, pin, code] = process.argv.slice(1);
+const document = JSON.parse(readFileSync(file, "utf8"));
+for (const [registry, type] of [[document, InvalidManifest], [file, SnapshotError]]) {
+  await assert.rejects(() => new Molhub({registry}).resolve(pin),
+    error => error instanceof type && error.code === code);
+}
+""",
+                    snapshot,
+                    model["coordinate"],
+                    expected,
+                ],
+                cwd=ROOT,
+                check=True,
+            )

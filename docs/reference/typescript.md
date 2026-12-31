@@ -31,6 +31,8 @@ Python's `Registry.snapshot()` directly.
 If a profile has invalid fields, an unsupported parameter record or an unknown
 checkpoint role, the constructor throws `InvalidManifest` with
 `error.code === "invalid_profile"`. The message includes the affected path.
+Node `Molhub.resolve` preserves that code for both a registry object and a local
+JSON file. File admission reports it on `SnapshotError`.
 
 <!-- test: exec=node -->
 ```ts

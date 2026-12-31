@@ -52,10 +52,9 @@ export class SnapshotStore {
     } catch (error) {
       if (error instanceof SnapshotError) throw error;
       if (error instanceof DuplicateRole) throw new SnapshotError(error.code);
-      throw new SnapshotError(
-        "invalid_registry",
-        error instanceof InvalidManifest ? error.message : "",
-      );
+      if (error instanceof InvalidManifest)
+        throw new SnapshotError(error.code ?? "invalid_registry", error.message);
+      throw new SnapshotError("invalid_registry");
     }
   }
 

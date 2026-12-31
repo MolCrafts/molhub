@@ -125,11 +125,13 @@ def test_authored_vectors(case: dict[str, Any]) -> None:
 @pytest.mark.parametrize("case", _cases("registry.yaml"))
 def test_registry_vectors(case: dict[str, Any]) -> None:
     if case["action"] == "reject":
-        entries = _document("registry.yaml")["registry"]["entries"]
-        model = next(entry for entry in entries if entry["kind"] == "model")
-        with pytest.raises(InvalidManifest, match="profile") as failure:
-            Manifest.from_mapping({**model, "profile": case["profile"]})
+        document = _document("registry.yaml")["registry"]
+        model = next(entry for entry in document["entries"] if entry["kind"] == "model")
+        model["profile"] = case["profile"]
+        with pytest.raises(SnapshotError) as failure:
+            Registry.from_document(document)
         assert failure.value.code == case["expect"]["error"]
+        assert "profile" in str(failure.value)
         return
     registry = _registry("registry.yaml")
     if case["action"] == "resolve":
