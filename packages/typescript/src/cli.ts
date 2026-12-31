@@ -243,11 +243,12 @@ function requiredValue(args: Arguments): string {
   return args.value;
 }
 
-function parseArguments(input: readonly string[]): Arguments {
-  const offline = input.includes("--offline");
-  const argv = input.filter((token) => token !== "--offline");
-  const command = argv[0];
-  const action = command === "registry" ? argv[1] : undefined;
+function parseArguments(argv: readonly string[]): Arguments {
+  let index = 0;
+  while (argv[index] === "--offline") index += 1;
+  let offline = index > 0;
+  const command = argv[index++];
+  let action: string | undefined;
   let revision: string | undefined;
   let home: string | undefined;
   let check = false;
@@ -272,9 +273,18 @@ function parseArguments(input: readonly string[]): Arguments {
   let json = false;
   let files = false;
   const roles: string[] = [];
-  for (let index = action ? 2 : 1; index < argv.length; index += 1) {
+  for (; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === undefined) continue;
+    // Keep flags in place so a value-taking option sees its immediate neighbour.
+    if (token === "--offline") {
+      offline = true;
+      continue;
+    }
+    if (command === "registry" && action === undefined) {
+      action = token;
+      continue;
+    }
     if (command === "init") throw new Error(USAGE);
     if (
       token === "--json" &&

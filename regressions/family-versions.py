@@ -150,6 +150,35 @@ def main() -> None:
             list(pool.map(check_case, checks))
 
         for command, source in commands:
+            for args, fixture, expected in (
+                (["search", "--target", "--offline", "energy"], local, None),
+                (["search", "--license", "--offline", "MIT"], local, None),
+                (
+                    ["search", "--target", "", "--offline", "Simulation"],
+                    local,
+                    ["dataset:lab/e@rc"],
+                ),
+                (
+                    ["--offline", "search", "--license", "", "Old"],
+                    snapshot,
+                    ["dataset:molcrafts/a@v2"],
+                ),
+            ):
+                result = subprocess.run(
+                    [*command, *args, "--json", "--registry", str(fixture)],
+                    env=env,
+                    cwd=ROOT,
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+                if expected is None:
+                    assert result.returncode not in (0, 80) and not result.stdout, result
+                    assert "requires a value" in result.stderr, result
+                else:
+                    assert result.returncode == 0 and not result.stderr, result
+                    assert json.loads(result.stdout) == expected, result
+
             for args in (
                 ["search", "--json", "--license"],
                 ["search", "--json", "--target"],

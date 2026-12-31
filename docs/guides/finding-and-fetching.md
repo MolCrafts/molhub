@@ -37,7 +37,9 @@ filters combine with AND. Use
 `--kind`, `--namespace`, `--license` and `--target energy`. Add `--scope graph`
 or `--scope atom` to restrict the target level. Passing `--license ''` or
 `--target ''` matches only an explicitly empty string. Omit the option to
-include entries without that metadata.
+include entries without that metadata. Keep each option next to its value,
+as in `molhub search --target energy --offline --json`. Both CLIs reject a flag such
+as `--offline` between `--target` and `energy`.
 
 One file role must satisfy all supplied file filters. For example,
 `--source https --format extxyz --inspectable direct` requires an HTTPS
