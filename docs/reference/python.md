@@ -359,6 +359,21 @@ in-memory documents and local JSON files passed to `Molhub`.
 Known platforms require pinned locators, including a versioned Figshare
 article, a Hugging Face commit and a GitHub commit or versioned release asset.
 
+Constructing a Python `Artifact` or changing it with `dataclasses.replace`
+checks every locator in priority order. Supply a nonempty tuple of locators
+and a published digest or positive byte size. An invalid size fails even
+when a digest is present. These checks raise `molhub.manifest.InvalidManifest`.
+
+<!-- test: exec -->
+```python
+from molhub import Artifact
+from molhub.sources import Locator
+
+source = Locator.parse("figshare://123/v2/demo.bin")
+artifact = Artifact("main", "demo.bin", (source,), size=4096)
+assert artifact.locators == (source,)
+```
+
 
 ## Project intent
 

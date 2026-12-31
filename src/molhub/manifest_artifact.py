@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from molhub.manifest_fields import InvalidManifest, _Fields
 from molhub.sources import Digest, InvalidDigest, InvalidLocator, Locator, RemoteFile, SourceError
 
+_ABSENT = object()
 FORMAT_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._+-]*$")
 MEDIA_TYPE_PATTERN = re.compile(r"^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$")
 
@@ -22,7 +23,8 @@ class Artifact:
 
     At least one of ``digest`` and ``size`` is always present: either alone is
     a usable cross-check on a completed transfer, but neither leaves one
-    unverifiable.
+    unverifiable. Construction raises InvalidManifest for missing evidence,
+    invalid sizes, empty locator lists or unpinned platform locators.
 
     Attributes:
         role: How the consumer refers to this file — ``main``, ``exclude``, …
@@ -49,6 +51,60 @@ class Artifact:
     def __post_init__(self) -> None:
         if not isinstance(self.role, str) or not self.role:
             raise InvalidManifest("Artifact role must be a nonempty string.")
+
+        if not isinstance(self.locators, tuple) or not all(
+            isinstance(locator, Locator) for locator in self.locators
+        ):
+            raise InvalidManifest(f"Artifact {self.role!r} requires a tuple of locators.")
+        _, size = self._transfer(
+            [str(locator) for locator in self.locators],
+            self.digest,
+            self.size if self.size is not None else _ABSENT,
+            f"Artifact {self.role!r}",
+        )
+        object.__setattr__(self, "size", size)
+
+    @classmethod
+    def _transfer(
+        cls,
+        raw_locators: list[str],
+        digest: Digest | None,
+        raw_size: object,
+        scope: str,
+    ) -> tuple[tuple[Locator, ...], int | None]:
+        """Validate sources and evidence in declaration order before storing either."""
+        if digest is not None and not isinstance(digest, Digest):
+            raise InvalidManifest(f"{scope} has an unusable digest.")
+        if not raw_locators:
+            raise InvalidManifest(f"{scope} lists no locators.")
+        locators = []
+        for entry in raw_locators:
+            if not re.fullmatch(r"[a-z][a-z0-9+.-]*://[^\r\n\u2028\u2029]+", entry):
+                raise InvalidManifest(f"{scope} has an invalid locator {entry!r}.")
+            try:
+                locator = cls._locator(entry)
+            except InvalidLocator as error:
+                raise InvalidManifest(f"{scope} has an invalid locator: {error}") from error
+            locators.append(locator)
+
+        try:
+            size = RemoteFile.require_size(raw_size) if raw_size is not _ABSENT else None
+        except SourceError as error:
+            message = f"{scope} declares size {raw_size!r}. {error}"
+            if raw_size == 0:
+                message += " A zero-byte download indicates a failed transfer."
+            raise InvalidManifest(message) from error
+        if digest is None and size is None:
+            raise InvalidManifest(
+                f"{scope} records neither a digest nor a size, leaving nothing to "
+                f"check a completed transfer against. Copy whatever checksum the "
+                f"platform publishes; when it publishes none, a 'size' is an "
+                f"acceptable answer and a HEAD request's content-length will give "
+                f"you one without downloading the file. Never compute a digest "
+                f"yourself — it would only attest to your own download."
+            )
+
+        return tuple(locators), size
 
     @staticmethod
     def _locator(text: str) -> Locator:
@@ -144,35 +200,9 @@ class Artifact:
         if digest is not None and str(digest) != raw_digest:
             raise InvalidManifest(f"{scope} expects a canonical lowercase digest.")
 
-        raw_locators = fields.strings("locators")
-        if not raw_locators:
-            raise InvalidManifest(f"{scope} lists no locators.")
-        locators = []
-        for entry in raw_locators:
-            if not re.fullmatch(r"[a-z][a-z0-9+.-]*://[^\r\n\u2028\u2029]+", entry):
-                raise InvalidManifest(f"{scope} has an invalid locator {entry!r}.")
-            try:
-                locator = cls._locator(entry)
-            except InvalidLocator as error:
-                raise InvalidManifest(f"{scope} has an invalid locator: {error}") from error
-            locators.append(locator)
-
-        try:
-            size = RemoteFile.require_size(data["size"]) if "size" in data else None
-        except SourceError as error:
-            message = f"{scope} declares size {data['size']!r}. {error}"
-            if data["size"] == 0:
-                message += " A zero-byte download indicates a failed transfer."
-            raise InvalidManifest(message) from error
-        if digest is None and size is None:
-            raise InvalidManifest(
-                f"{scope} records neither a digest nor a size, leaving nothing to "
-                f"check a completed transfer against. Copy whatever checksum the "
-                f"platform publishes; when it publishes none, a 'size' is an "
-                f"acceptable answer and a HEAD request's content-length will give "
-                f"you one without downloading the file. Never compute a digest "
-                f"yourself — it would only attest to your own download."
-            )
+        locators, size = cls._transfer(
+            fields.strings("locators"), digest, data.get("size", _ABSENT), scope
+        )
 
         artifact_format = fields.text("format") if "format" in data else None
         if artifact_format is not None and not FORMAT_PATTERN.fullmatch(artifact_format):
@@ -187,12 +217,14 @@ class Artifact:
                 "without response parameters."
             )
 
-        return cls(
-            role=role,
-            filename=fields.text("filename"),
-            locators=tuple(locators),
-            format=artifact_format,
-            media_type=media_type,
-            digest=digest,
-            size=size,
-        )
+        # The authored path already validated role and transfer evidence in source
+        # order with scoped diagnostics. Do not run the same checks a second time.
+        artifact = cls.__new__(cls)
+        object.__setattr__(artifact, "role", role)
+        object.__setattr__(artifact, "filename", fields.text("filename"))
+        object.__setattr__(artifact, "locators", locators)
+        object.__setattr__(artifact, "format", artifact_format)
+        object.__setattr__(artifact, "media_type", media_type)
+        object.__setattr__(artifact, "digest", digest)
+        object.__setattr__(artifact, "size", size)
+        return artifact

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from unittest.mock import patch
+
 import pytest
 
 from molhub.manifest_artifact import Artifact
 from molhub.manifest_fields import InvalidManifest
+from molhub.sources import Digest, Locator, RemoteFile
 
 from .conftest import MAIN_MD5
 
@@ -119,3 +123,68 @@ class TestArtifactCrossCheck:
         data = dict(role="main", filename="a", size=size, locators=["fake://a"])
         with pytest.raises(InvalidManifest, match="size"):
             Artifact.from_mapping(data, where="test")
+
+
+class TestArtifactConstruction:
+    @pytest.mark.parametrize(
+        ("changes", "message"),
+        [
+            ({"digest": None, "size": None}, "neither a digest nor a size"),
+            ({"digest": "invalid"}, "unusable digest"),
+            ({"locators": ()}, "lists no locators"),
+            ({"locators": (Locator.parse("figshare://1057646"),)}, "Pin Figshare"),
+            ({"locators": (Locator.parse("hf://lab/demo@main/a"),)}, "Pin Hugging Face"),
+            (
+                {
+                    "locators": (
+                        Locator.parse("fake://a"),
+                        Locator.parse("https://github.com/a/b/blob/main/x"),
+                    )
+                },
+                "Pin GitHub",
+            ),
+        ],
+    )
+    def test_invalid_transfer(self, changes, message):
+        valid = dict(role="main", filename="a", locators=(Locator.parse("fake://a"),), size=4)
+        artifact = Artifact(**valid)
+        with pytest.raises(InvalidManifest, match=message):
+            Artifact(**(valid | changes))
+        with pytest.raises(InvalidManifest, match=message):
+            replace(artifact, **changes)
+
+    @pytest.mark.parametrize("size", [0, -1, False, True, 1.2, "1", 2**53, float("inf")])
+    def test_bad_size_even_with_digest(self, size):
+        digest = Digest.parse(f"md5:{MAIN_MD5}")
+        locators = (Locator.parse("fake://a"),)
+        with pytest.raises(InvalidManifest, match="declares size"):
+            Artifact("main", "a", locators, digest=digest, size=size)
+        artifact = Artifact("main", "a", locators, digest=digest)
+        with pytest.raises(InvalidManifest, match="declares size"):
+            replace(artifact, size=size)
+
+    def test_digest_only_and_size_only_preserve_source_priority(self):
+        sources = ["custom+data://one/a ", "figshare://1057646/v2/a", "hf://lab/demo@abcdef0/a"]
+        locators = tuple(Locator.parse(text) for text in sources)
+        digest = Digest.parse(f"md5:{MAIN_MD5}")
+        artifact = Artifact("main", "a", locators, digest=digest)
+        assert artifact.size is None and artifact.digest == digest
+        sized = replace(artifact, digest=None, size=4.0)
+        assert sized.digest is None and type(sized.size) is int and sized.size == 4
+        assert [str(locator) for locator in sized.locators] == sources
+
+    def test_authored_transfer_checked_once(self):
+        data = dict(role="main", filename="a", size=4, locators=["fake://a", "fake://b"])
+        with (
+            patch.object(Artifact, "_locator", wraps=Artifact._locator) as locator,
+            patch.object(RemoteFile, "require_size", wraps=RemoteFile.require_size) as size,
+        ):
+            artifact = Artifact.from_mapping(data, where="test")
+        assert [str(source) for source in artifact.locators] == data["locators"]
+        assert locator.call_count == 2
+        size.assert_called_once_with(4)
+
+    def test_authored_size_error_precedes_format_and_filename(self):
+        data = dict(role="main", locators=["fake://a"], size=None, format=False)
+        with pytest.raises(InvalidManifest, match="demo.yaml artifact 'main' declares size None"):
+            Artifact.from_mapping(data, where="demo.yaml")
