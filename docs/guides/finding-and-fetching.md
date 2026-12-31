@@ -26,7 +26,20 @@ to `Molhub` and call its asynchronous `fetch` method.
 
 ## What is in there, before you read it
 
-`molhub info` answers the content question first — description, what one record
+Both CLIs print a declared [profile](../reference/manifest-schema.md#kind-profiles)
+as one JSON field without downloading artifact files. Models and plugins require
+an explicit version. Use `--files` for file details. From a built repository checkout
+with the Python CLI installed, compare the same local example offline.
+
+```bash
+source_dir=packages/registry-tools/test/fixtures/profiles
+output_dir=$(mktemp -d)
+node --import tsx packages/registry-tools/src/build-registry.ts "$source_dir" "$output_dir"
+molhub info model:lab/demo@v1 --registry "$source_dir"
+node packages/typescript/dist/cli.js info model:lab/demo@v1 --registry "$output_dir/registry.json"
+```
+
+For datasets without profiles, `molhub info` answers the content question first — description, what one record
 carries, and which splits exist with their counts. The files that carry the
 dataset are transport, so they live behind `--files`:
 

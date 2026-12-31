@@ -1,0 +1,84 @@
+"""Offline public SDK and CLI profile parity. Run after building the Node SDK."""
+
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+from molhub import ModelProfile, Molhub
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "packages/registry-tools/test/fixtures/profiles"
+PIN = "model:lab/demo@v1"
+EXPECTED = {
+    "kind": "model",
+    "framework": "torch",
+    "format": "pt",
+    "task": "energy",
+    "elements": ["O", "H"],
+    "inputs": [{"name": "xyz", "type": "tensor", "units": "angstrom"}],
+    "outputs": [{"name": "energy", "type": "scalar"}],
+    "hyperparameters": {
+        "rate": 0.001,
+        "bias": False,
+        "mode": "on",
+        "answer": "yes",
+        "code": "007",
+        "seed": 0,
+        "day": "2026-01-01",
+    },
+    "training_datasets": ["dataset:lab/demo@v1"],
+    "checkpoint_roles": ["main"],
+    "evaluations": [{"metric": "MAE", "value": 0.2, "unit": "eV", "reference": "doi:10.0000/demo"}],
+}
+
+
+if __name__ == "__main__":
+    profile = Molhub(SOURCE).resolve(PIN).profile
+    assert isinstance(profile, ModelProfile)
+    assert profile.to_mapping() == EXPECTED
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run(
+            [
+                "node",
+                "--import",
+                "tsx",
+                "packages/registry-tools/src/build-registry.ts",
+                str(SOURCE),
+                folder,
+            ],
+            cwd=ROOT,
+            check=True,
+        )
+        snapshot = str(Path(folder) / "registry.json")
+        for command, registry in [
+            (["molhub"], str(SOURCE)),
+            (["node", "packages/typescript/dist/cli.js"], snapshot),
+        ]:
+            for kind in ("model", "dataset", "plugin"):
+                pin = f"{kind}:lab/demo@v1"
+                result = subprocess.check_output(
+                    [*command, "info", pin, "--registry", registry], cwd=ROOT, text=True
+                )
+                assert result.splitlines()[0] == pin and "demo.bin" not in result
+                line = next(
+                    line for line in result.splitlines() if line.strip().startswith("profile ")
+                )
+                actual = json.loads(line.strip().split(maxsplit=1)[1])
+                assert actual["kind"] == kind
+                if kind == "model":
+                    assert json.dumps(actual, sort_keys=True) == json.dumps(
+                        EXPECTED, sort_keys=True
+                    )
+                if kind != "dataset":
+                    failure = subprocess.run(
+                        [*command, "info", pin.split("@")[0], "--registry", registry],
+                        cwd=ROOT,
+                        capture_output=True,
+                        text=True,
+                    )
+                    assert failure.returncode and "@version" in failure.stderr, failure.stderr
+            details = subprocess.check_output(
+                [*command, "info", PIN, "--files", "--registry", registry], cwd=ROOT, text=True
+            )
+            assert "[main] demo.bin" in details

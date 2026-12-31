@@ -49,6 +49,8 @@ from typing import Any
 import yaml
 
 from molhub.coordinate import Coordinate, InvalidCoordinate
+from molhub.manifest_yaml import ManifestLoader
+from molhub.profiles import DatasetProfile, ModelProfile, PluginProfile, Profile
 from molhub.sources import Digest, InvalidDigest, Locator
 
 __all__ = ["Artifact", "TargetDeclaration", "Manifest", "InvalidManifest"]
@@ -205,6 +207,19 @@ class Manifest:
     Figshare gives one per article. It is both the citation and the assurance
     that the pinned locator means what the manifest says."""
     targets: TargetDeclaration = field(default_factory=TargetDeclaration)
+    profile: Profile | None = None
+
+    def __post_init__(self) -> None:
+        if self.profile is None:
+            return
+        if not isinstance(self.profile, Profile) or self.profile.kind != self.coordinate.kind:
+            raise InvalidManifest(f"{self.coordinate} profile.kind must match the artifact kind")
+        if isinstance(self.profile, ModelProfile):
+            for role in self.profile.checkpoint_roles:
+                if role not in self.artifacts:
+                    raise InvalidManifest(
+                        f"{self.coordinate} profile.checkpoint_roles: unknown role {role!r}"
+                    )
 
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any], *, where: str = "manifest") -> "Manifest":
@@ -242,7 +257,18 @@ class Manifest:
         if not artifacts:
             raise InvalidManifest(f"{scope} lists no artifacts.")
 
+        profile = None
+        if "profile" in data:
+            record = {"dataset": DatasetProfile, "model": ModelProfile, "plugin": PluginProfile}[
+                coordinate.kind
+            ]
+            try:
+                profile = record.from_mapping(data["profile"])
+            except (ValueError, OverflowError) as error:
+                raise InvalidManifest(f"{scope} profile: {error}") from error
+
         return cls(
+            profile=profile,
             coordinate=coordinate,
             title=str(_require(data, "title", scope)),
             artifacts=artifacts,
@@ -264,8 +290,8 @@ class Manifest:
             InvalidManifest: If the YAML is malformed or the content invalid.
         """
         try:
-            data = yaml.safe_load(text)
-        except yaml.YAMLError as error:
+            data = yaml.load(text, Loader=ManifestLoader)
+        except (yaml.YAMLError, ValueError) as error:
             raise InvalidManifest(f"{where} is not valid YAML: {error}") from error
         return cls.from_mapping(data, where=where)
 
@@ -331,14 +357,16 @@ class Manifest:
                 "graph_level": list(self.targets.graph_level),
                 "atom_level": list(self.targets.atom_level),
             }
+        if self.profile is not None:
+            document["profile"] = self.profile.to_mapping()
         return document
 
     def to_entry(self) -> dict[str, Any]:
         """Aggregate-registry entry for the frontend snapshot.
 
-        Every key is present. Optional values that the authored document
-        omitted become ``null`` / empty lists so a consumer never branches
-        on missing keys. Artifacts are ordered by ``role``.
+        Every core key is present. An undeclared profile stays absent.
+        Missing optional core values become ``null`` or empty lists.
+        Artifacts are ordered by ``role``.
         """
         artifacts = [
             {
@@ -367,6 +395,7 @@ class Manifest:
                 "atom_level": list(self.targets.atom_level),
             },
             "artifacts": artifacts,
+            **({"profile": self.profile.to_mapping()} if self.profile is not None else {}),
         }
 
     def matches(self, query: str) -> bool:

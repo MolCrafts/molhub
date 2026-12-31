@@ -216,3 +216,44 @@ class TestManifestSearchMatching:
 
     def test_does_not_match_unrelated_text(self, manifest):
         assert not manifest.matches("revmd17")
+
+
+class TestManifestProfiles:
+    def test_yaml_and_direct_relationships(self):
+        from dataclasses import replace
+
+        from molhub.profiles import ModelProfile
+
+        text = (
+            manifest_yaml(kind="model")
+            + """
+profile:
+  kind: model
+  framework: torch
+  format: pt
+  task: energy
+  elements: []
+  inputs: [{name: xyz, type: tensor}]
+  outputs: [{name: energy, type: scalar}]
+  hyperparameters: {rate: 1e-3, enabled: false, label: "001", mode: on, answer: yes}
+  training_datasets: []
+  checkpoint_roles: [main]
+  evaluations: []
+"""
+        )
+        manifest = Manifest.from_yaml(text)
+        assert isinstance(manifest.profile, ModelProfile)
+        assert manifest.profile.hyperparameters == {
+            "rate": 0.001,
+            "enabled": False,
+            "label": "001",
+            "mode": "on",
+            "answer": "yes",
+        }
+        assert manifest.profile.hyperparameters["enabled"] is False
+        with pytest.raises(InvalidManifest, match="checkpoint_roles"):
+            replace(manifest, artifacts={})
+        with pytest.raises(InvalidManifest, match="profile.kind"):
+            replace(manifest, coordinate=replace(manifest.coordinate, kind="dataset"))
+        with pytest.raises(InvalidManifest, match="hyperparameters"):
+            Manifest.from_yaml(text.replace("1e-3", ".inf"))

@@ -20,10 +20,13 @@
  * change: a rule without a fixture has never been proven to fire.
  */
 
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type MolhubRegistry, Registry } from "@molcrafts/molhub/core";
+import yaml from "js-yaml";
 import { RegistryBuilder } from "./lib/builder.js";
 import { TOOL_ROOT } from "./lib/repo.js";
 
@@ -36,6 +39,9 @@ interface RejectedFixture {
 }
 
 const REJECTED: readonly RejectedFixture[] = [
+  { directory: "missing-checkpoint", expects: 'Unknown checkpoint role "missing"' },
+  { directory: "unpinned-training", expects: "/profile/training_datasets/0" },
+  { directory: "nonfinite-parameter", expects: "/profile/hyperparameters/rate" },
   { directory: "figshare-unpinned", expects: "Pin a Figshare article version" },
   { directory: "github-branch-ref", expects: "Pin GitHub URLs to a commit" },
   { directory: "hf-no-revision", expects: "Pin Hugging Face to a commit revision" },
@@ -56,7 +62,7 @@ const REJECTED: readonly RejectedFixture[] = [
 ];
 
 /** Registries the gate must accept, so that a broken gate cannot pass silently. */
-const ACCEPTED: readonly string[] = ["good"];
+const ACCEPTED: readonly string[] = ["good", "profiles"];
 
 const FIXTURES_DIR = join(TOOL_ROOT, "test", "fixtures");
 const VALIDATE = join(TOOL_ROOT, "src", "validate.ts");
@@ -136,6 +142,33 @@ function main(): number {
     }
     const valid = new RegistryBuilder().build(join(FIXTURES_DIR, "good"), join(scratch, "good"));
     if (valid.entries !== 1) failures.push("builder did not build the valid fixture");
+
+    const source = join(FIXTURES_DIR, "profiles");
+    const builder = new RegistryBuilder();
+    const first = builder.build(source, join(scratch, "first"));
+    const second = builder.build(source, join(scratch, "second"));
+    const json = readFileSync(first.jsonPath);
+    const text = readFileSync(first.yamlPath);
+    assert.deepEqual(json, readFileSync(second.jsonPath));
+    assert.deepEqual(text, readFileSync(second.yamlPath));
+    const document: MolhubRegistry = JSON.parse(json.toString());
+    assert.deepEqual(yaml.load(text.toString()), document);
+    const registry = new Registry(document);
+    assert.deepEqual(
+      registry.entries.map((entry) => entry.profile?.kind),
+      ["dataset", "model", "plugin"],
+    );
+    const model = registry.resolve("model:lab/demo@v1").profile;
+    assert(model?.kind === "model");
+    assert.deepEqual(model.hyperparameters, {
+      rate: 0.001,
+      bias: false,
+      mode: "on",
+      answer: "yes",
+      code: "007",
+      seed: 0,
+      day: "2026-01-01",
+    });
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

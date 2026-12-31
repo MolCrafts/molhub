@@ -4,8 +4,9 @@ The verbs deliberately match the Python API and the planned TypeScript client:
 ``search`` / ``info`` / ``fetch`` mean the same thing everywhere, so moving
 between the three does not mean relearning the vocabulary.
 
-``info`` is **content first** (``hf-facade-04-streaming-prepare`` ac-006): what a
-record carries and which splits exist, sourced from
+Profiled entries, models and plugins are inspected from registry metadata alone.
+For core-only datasets, ``info`` is **content first** (``hf-facade-04-streaming-prepare`` ac-006):
+what a record carries and which splits exist, sourced from
 :attr:`~molhub.loader.builder.DatasetBuilder.info` — the same answer the Python
 API gives, rather than a second rendering of the manifest. Roles, filenames,
 sizes, digests and locators are transport, and transport moved behind
@@ -47,6 +48,7 @@ one spelling of one fact.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Annotated, Optional
 
@@ -58,6 +60,7 @@ from molhub.coordinate import InvalidCoordinate
 from molhub.loader import AmbiguousRevision, SplitTableUnavailable
 from molhub.loader.builder import DatasetBuilder
 from molhub.loader.info import ByteSize, DatasetInfo
+from molhub.loader.naming import DatasetName
 from molhub.manifest import InvalidManifest, Manifest
 from molhub.molhub import Molhub
 from molhub.registry import UnknownArtifact
@@ -210,35 +213,65 @@ def info(
 ) -> None:
     """Show what NAME contains — and, with --files, which files carry it.
 
+    Models and plugins require @version. Profiles print as JSON without downloading.
     Describing some datasets downloads them: where no split table is published,
     the split counts are the dataset's own and reading them is the only way to
     have them. The byte total is printed to stderr before that happens.
     """
     home = _apply_home(home)
     hub = _hub(registry)
-    described = _describe(hub, name, home)
-    manifest = _resolve(hub, described.coordinate.canonical)
-
-    typer.echo(described.coordinate.canonical)
+    try:
+        requested = DatasetName(name)
+        if requested.revision is None and not requested.unversioned.startswith("dataset:"):
+            raise InvalidCoordinate(f"{name} requires an explicit @version.")
+        coordinate = requested.resolve(hub.registry)
+    except (InvalidCoordinate, UnknownArtifact, AmbiguousRevision) as error:
+        typer.secho(str(error), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from error
+    manifest = _resolve(hub, coordinate.canonical)
+    described = (
+        _describe(hub, name, home)
+        if manifest.profile is None and coordinate.kind == "dataset"
+        else None
+    )
+    typer.echo(coordinate.canonical)
     typer.echo(f"  title      {manifest.title}")
-    if described.description:
-        typer.echo(f"  about      {described.description}")
-    if described.license:
-        typer.echo(f"  license    {described.license}")
-    if described.citation:
-        typer.echo(f"  doi        {described.citation}")
-    typer.echo(f"  record     {described.record_type}")
-    typer.echo(f"  download   {ByteSize(described.download_size)} ({described.download_size} B)")
-    for feature in described.features:
-        units = f"  {feature.units}" if feature.units else ""
-        typer.echo(f"  feature    {feature.name}  [{feature.level}]{units}")
-    for split in described.splits:
+    if described is None:
+        if manifest.description:
+            typer.echo(f"  about      {manifest.description}")
+        if manifest.license:
+            typer.echo(f"  license    {manifest.license}")
+        if manifest.doi:
+            typer.echo(f"  doi        {manifest.doi}")
+        if manifest.profile is not None:
+            profile = json.dumps(
+                manifest.profile.to_mapping(),
+                sort_keys=True,
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+            typer.echo(f"  profile    {profile}")
+    else:
+        if described.description:
+            typer.echo(f"  about      {described.description}")
+        if described.license:
+            typer.echo(f"  license    {described.license}")
+        if described.citation:
+            typer.echo(f"  doi        {described.citation}")
+        typer.echo(f"  record     {described.record_type}")
         typer.echo(
-            f"  split      {split.name}  {split.num_examples} "
-            f"{_plural(split.num_examples, 'record', 'records')}"
+            f"  download   {ByteSize(described.download_size)} ({described.download_size} B)"
         )
-    if described.splits:
-        typer.echo(f"  splits from {described.splits[0].provenance}")
+        for feature in described.features:
+            units = f"  {feature.units}" if feature.units else ""
+            typer.echo(f"  feature    {feature.name}  [{feature.level}]{units}")
+        for split in described.splits:
+            typer.echo(
+                f"  split      {split.name}  {split.num_examples} "
+                f"{_plural(split.num_examples, 'record', 'records')}"
+            )
+        if described.splits:
+            typer.echo(f"  splits from {described.splits[0].provenance}")
     if not files:
         return
     for role, artifact in manifest.artifacts.items():

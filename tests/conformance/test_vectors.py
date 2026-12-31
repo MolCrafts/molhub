@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -83,18 +84,35 @@ def test_cache_layout_vectors(case: dict[str, Any], tmp_path: Path) -> None:
 def test_manifest_vectors(case: dict[str, Any]) -> None:
     expected = case["expect"]
     if expected.get("error"):
-        error = expected["error"]
-        assert error in {"invalid_manifest", "duplicate_role"}
-        with pytest.raises(InvalidManifest):
+        with pytest.raises(InvalidManifest) as failure:
             Manifest.from_mapping(case["document"])
+        message = str(failure.value)
+        code = "invalid_manifest"
+        if "declares role" in message and "twice" in message:
+            code = "duplicate_role"
+        elif "profile" in message:
+            code = "invalid_profile"
+        assert code == expected["error"]
         return
     manifest = Manifest.from_mapping(case["document"])
-    assert manifest.coordinate.canonical == "dataset:molcrafts/example@v1"
+    assert manifest.coordinate.canonical == expected["coordinate"]
+    assert Manifest.from_mapping(manifest.to_mapping()) == manifest
+    for projection in (manifest.to_mapping(), manifest.to_entry()):
+        assert ("profile" in projection) == ("profile" in expected)
+        assert json.dumps(projection.get("profile"), sort_keys=True) == json.dumps(
+            expected.get("profile"), sort_keys=True
+        )
 
 
 @pytest.mark.parametrize("case", _cases("registry.yaml"))
 def test_registry_vectors(case: dict[str, Any]) -> None:
     source = _document("registry.yaml")
+    if case["action"] == "reject":
+        model = next(entry for entry in source["registry"]["entries"] if entry["kind"] == "model")
+        with pytest.raises(InvalidManifest, match="profile"):
+            Manifest.from_mapping({**model, "profile": case["profile"]})
+        assert case["expect"]["error"] == "invalid_profile"
+        return
     manifests = {
         entry["coordinate"]: Manifest.from_mapping(
             {key: value for key, value in entry.items() if key != "coordinate"}
@@ -103,7 +121,11 @@ def test_registry_vectors(case: dict[str, Any]) -> None:
     }
     registry = Registry(manifests)
     if case["action"] == "resolve":
-        assert registry.get(case["coordinate"]).coordinate.canonical == case["expect"]["coordinate"]
+        manifest = registry.get(case["coordinate"])
+        assert manifest.coordinate.canonical == case["expect"]["coordinate"]
+        assert json.dumps(manifest.to_entry().get("profile"), sort_keys=True) == json.dumps(
+            case["expect"].get("profile"), sort_keys=True
+        )
     else:
         result = registry.search(kind=case.get("kind"), query=case.get("query"))
         coordinates = [manifest.coordinate.canonical for manifest in result]

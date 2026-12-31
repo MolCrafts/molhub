@@ -44,6 +44,14 @@ from molhub.loader import (
 )
 from molhub.manifest import Artifact, Manifest
 from molhub.molhub import Molhub
+from molhub.profiles import (
+    DatasetProfile,
+    Evaluation,
+    ModelDeclaration,
+    ModelProfile,
+    PluginProfile,
+    Profile,
+)
 from molhub.registry import Registry, UnknownArtifact
 
 __all__ = [
@@ -70,6 +78,12 @@ __all__ = [
     "UnknownArtifact",
     "Artifact",
     "Manifest",
+    "DatasetProfile",
+    "Evaluation",
+    "ModelDeclaration",
+    "ModelProfile",
+    "PluginProfile",
+    "Profile",
     "Registry",
 ]
 

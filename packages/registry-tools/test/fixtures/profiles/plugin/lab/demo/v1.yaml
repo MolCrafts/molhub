@@ -1,0 +1,20 @@
+kind: plugin
+namespace: lab
+name: demo
+version: v1
+title: Demo
+license: MIT
+doi: 10.0000/plugin
+artifacts:
+  - role: main
+    filename: demo.bin
+    size: 4
+    locators: [zenodo://1/demo.bin]
+profile:
+  kind: plugin
+  host: molhub
+  host_version: ">=1"
+  entry_points: ["missing:run"]
+  capabilities: []
+  package: missing
+  permissions: []

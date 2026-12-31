@@ -68,8 +68,26 @@ pinned MolHub coordinate；自由文本名字不能替代 provenance。
 至少能描述：host product、host version range、entry points、capabilities、install package 和
 required permissions。Catalog 不执行 plugin，也不把 plugin metadata 当成安全审计结论。
 
-引入 profile 前必须走 product-01 的 schema evolution gate。若 required semantics 会使 v1
-manifest 失效，应提升 schema version 并提供 migration/conformance vectors，不原地收紧。
+### Profile wire contract
+
+Manifest 与 aggregate entry 都可省略 `profile`，显式 null 无效。对象封闭，`kind`
+必须等于外层 kind。以下字段除注明外必填。名称非空，数组保序；允许空数组表示未声明，
+不构成证据。1.0 前直接更新当前 schema、生成物和消费者，不设版本门禁或迁移层。
+
+- dataset：`domains`、`tasks`、`splits`、`roles`、`authors` 为字符串数组；
+  `elements` 数组可省略，`sample_count`、`structure_count` 可省略，值为非负安全整数。
+- model：`framework`、`format`、`task` 为字符串，`elements` 为字符串数组。
+  `inputs`、`outputs` 为非空声明数组，每项含 `name`、`type` 和可选 `units`。
+  `hyperparameters` 为可空映射，键为非空字符串，值仅为字符串、布尔或有限数字，
+  整数绝对值 ≤ 9007199254740991。拒绝 null 和嵌套值。YAML 中 yes/on 为字符串，
+  1e-3 为数字，数字或布尔外观的文本须加引号。
+  `training_datasets` 为完整、规范、固定版本的 dataset 坐标数组，只作本地语法和
+  kind 校验。`checkpoint_roles` 非空、无重复且逐一引用本 manifest 的 artifact role。
+  `evaluations` 数组每项含 `metric`、有限数值 `value`、发表出处 `reference`，
+  可选 `unit`、`split` 和同样受约束的 `dataset` 坐标。
+- plugin：`host`、`host_version`（版本范围）、`package` 为字符串，
+  `entry_points` 为非空字符串数组，`capabilities`、`permissions` 为字符串数组。
+- 两端 info 以 JSON 展示 profile，无需加载数据、模型或插件。模型与插件必须指定版本。
 
 ## Artifact family and versions
 
@@ -183,7 +201,7 @@ derived preview，不把合法的“平台未发布 digest”渲染成安全事�
 
 ### Phase 4 — Kind expansion
 
-- schema proposal + migration；
+- 增量 schema 与共享 conformance vectors；
 - model/plugin typed profiles；
 - 每个 promoted kind 的真实 entries、detail、usage 和 submission UI。
 

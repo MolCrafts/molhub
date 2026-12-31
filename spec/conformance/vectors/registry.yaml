@@ -26,6 +26,18 @@ registry:
       name: mace
       version: "1"
       title: MACE potential
+      profile: &model_profile
+        kind: model
+        framework: torch
+        format: pt
+        task: energy
+        elements: []
+        inputs: [{name: xyz, type: tensor}]
+        outputs: [{name: energy, type: scalar}]
+        hyperparameters: {bias: false, label: "2", seed: 0}
+        training_datasets: [dataset:molcrafts/qm9@v2]
+        checkpoint_roles: [weights]
+        evaluations: []
       description: Molecular potential
       license: Apache-2.0
       doi: 10.0000/mace
@@ -53,3 +65,36 @@ cases:
     kind: model
     expect:
       coordinates: [model:acme/mace@1]
+  - name: model profile survives aggregate admission
+    action: resolve
+    coordinate: model:acme/mace@1
+    expect:
+      coordinate: model:acme/mace@1
+      profile:
+        kind: model
+        framework: torch
+        format: pt
+        task: energy
+        elements: []
+        inputs: [{name: xyz, type: tensor}]
+        outputs: [{name: energy, type: scalar}]
+        hyperparameters: {bias: false, label: "2", seed: 0}
+        training_datasets: [dataset:molcrafts/qm9@v2]
+        checkpoint_roles: [weights]
+        evaluations: []
+  - name: aggregate missing checkpoint
+    action: reject
+    profile: {<<: *model_profile, checkpoint_roles: [missing]}
+    expect: {error: invalid_profile}
+  - name: aggregate unpinned provenance
+    action: reject
+    profile: {<<: *model_profile, training_datasets: [dataset:acme/a]}
+    expect: {error: invalid_profile}
+  - name: aggregate null profile
+    action: reject
+    profile: null
+    expect: {error: invalid_profile}
+  - name: aggregate mismatched profile
+    action: reject
+    profile: {kind: dataset, domains: [], tasks: [], splits: [], roles: [], authors: []}
+    expect: {error: invalid_profile}

@@ -4,6 +4,7 @@ import { Coordinate } from "./coordinate.js";
 import type { ArtifactKind } from "./coordinate.js";
 import { InvalidManifest, UnknownArtifact } from "./errors.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
+import { profileIssues } from "./profiles.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
 export interface SearchQuery {
@@ -18,8 +19,13 @@ export class Registry {
   readonly #byCoordinate: ReadonlyMap<string, RegistryEntry>;
 
   constructor(document: MolhubRegistry) {
-    if (!VALIDATE_REGISTRY(document))
+    if (!VALIDATE_REGISTRY(document)) {
+      const profile = VALIDATE_REGISTRY.errors?.find((error) =>
+        error.instancePath.includes("/profile"),
+      );
+      if (profile) throw new InvalidManifest(`${profile.instancePath}: ${profile.message}`);
       throw new InvalidManifest("Registry does not match spec/registry.schema.yaml.");
+    }
     Registry.checkCoordinates(document.entries);
     this.entries = document.entries;
     this.#byCoordinate = new Map(document.entries.map((entry) => [entry.coordinate, entry]));
@@ -42,6 +48,11 @@ export class Registry {
         throw new InvalidManifest(`Registry contains ${entry.coordinate} twice.`);
       if (previous !== undefined && compare(previous, entry.coordinate) > 0) {
         throw new InvalidManifest("Registry entries are not ordered by coordinate.");
+      }
+      if (entry.profile?.kind === "model") {
+        const roles = new Set(entry.artifacts.map(({ role }) => role));
+        const [issue] = profileIssues(entry.profile, roles);
+        if (issue) throw new InvalidManifest(`${entry.coordinate}${issue.path}: ${issue.message}`);
       }
       seen.add(entry.coordinate);
       previous = entry.coordinate;

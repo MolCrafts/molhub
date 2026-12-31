@@ -81,7 +81,7 @@ export class RegistrySource {
   private read(relativePath: string): LoadedManifest {
     try {
       const text = readFileSync(join(this.rootDir, relativePath), "utf8");
-      return { relativePath, data: yaml.load(text), error: null };
+      return { relativePath, data: yaml.load(text, { schema: yaml.CORE_SCHEMA }), error: null };
     } catch (cause) {
       const detail = cause instanceof Error ? cause.message : String(cause);
       return { relativePath, data: null, error: detail };

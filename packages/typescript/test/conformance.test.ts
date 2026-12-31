@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "@rstest/core";
 import yaml from "js-yaml";
 
+import { serializeManifest, toRegistryEntry } from "../src/manifest.js";
 import {
   AllLocatorsFailed,
   Coordinate,
@@ -13,6 +14,7 @@ import {
   FileStore,
   InvalidCoordinate,
   InvalidDigest,
+  InvalidManifest,
   ManifestValidator,
   type MolhubRegistry,
   Registry,
@@ -107,13 +109,22 @@ describe("manifest conformance", () => {
       const result = validator.validate(testCase.document);
       if (testCase.expect.valid) {
         expect(result.ok).toBe(true);
+        if (!result.ok) throw new Error("Expected a valid manifest.");
+        const entry = toRegistryEntry(result.value);
+        expect(entry.coordinate).toBe(testCase.expect.coordinate);
+        expect("profile" in entry).toBe("profile" in testCase.expect);
+        expect(entry.profile).toStrictEqual(testCase.expect.profile);
+        expect(result.value.profile).toStrictEqual(testCase.expect.profile);
+        expect(yaml.load(serializeManifest(result.value))).toStrictEqual(testCase.document);
         return;
       }
       expect(result.ok).toBe(false);
       if (result.ok) throw new Error("Expected invalid manifest.");
       const stableCode = result.issues.some((issue) => issue.code === "duplicate_role")
         ? "duplicate_role"
-        : "invalid_manifest";
+        : result.issues.some((issue) => issue.code === "invalid_profile")
+          ? "invalid_profile"
+          : "invalid_manifest";
       expect(stableCode).toBe(testCase.expect.error);
     });
   }
@@ -124,8 +135,19 @@ describe("registry conformance", () => {
   const registry = new Registry(document.registry as MolhubRegistry);
   for (const testCase of document.cases) {
     it(testCase.name, () => {
+      if (testCase.action === "reject") {
+        const entries = (document.registry as MolhubRegistry).entries.map((entry) =>
+          entry.kind === "model" ? { ...entry, profile: testCase.profile } : entry,
+        );
+        expect(testCase.expect.error).toBe("invalid_profile");
+        expect(() => new Registry({ entries })).toThrow(InvalidManifest);
+        expect(() => new Registry({ entries })).toThrow(/profile/);
+        return;
+      }
       if (testCase.action === "resolve") {
-        expect(registry.resolve(testCase.coordinate).coordinate).toBe(testCase.expect.coordinate);
+        const entry = registry.resolve(testCase.coordinate);
+        expect(entry.coordinate).toBe(testCase.expect.coordinate);
+        expect(entry.profile).toStrictEqual(testCase.expect.profile);
         return;
       }
       const result = registry.search({ kind: testCase.kind, query: testCase.query });

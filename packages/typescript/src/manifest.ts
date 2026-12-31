@@ -4,9 +4,11 @@ import yaml from "js-yaml";
 import { Coordinate } from "./coordinate.js";
 import validateManifestDocument from "./generated-manifest-validator.js";
 import { Locator } from "./locator.js";
+import { profileIssues } from "./profiles.js";
 import type { ManifestDocument, RegistryArtifact, RegistryEntry } from "./types.js";
 
 export type ManifestIssueCode =
+  | "invalid_profile"
   | "schema"
   | "missing_doi"
   | "duplicate_role"
@@ -71,6 +73,7 @@ export class ManifestValidator {
         );
       }
     }
+    if (document.profile?.kind === "model") issues.push(...profileIssues(document.profile, roles));
     return issues.length === 0 ? { ok: true, value: document, issues: [] } : { ok: false, issues };
   }
 
@@ -144,22 +147,21 @@ export class ManifestValidator {
         ? ` Remove ${JSON.stringify(error.params.additionalProperty)}.`
         : "";
     return {
-      code: "schema",
+      code: error.instancePath.startsWith("/profile") ? "invalid_profile" : "schema",
       path: error.instancePath || "/",
       message: `${error.message ?? "Invalid value"}.${detail}`,
     };
   }
 
   private static schemaIssues(errors: readonly ErrorObject[]): ManifestIssue[] {
-    const digestOrSize = errors.some((error) => error.schemaPath.includes("/anyOf"));
-    const issues = errors
-      .filter((error) => !error.schemaPath.includes("/anyOf"))
-      .map(ManifestValidator.schemaIssue);
+    const crossCheck = (error: ErrorObject) =>
+      error.instancePath.startsWith("/artifacts/") && error.schemaPath.includes("/anyOf");
+    const digestOrSize = errors.find(crossCheck);
+    const issues = errors.filter((error) => !crossCheck(error)).map(ManifestValidator.schemaIssue);
     if (digestOrSize) {
       issues.push({
         code: "schema",
-        path:
-          errors.find((error) => error.schemaPath.includes("/anyOf"))?.instancePath || "/artifacts",
+        path: digestOrSize.instancePath,
         message: "Each artifact needs a published digest or a positive byte size.",
       });
     }
@@ -191,6 +193,7 @@ export function toRegistryEntry(document: ManifestDocument): RegistryEntry {
       graph_level: document.targets?.graph_level ?? [],
       atom_level: document.targets?.atom_level ?? [],
     },
+    ...(document.profile === undefined ? {} : { profile: document.profile }),
     artifacts: document.artifacts
       .map(
         (artifact): RegistryArtifact => ({

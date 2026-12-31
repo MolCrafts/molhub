@@ -293,6 +293,23 @@ else:
 
 ::: molhub.manifest.Manifest
 
+`Manifest.profile` is a frozen `DatasetProfile`, `ModelProfile` or `PluginProfile`,
+or `None` when omitted. Use `profile.to_mapping()` for JSON-compatible values.
+This local example runs from the repository root.
+
+<!-- test: exec -->
+```python
+from molhub import ModelProfile, Molhub
+
+hub = Molhub("packages/registry-tools/test/fixtures/profiles")
+model = hub.resolve("model:lab/demo@v1")
+assert isinstance(model.profile, ModelProfile)
+assert model.profile.hyperparameters["bias"] is False
+assert model.artifact(model.profile.checkpoint_roles[0]).filename == "demo.bin"
+```
+
+See [kind profiles](manifest-schema.md#kind-profiles) for scalar limits and evidence fields.
+
 ## Sources
 
 ::: molhub.sources.Source

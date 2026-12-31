@@ -16,7 +16,7 @@ cases:
           media_type: chemical/x-xyz
           locators: [zenodo://123/example.xyz]
           size: 3
-    expect: { valid: true }
+    expect: { valid: true, coordinate: dataset:molcrafts/example@v1 }
   - name: malformed artifact format is rejected
     document:
 
@@ -52,3 +52,162 @@ cases:
           locators: [zenodo://123/two.xyz]
           size: 4
     expect: { error: duplicate_role }
+  - name: model with two checkpoints and published evidence
+    document: &model
+      kind: model
+      namespace: acme
+      name: potential
+      version: v1
+      title: Potential
+      doi: 10.0000/potential
+      artifacts:
+        - {role: weights, filename: weights.pt, locators: [zenodo://1/weights.pt], size: 4}
+        - {role: best, filename: best.pt, locators: [zenodo://1/best.pt], size: 5}
+      profile: &mp
+        kind: model
+        framework: torch
+        format: pt
+        task: energy
+        elements: [O, H]
+        inputs: [{name: positions, type: tensor, units: angstrom}]
+        outputs: [{name: energy, type: scalar}]
+        hyperparameters: {layers: 3, rate: 0.001, bias: false, seed: 0, label: "007"}
+        training_datasets: [dataset:acme/a@1, dataset:lab/b@v2]
+        checkpoint_roles: [weights, best]
+        evaluations: [{metric: MAE, value: 0.2, unit: eV, split: test, dataset: dataset:lab/b@v2, reference: "doi:10.0000/p"}]
+    expect:
+      valid: true
+      coordinate: model:acme/potential@v1
+      profile:
+        kind: model
+        framework: torch
+        format: pt
+        task: energy
+        elements: [O, H]
+        inputs: [{name: positions, type: tensor, units: angstrom}]
+        outputs: [{name: energy, type: scalar}]
+        hyperparameters: {layers: 3, rate: 0.001, bias: false, seed: 0, label: "007"}
+        training_datasets: [dataset:acme/a@1, dataset:lab/b@v2]
+        checkpoint_roles: [weights, best]
+        evaluations: [{metric: MAE, value: 0.2, unit: eV, split: test, dataset: dataset:lab/b@v2, reference: "doi:10.0000/p"}]
+  - name: dataset with known counts
+    document: &dataset
+      <<: *model
+      kind: dataset
+      profile: &dp
+        kind: dataset
+        domains: [chemistry]
+        tasks: [energy]
+        sample_count: 0
+        structure_count: 4
+        elements: [H]
+        splits: [train]
+        roles: [main]
+        authors: [Ada]
+    expect:
+      valid: true
+      coordinate: dataset:acme/potential@v1
+      profile: {kind: dataset, domains: [chemistry], tasks: [energy], sample_count: 0, structure_count: 4, elements: [H], splits: [train], roles: [main], authors: [Ada]}
+  - name: declarative plugin
+    document: &plugin
+      <<: *model
+      kind: plugin
+      profile: &pp
+        kind: plugin
+        host: molhub
+        host_version: ">=1"
+        entry_points: ["tool:run"]
+        capabilities: [read]
+        package: tool
+        permissions: []
+    expect:
+      valid: true
+      coordinate: plugin:acme/potential@v1
+      profile: {kind: plugin, host: molhub, host_version: ">=1", entry_points: ["tool:run"], capabilities: [read], package: tool, permissions: []}
+  - name: plugin profile
+    document: {<<: *model, profile: *pp}
+    expect: {error: invalid_profile}
+  - name: explicit null
+    document: {<<: *model, profile: null}
+    expect: {error: invalid_profile}
+  - name: foreign field
+    document: {<<: *model, profile: {<<: *mp, host: xyz}}
+    expect: {error: invalid_profile}
+  - name: unknown field
+    document: {<<: *model, profile: {<<: *mp, extra: true}}
+    expect: {error: invalid_profile}
+  - name: empty inputs
+    document: {<<: *model, profile: {<<: *mp, inputs: []}}
+    expect: {error: invalid_profile}
+  - name: invalid output
+    document: {<<: *model, profile: {<<: *mp, outputs: [{name: x, type: 2}]}}
+    expect: {error: invalid_profile}
+  - name: empty parameter name
+    document: {<<: *model, profile: {<<: *mp, hyperparameters: {"": true}}}
+    expect: {error: invalid_profile}
+  - name: null parameter
+    document: {<<: *model, profile: {<<: *mp, hyperparameters: {x: null}}}
+    expect: {error: invalid_profile}
+  - name: nested parameter
+    document: {<<: *model, profile: {<<: *mp, hyperparameters: {x: {y: 1}}}}
+    expect: {error: invalid_profile}
+  - name: array parameter
+    document: {<<: *model, profile: {<<: *mp, hyperparameters: {x: [1]}}}
+    expect: {error: invalid_profile}
+  - name: unsafe integer
+    document: {<<: *model, profile: {<<: *mp, hyperparameters: {x: 9007199254740992}}}
+    expect: {error: invalid_profile}
+  - name: unversioned
+    document: {<<: *model, profile: {<<: *mp, training_datasets: [dataset:acme/a]}}
+    expect: {error: invalid_profile}
+  - name: shorthand
+    document: {<<: *model, profile: {<<: *mp, training_datasets: [a@1]}}
+    expect: {error: invalid_profile}
+  - name: noncanonical
+    document: {<<: *model, profile: {<<: *mp, training_datasets: [" dataset:acme/a@1"]}}
+    expect: {error: invalid_profile}
+  - name: wrong kind
+    document: {<<: *model, profile: {<<: *mp, training_datasets: [model:acme/a@1]}}
+    expect: {error: invalid_profile}
+  - name: missing checkpoint
+    document: {<<: *model, profile: {<<: *mp, checkpoint_roles: [other]}}
+    expect: {error: invalid_profile}
+  - name: duplicate checkpoint
+    document: {<<: *model, profile: {<<: *mp, checkpoint_roles: [best, best]}}
+    expect: {error: invalid_profile}
+  - name: no checkpoints
+    document: {<<: *model, profile: {<<: *mp, checkpoint_roles: []}}
+    expect: {error: invalid_profile}
+  - name: missing reference
+    document: {<<: *model, profile: {<<: *mp, evaluations: [{metric: MAE, value: 1}]}}
+    expect: {error: invalid_profile}
+  - name: invalid evidence
+    document: {<<: *model, profile: {<<: *mp, evaluations: [{metric: MAE, value: false, reference: paper}]}}
+    expect: {error: invalid_profile}
+  - name: evaluation provenance
+    document: {<<: *model, profile: {<<: *mp, evaluations: [{metric: MAE, value: 1, reference: paper, dataset: a@1}]}}
+    expect: {error: invalid_profile}
+  - name: negative count
+    document: {<<: *dataset, profile: {<<: *dp, sample_count: -1}}
+    expect: {error: invalid_profile}
+  - name: boolean count
+    document: {<<: *dataset, profile: {<<: *dp, structure_count: false}}
+    expect: {error: invalid_profile}
+  - name: fractional count
+    document: {<<: *dataset, profile: {<<: *dp, sample_count: 1.2}}
+    expect: {error: invalid_profile}
+  - name: unsafe count
+    document: {<<: *dataset, profile: {<<: *dp, sample_count: 9007199254740992}}
+    expect: {error: invalid_profile}
+  - name: null elements
+    document: {<<: *dataset, profile: {<<: *dp, elements: null}}
+    expect: {error: invalid_profile}
+  - name: no entry points
+    document: {<<: *plugin, profile: {<<: *pp, entry_points: []}}
+    expect: {error: invalid_profile}
+  - name: invalid permissions
+    document: {<<: *plugin, profile: {<<: *pp, permissions: [false]}}
+    expect: {error: invalid_profile}
+  - name: empty host
+    document: {<<: *plugin, profile: {<<: *pp, host: ""}}
+    expect: {error: invalid_profile}
