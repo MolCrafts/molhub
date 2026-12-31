@@ -7,6 +7,8 @@ name: deploy
 # the manual (Cloudflare Pages), the submission API (Cloudflare Worker + D1)
 # and MolHub Web (Cloudflare Pages). molhub-registry's deploy dispatches
 # `registry-published` to rebuild against a new registry snapshot.
+# Until the Cloudflare settings of a part exist, its publish steps are skipped
+# with a warning.
 'on':
   push:
     branches:
@@ -70,15 +72,20 @@ jobs:
         with:
           name: molhub-docs-${{ github.sha }}
           path: site
-      - name: Require the Docs Pages project
+      - name: Look for the Cloudflare settings
+        id: cloudflare
         env:
           PROJECT: ${{ vars.CLOUDFLARE_DOCS_PROJECT }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -z "$PROJECT" ]; then
-            echo "::error::CLOUDFLARE_DOCS_PROJECT is unset."
-            exit 1
+          if [ -n "$PROJECT" ] && [ -n "$API_TOKEN" ] && [ -n "$ACCOUNT_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Manual not published: set CLOUDFLARE_DOCS_PROJECT, CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID."
           fi
       - name: Publish immutable docs build
+        if: steps.cloudflare.outputs.configured == 'true'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -111,13 +118,21 @@ jobs:
           npm run typecheck --workspace @molcrafts/molhub-api
           npm run test --workspace @molcrafts/molhub-api
           npm run deploy:dry --workspace @molcrafts/molhub-api
-      - name: Require a provisioned D1 database id
+      - name: Look for the Cloudflare settings
+        id: cloudflare
+        env:
+          API_URL: ${{ vars.MOLHUB_API_URL }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if grep -q '00000000-0000-0000-0000-000000000000' apps/api/wrangler.jsonc; then
-            echo "::error::Provision D1 and replace the placeholder database_id before deployment."
-            exit 1
+          if [ -n "$API_URL" ] && [ -n "$API_TOKEN" ] && [ -n "$ACCOUNT_ID" ] &&
+            ! grep -q '00000000-0000-0000-0000-000000000000' apps/api/wrangler.jsonc; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Submission API not deployed: provision D1 and set its database_id in apps/api/wrangler.jsonc, and set MOLHUB_API_URL, CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID."
           fi
       - name: Apply remote D1 migrations
+        if: steps.cloudflare.outputs.configured == 'true'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -125,6 +140,7 @@ jobs:
           workingDirectory: apps/api
           command: d1 migrations apply molhub-submissions --remote
       - name: Deploy the Worker
+        if: steps.cloudflare.outputs.configured == 'true'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -133,13 +149,14 @@ jobs:
           workingDirectory: apps/api
           command: deploy
       - name: Smoke health
+        if: steps.cloudflare.outputs.configured == 'true'
         env:
           API_URL: ${{ vars.MOLHUB_API_URL }}
         run: |
           test -n "$API_URL"
           curl --fail-with-body --retry 4 --retry-all-errors "$API_URL/health" | grep '"status":"ok"'
       - name: Smoke create and status in the configured staging API
-        if: inputs.write_smoke == true
+        if: inputs.write_smoke == true && steps.cloudflare.outputs.configured == 'true'
         env:
           API_URL: ${{ vars.MOLHUB_API_URL }}
         run: |
@@ -183,15 +200,21 @@ jobs:
           npm run registry:build -- "$GITHUB_WORKSPACE/.registry-source/artifacts" "$GITHUB_WORKSPACE/.registry-source/dist"
       - name: Record the registry source revision
         run: echo "PUBLIC_MOLHUB_REGISTRY_REVISION=$(git -C .registry-source rev-parse HEAD)" >> "$GITHUB_ENV"
-      - name: Require the submission API URL
+      - name: Look for the Cloudflare settings
+        id: cloudflare
         env:
           API_URL: ${{ vars.MOLHUB_API_URL }}
+          PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -z "$API_URL" ]; then
-            echo "::error::Repository variable MOLHUB_API_URL is unset."
-            exit 1
+          if [ -n "$API_URL" ] && [ -n "$PROJECT" ] && [ -n "$API_TOKEN" ] && [ -n "$ACCOUNT_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::MolHub Web not published: set MOLHUB_API_URL, CLOUDFLARE_PAGES_PROJECT, CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID."
           fi
       - name: Test and prerender the Web app
+        if: steps.cloudflare.outputs.configured == 'true'
         env:
           MOLHUB_REGISTRY_JSON: ${{ github.workspace }}/.registry-source/dist/registry.json
           PUBLIC_MOLHUB_API_URL: ${{ vars.MOLHUB_API_URL }}
@@ -200,16 +223,10 @@ jobs:
           npm run typecheck --workspace @molcrafts/molhub-web
           npm run build --workspace @molcrafts/molhub-web
       - name: Check the publish directory
+        if: steps.cloudflare.outputs.configured == 'true'
         run: test -s apps/web/dist/client/index.html
-      - name: Require the Web Pages project name
-        env:
-          PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
-        run: |
-          if [ -z "$PROJECT" ]; then
-            echo "::error::Repository variable CLOUDFLARE_PAGES_PROJECT is unset."
-            exit 1
-          fi
       - name: Publish to Cloudflare Pages
+        if: steps.cloudflare.outputs.configured == 'true'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
