@@ -1,27 +1,54 @@
-import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { UnknownArtifact } from "./errors.js";
+import { SnapshotHTTP } from "./snapshot-http.js";
+import { SnapshotStore } from "./snapshot-store.js";
+import { Snapshots } from "./snapshots.js";
 
 import { Catalog } from "./catalog.js";
+import type { VersionComparison } from "./comparison.js";
 import { type ArtifactKind, Coordinate } from "./coordinate.js";
 import { Fetcher, type FetcherOptions } from "./fetcher.js";
-import { RegistryJson } from "./registry-json.js";
-import { Registry } from "./registry.js";
-import type { MolhubRegistry } from "./types.js";
+
+import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
 export interface NodeMolhubOptions extends FetcherOptions {
+  readonly origin?: string;
   readonly registry?: MolhubRegistry | string;
 }
 
 export class Molhub extends Catalog {
+  readonly snapshots: Snapshots;
   readonly #fetcher: Fetcher;
 
   constructor(options: NodeMolhubOptions = {}) {
-    const input =
-      options.registry ?? process.env.MOLHUB_REGISTRY_JSON ?? process.env.MOLHUB_REGISTRY_URL;
-    if (!input) {
-      throw new Error("Pass registry, set MOLHUB_REGISTRY_JSON, or set MOLHUB_REGISTRY_URL.");
-    }
-    super(loadRegistry(input, options.fetch ?? globalThis.fetch));
+    super(async () => (await this.snapshots.selected).registry);
     this.#fetcher = new Fetcher(options);
+    this.snapshots = new Snapshots(
+      new SnapshotStore(join(this.#fetcher.store.root, "registry")),
+      new SnapshotHTTP(options.fetch, this.#fetcher.offline),
+      options.registry,
+      options.origin,
+    );
+  }
+
+  override async resolve(coordinate: string): Promise<RegistryEntry> {
+    return this.#withSnapshotContext(super.resolve(coordinate));
+  }
+
+  override async compare(left: string, right: string): Promise<VersionComparison> {
+    return this.#withSnapshotContext(super.compare(left, right));
+  }
+
+  async #withSnapshotContext<T>(lookup: Promise<T>): Promise<T> {
+    try {
+      return await lookup;
+    } catch (error) {
+      if (!(error instanceof UnknownArtifact)) throw error;
+      const status = await this.snapshots.status();
+      throw new UnknownArtifact(
+        `unknown_artifact: ${error.message} source=${status.source} revision=${status.revision}`,
+      );
+    }
   }
 
   async fetch(
@@ -29,7 +56,7 @@ export class Molhub extends Catalog {
     options: { readonly roles?: readonly string[] } = {},
   ): Promise<Record<string, string>> {
     const coordinate = Coordinate.parse(coordinateText);
-    const entry = (await this.registry).resolve(coordinate);
+    const entry = await this.resolve(coordinate.canonical);
     const roles = options.roles ?? entry.artifacts.map((artifact) => artifact.role);
     const files: Record<string, string> = {};
     for (const role of roles) {
@@ -45,19 +72,6 @@ export class Molhub extends Catalog {
     }
     return files;
   }
-}
-
-async function loadRegistry(
-  input: MolhubRegistry | string,
-  fetcher: typeof globalThis.fetch,
-): Promise<Registry> {
-  if (typeof input !== "string") return new Registry(input);
-  if (/^https?:\/\//.test(input)) {
-    const response = await fetcher(input, { headers: { accept: "application/json" } });
-    if (!response.ok) throw new Error(`Registry ${input} returned HTTP ${response.status}.`);
-    return new Registry(await new RegistryJson().read(response));
-  }
-  return new Registry(await new RegistryJson().read(await readFile(input)));
 }
 
 export { Coordinate, type ArtifactKind } from "./coordinate.js";

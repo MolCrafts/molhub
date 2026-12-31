@@ -2,23 +2,32 @@ import { createHash } from "node:crypto";
 import { open } from "node:fs/promises";
 
 import { Digest } from "./digest.js";
-import { AllLocatorsFailed, BadStatus, DigestMismatch, InvalidDigest } from "./errors.js";
+import {
+  AllLocatorsFailed,
+  BadStatus,
+  DigestMismatch,
+  InvalidDigest,
+  SnapshotError,
+} from "./errors.js";
 import { FileStore } from "./file-store.js";
 import { Locator } from "./locator.js";
 import { type RemoteFile, Sources, requireSize } from "./source.js";
 
 export interface FetcherOptions {
+  readonly offline?: boolean;
   readonly sources?: Sources;
   readonly store?: FileStore;
   readonly fetch?: typeof globalThis.fetch;
 }
 
 export class Fetcher {
+  readonly offline: boolean;
   readonly sources: Sources;
   readonly store: FileStore;
   readonly #fetch: typeof globalThis.fetch;
 
   constructor(options: FetcherOptions = {}) {
+    this.offline = options.offline === true || process.env.MOLHUB_OFFLINE === "1";
     this.sources = options.sources ?? Sources.defaults();
     this.store = options.store ?? new FileStore();
     this.#fetch = options.fetch ?? globalThis.fetch;
@@ -36,6 +45,8 @@ export class Fetcher {
       throw new InvalidDigest("Expected an algorithm:hex string.");
     const expected = expectedDigest == null ? undefined : Digest.parse(expectedDigest);
     if (await this.store.has(key)) return this.store.pathFor(key);
+    if (this.offline || process.env.MOLHUB_OFFLINE === "1")
+      throw new SnapshotError("offline_artifact", key);
     const reasons: Array<readonly [string, Error]> = [];
 
     for (const text of locators) {

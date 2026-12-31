@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "@rstest/core";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import yaml from "js-yaml";
+import { Molhub as Browser } from "../src/browser.js";
 
 import { serializeManifest, toRegistryEntry } from "../src/manifest.js";
 import {
@@ -66,13 +67,15 @@ const inventory: string[] = JSON.parse(
 );
 const pinnedCounts: Record<string, number> = {
   "authored.yaml": 31,
-  "cache_layout.yaml": 3,
+  "cache_layout.yaml": 4,
   "coordinate.yaml": 6,
   "digest.yaml": 4,
   "fallback.yaml": 16,
   "family_versions.yaml": 31,
   "manifest.yaml": 49,
-  "registry.yaml": 8,
+  "registry.yaml": 10,
+  "registry-snapshots.yaml": 25,
+  "http-locators.yaml": 32,
   "project_intent.yaml": 39,
 };
 
@@ -316,6 +319,9 @@ describe("fallback conformance", () => {
       if (testCase.expect.error) {
         expect(testCase.expect.error).toBe("all_locators_failed");
         await expect(transfer).rejects.toThrow(AllLocatorsFailed);
+        await expect(
+          new Fetcher({ store, offline: true }).fetch(testCase.locators, key),
+        ).rejects.toThrow("offline_artifact");
         await expect(transfer).rejects.toMatchObject({
           reasons: testCase.locators.map((url: string) => [url, expect.any(Error)]),
         });
@@ -381,6 +387,84 @@ async function countFiles(root: string): Promise<number> {
     return 0;
   }
 }
+
+describe("snapshot aggregate conformance", () => {
+  for (const item of cases("registry-snapshots.yaml")) {
+    register("registry-snapshots.yaml", item.name, () => {
+      const document = vector("registry.yaml").registry;
+      const entries = document.entries;
+      const artifacts = entries[0].artifacts;
+      switch (item.name) {
+        case "baseline":
+          expect(new Registry(document).entries.map((e) => e.coordinate)).toEqual(
+            Object.keys(vector("registry-snapshots.yaml").roles).slice(0, 2),
+          );
+          return;
+        case "inconsistent":
+          entries[0].version = "3";
+          break;
+        case "unordered":
+          entries.reverse();
+          break;
+        case "duplicate":
+          entries.push(entries[0]);
+          break;
+        case "duplicate_role":
+          artifacts.push(artifacts[0]);
+          break;
+        case "unordered_roles":
+          artifacts.push({ ...artifacts[0], role: "a" });
+          break;
+        case "unsafe_role":
+          artifacts[0].role = "../escape";
+          break;
+        case "bad_locator":
+          artifacts[0].locators = ["mock:// "];
+          break;
+        case "bad_digest":
+          artifacts[0].digest = "md5:1";
+          break;
+        case "extra_field":
+          document.unknown = true;
+          break;
+        default:
+          if (!item.entry && !item.artifact) throw new Error(item.name);
+          Object.assign(entries[0], item.entry);
+          Object.assign(artifacts[0], item.artifact);
+          if (!item.error) {
+            expect(new Registry(document).resolve("qm9@v2").artifacts[0]?.locators).toEqual(
+              item.artifact.locators,
+            );
+            return;
+          }
+      }
+      expect(() => new Registry(document)).toThrow(item.error);
+    });
+  }
+});
+
+describe("HTTP locator admission", () => {
+  const validator = new ManifestValidator();
+  for (const item of cases("http-locators.yaml")) {
+    register("http-locators.yaml", item.name, async () => {
+      const authored = vector("manifest.yaml").cases[0].document;
+      const registry = vector("registry.yaml").registry;
+      for (const record of [authored, registry.entries[0]]) {
+        record.artifacts[0].locators = [item.url];
+      }
+      const browser = new Browser({ registry });
+      if (item.error) {
+        await expect(browser.search()).rejects.toMatchObject({ code: item.error });
+        expect(() => new Registry(registry)).toThrow(item.error);
+        expect(validator.validate(authored).ok).toBe(false);
+      } else {
+        expect((await browser.resolve("qm9@v2")).artifacts[0]?.locators).toEqual([item.url]);
+        expect(new Registry(registry).resolve("qm9@v2").artifacts[0]?.locators).toEqual([item.url]);
+        expect(validator.validate(authored).ok).toBe(true);
+      }
+    });
+  }
+});
 
 describe("project intent", () => {
   const { roles, schema_cases } = vector("project_intent.yaml");

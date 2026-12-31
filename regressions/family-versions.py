@@ -36,6 +36,7 @@ def main() -> None:
             (path / (entry["version"] + ".yaml")).write_text(yaml.safe_dump(authored))
 
         fetcher = Mock()
+        fetcher.blobs.root = root / "home"
         hub = Molhub(root, fetcher=fetcher)
         family = "dataset:molcrafts/a"
         group = hub.registry.family(family)

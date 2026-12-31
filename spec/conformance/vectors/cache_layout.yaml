@@ -9,3 +9,6 @@ cases:
   - name: unsafe characters are normalized within a segment
     key: dataset/acme/example@v1/role with spaces
     expect_path: files/dataset/acme/example@v1/role_with_spaces
+  - name: Unicode roles retain distinct cache segments
+    key: dataset/acme/example@v1/😀
+    expect_path: files/dataset/acme/example@v1/😀

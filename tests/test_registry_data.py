@@ -49,6 +49,7 @@ class TestBuiltinCatalogIsUsable:
         schema = Path(__file__).resolve().parents[1] / "spec" / "registry.schema.yaml"
         jsonschema.Draft202012Validator(yaml.safe_load(schema.read_text())).validate(document)
         assert set(document) == {"entries"}
+        assert Molhub(document).registry.snapshot() == document
         assert len(document["entries"]) == len(registry)
 
     def test_artifacts_api_returns_the_python_catalog(self):

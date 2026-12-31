@@ -32,3 +32,10 @@ const files = await hub.fetch("dataset:molcrafts/qm9@v2");
 
 `@molcrafts/molhub/core` exports coordinates, manifests, registry types, and
 the shared validator without browser or filesystem I/O.
+
+Without an explicit registry, Node uses the environment, the shared snapshot
+in `$MOLHUB_HOME/registry`, then the bundled catalog. Run
+`molhub-js registry status` to inspect the selection. Set
+`MOLHUB_REGISTRY_ORIGIN` to a trusted distribution base URL before
+`molhub-js registry update`. Use `molhub-js registry rollback <commit>`
+for a retained revision. Set `MOLHUB_OFFLINE=1` to allow only local reads.

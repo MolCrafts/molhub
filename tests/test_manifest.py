@@ -361,7 +361,9 @@ class TestManifestSearchMatching:
     def manifest(self):
         return Manifest.from_yaml(manifest_yaml())
 
-    @pytest.mark.parametrize("query", ["qm9", "QM9", "molecules", "U0", "molcrafts", "sdata"])
+    @pytest.mark.parametrize(
+        "query", ["qm9", "  QM9 ", "molecules", "U0", "molcrafts", "sdata", "QM9", "CC0-1.0"]
+    )
     def test_matches_across_the_searchable_fields(self, manifest, query):
         assert manifest.matches(query)
 
@@ -434,6 +436,19 @@ profile:
     def test_explicit_tag_error_is_a_manifest_diagnostic(self, value):
         with pytest.raises(InvalidManifest, match="not valid YAML"):
             Manifest.from_yaml(manifest_yaml() + f"extra: {value}\n")
+
+
+@pytest.mark.parametrize(
+    "locator",
+    [
+        "hf://team/qm9@main/file",
+        "figshare://12/file",
+        "https://github.com/team/qm9/blob/master/file",
+    ],
+)
+def test_authored_locator_requires_a_pin(locator):
+    with pytest.raises(InvalidManifest, match="Pin"):
+        Manifest.from_yaml(manifest_yaml().replace("fake://main", locator))
 
 
 class TestAuthoredTypes:

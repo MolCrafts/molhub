@@ -92,12 +92,17 @@ class TestFetchDelegatesVerification:
         from unittest.mock import Mock
 
         fetcher = Mock(spec=Fetcher)
+        fetcher.blobs.root = tmp_path
         fetcher.fetch.return_value = tmp_path / "main"
         hub = Molhub(registry_dir, fetcher=fetcher)
         hub.fetch("qm9@v2", roles=["main"])
         artifact = hub.resolve("qm9@v2").artifact("main")
         fetcher.fetch.assert_called_once_with(
-            artifact.locators, "dataset/molcrafts/qm9@v2/main", digest=artifact.digest, size=19
+            artifact.locators,
+            "dataset/molcrafts/qm9@v2/main",
+            digest=artifact.digest,
+            size=19,
+            offline=False,
         )
 
     def test_wrong_bytes_are_rejected(self, registry_dir, tmp_path):
@@ -180,9 +185,10 @@ class TestExtensibility:
 
 
 class TestFamilyNavigation:
-    def test_access_exposes_the_injected_registry_without_fetching(self):
+    def test_access_exposes_the_injected_registry_without_fetching(self, tmp_path):
         registry = Mock(spec=Registry)
         fetcher = Mock()
+        fetcher.blobs.root = tmp_path
         hub = Molhub(registry, fetcher=fetcher)
         assert hub.registry is registry
         fetcher.fetch.assert_not_called()

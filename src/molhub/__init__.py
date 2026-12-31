@@ -56,6 +56,7 @@ from molhub.profiles import (
 )
 from molhub.project import ProjectError, ProjectFile, ProjectManifest
 from molhub.registry import Registry, UnknownArtifact
+from molhub.snapshot_errors import SnapshotError
 
 __all__ = [
     "__version__",
@@ -79,6 +80,7 @@ __all__ = [
     "UnsupportedRecordError",
     "InvalidCoordinate",
     "UnknownArtifact",
+    "SnapshotError",
     "Artifact",
     "Manifest",
     "DatasetProfile",
@@ -136,5 +138,5 @@ def artifacts(name: str | None = None) -> dict[str, Artifact] | dict[str, dict[s
 
 
 def snapshot() -> dict[str, object]:
-    """Return the built-in catalog as the shared entries-only registry document."""
+    """Canonical entries-only registry accepted by Python, Node and the browser."""
     return Registry.builtin().snapshot()

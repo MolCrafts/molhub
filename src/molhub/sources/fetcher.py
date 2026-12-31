@@ -7,9 +7,11 @@ A failed check discards that transfer and moves on to the next mirror.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from pathlib import Path
 
+from molhub.snapshot_errors import SnapshotError
 from molhub.sources.blobs import BlobStore
 from molhub.sources.digest import Digest
 from molhub.sources.drivers import Drivers
@@ -50,6 +52,7 @@ class Fetcher:
         key: str,
         *,
         digest: Digest | str | None = None,
+        offline: bool = False,
         size: int | float | None = None,
     ) -> Path:
         """Return a local path holding the artifact's bytes.
@@ -59,6 +62,7 @@ class Fetcher:
         access.
 
         Args:
+            offline: Refuse misses before resolving any source. MOLHUB_OFFLINE=1 also applies.
             locators: Candidate sources, most-preferred first. Resolution trims
                 outer whitespace. Failures retain the original spelling.
             key: Cache key identifying this file — in practice a coordinate
@@ -85,6 +89,8 @@ class Fetcher:
         cached = self._blobs.path_for(key)
         if self._blobs.has(key):
             return cached
+        if offline or os.getenv("MOLHUB_OFFLINE") == "1":
+            raise SnapshotError("offline_artifact", key)
 
         reasons: list[tuple[str, BaseException]] = []
         for candidate in locators:

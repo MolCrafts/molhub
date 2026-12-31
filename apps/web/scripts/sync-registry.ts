@@ -40,6 +40,5 @@ const snapshot = JSON.parse(result.stdout) as MolhubRegistry;
 const registry = new Registry(snapshot);
 
 await mkdir(destinationDirectory, { recursive: true });
-await writeFile(destination, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
-
+await writeFile(destination, result.stdout, "utf8");
 console.log(`Synced ${registry.entries.length} registry entries from molhub.Registry.builtin().`);

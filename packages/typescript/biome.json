@@ -3,6 +3,7 @@
   "files": {
     "ignore": [
       "src/generated-manifest-schema.ts",
+      "src/generated-bundle.ts",
       "src/generated-registry-schema.ts",
       "src/generated-manifest-validator.ts",
       "src/generated-registry-validator.ts"

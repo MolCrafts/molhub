@@ -7,11 +7,13 @@ export class RegistryJson {
   private readonly response = new BoundedJsonReader(32 * 1024 * 1024);
 
   async read(input: Uint8Array | Response): Promise<MolhubRegistry> {
-    const decoder = new TextDecoder("utf-8", { fatal: true });
-    const text =
-      input instanceof Uint8Array
-        ? decoder.decode(input)
-        : await this.response.readText(input, decoder);
+    return RegistryJson.parse(
+      input instanceof Uint8Array ? input : await this.response.bytes(input),
+    );
+  }
+
+  static parse(bytes: Uint8Array): MolhubRegistry {
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
     RegistryJson.checkKeys(text);
     return JSON.parse(text) as MolhubRegistry;
   }

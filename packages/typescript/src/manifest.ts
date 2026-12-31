@@ -139,7 +139,10 @@ export class ManifestValidator {
     for (const [artifactIndex, artifact] of document.artifacts.entries()) {
       for (const [locatorIndex, text] of artifact.locators.entries()) {
         issues.push(
-          ...this.locatorIssues(text, `/artifacts/${artifactIndex}/locators/${locatorIndex}`),
+          ...ManifestValidator.locatorIssues(
+            text,
+            `/artifacts/${artifactIndex}/locators/${locatorIndex}`,
+          ),
         );
       }
     }
@@ -174,9 +177,15 @@ export class ManifestValidator {
     return issues;
   }
 
-  private locatorIssues(text: string, path: string): ManifestIssue[] {
+  static locatorIssues(raw: string, path: string, allowCustom = false): ManifestIssue[] {
+    if (/[\r\n\u2028\u2029]/.test(raw)) {
+      return [{ code: "schema", path, message: "Invalid locator whitespace." }];
+    }
+    const text = raw.trim();
+    if (text.indexOf("://") === text.length - 3)
+      return [{ code: "schema", path, message: "Empty locator path." }];
     const locator = Locator.parse(text);
-    if (!SUPPORTED_SCHEMES.has(locator.scheme)) {
+    if (!allowCustom && !SUPPORTED_SCHEMES.has(locator.scheme)) {
       return [
         {
           code: "unknown_scheme",
@@ -186,8 +195,7 @@ export class ManifestValidator {
       ];
     }
     if (locator.scheme === "figshare") {
-      const parts = locator.path.split("/");
-      if (!/^v\d+$/.test(parts[1] ?? "")) {
+      if (!/^\d+\/v\d+\/.+$/.test(locator.path)) {
         return [
           {
             code: "unpinned_locator",
@@ -198,8 +206,7 @@ export class ManifestValidator {
       }
     }
     if (locator.scheme === "hf") {
-      const repo = locator.path.split("/")[1] ?? "";
-      const revision = repo.split("@", 2)[1];
+      const revision = /^[^/]+\/[^/@]+@([^/]+)\/.+$/.exec(locator.path)?.[1];
       if (!revision || !COMMIT.test(revision)) {
         return [
           {
@@ -210,21 +217,67 @@ export class ManifestValidator {
         ];
       }
     }
+    const http = locator.scheme === "http" || locator.scheme === "https";
+    // Inspect raw segments before URL removes dot segments or rewrites separators.
+    const rawPath = http ? (locator.path.split(/[?#]/, 1)[0] ?? "") : locator.path;
     if (
-      (locator.scheme === "http" || locator.scheme === "https") &&
-      /github\.com|githubusercontent\.com|raw\.githubusercontent\.com/i.test(locator.path)
-    ) {
-      const url = new URL(locator.toString());
+      (http || locator.scheme === "hf" || locator.scheme === "figshare") &&
+      /%2f|%5c|\\|(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(rawPath)
+    )
+      return [{ code: "schema", path, message: "Ambiguous locator path." }];
+    if (http) {
+      const invalid = (): ManifestIssue[] => [
+        { code: "schema", path, message: "Invalid HTTP locator." },
+      ];
+      const authority = /^([a-zA-Z0-9.-]+|\[[0-9a-fA-F:.]+\])(?::[0-9]+)?(?=[/?#]|$)/.exec(
+        locator.path,
+      );
+      if (!authority?.[1] || /[\s\\\p{Cc}]|%(?![0-9a-fA-F]{2})/u.test(text)) return invalid();
+      let url: URL;
+      try {
+        url = new URL(locator.toString());
+      } catch {
+        return invalid();
+      }
+      const host = url.hostname.replace(/\.$/, "");
+      if (url.port === "0") return invalid();
+      if (!host.startsWith("[")) {
+        // Reject noncanonical numeric hosts that URL silently converts to IPv4.
+        if (
+          host !== authority[1].toLowerCase().replace(/\.$/, "") ||
+          host.length > 253 ||
+          host.split(".").some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+        )
+          return invalid();
+      }
+      if (/(^|\.)(huggingface\.co|hf\.co)$/.test(host)) {
+        const revision =
+          /^\/(?:(?:datasets|spaces|models)\/)?(?:[^/]+\/)?[^/]+\/(?:resolve|blob|raw)\/([^/]+)\/.+$/.exec(
+            url.pathname,
+          )?.[1];
+        if (!revision || !COMMIT.test(revision))
+          return [
+            { code: "unpinned_locator", path, message: "Pin Hugging Face to a commit revision." },
+          ];
+      }
+      if (!/(^|\.)(github|githubusercontent)\.com$/.test(host)) return [];
       const segments = url.pathname.split("/").filter(Boolean);
+      const github = host === "github.com" || host === "www.github.com";
       // A GitHub Release asset is pinned by its tag (`releases/download/<tag>/`).
       // A branch name in that slot is still a moving ref.
       const releaseTag =
         segments[2] === "releases" && segments[3] === "download" ? segments[4] : undefined;
-      if (releaseTag && /\d/.test(releaseTag) && !/^(main|master|dev|head)$/i.test(releaseTag)) {
+      if (
+        github &&
+        releaseTag &&
+        segments.length > 5 &&
+        /\d/.test(releaseTag) &&
+        !releaseTag.includes("%")
+      ) {
         return [];
       }
-      const marker = segments.findIndex((segment) => segment === "blob" || segment === "raw");
-      const revision = marker !== -1 ? segments[marker + 1] : segments[2];
+      const revision =
+        github && (segments[2] === "raw" || segments[2] === "blob") ? segments[3] : segments[2];
       if (!COMMIT.test(revision ?? "")) {
         return [
           {
@@ -332,9 +385,15 @@ export function compareCodePoints(left: string, right: string): number {
   return Math.sign(left.length - right.length);
 }
 
+export class DuplicateRole extends InvalidManifest {
+  readonly code = "duplicate_role";
+}
+
 /** Index aggregate evidence without letting a later role hide an earlier file. */
 export function artifactsByRole(entry: RegistryEntry): Map<string, RegistryArtifact> {
   const [issue] = ManifestValidator.roleIssues(entry.artifacts);
+  if (issue?.code === "duplicate_role")
+    throw new DuplicateRole(`duplicate_role: ${entry.coordinate} ${issue.message}`);
   if (issue) throw new InvalidManifest(`${entry.coordinate} ${issue.message}`);
   return new Map(entry.artifacts.map((artifact) => [artifact.role, artifact]));
 }

@@ -13,7 +13,7 @@ export class InvalidDigest extends MolhubError {}
 export class InvalidManifest extends MolhubError {
   constructor(
     message: string,
-    readonly code?: "invalid_profile",
+    readonly code?: "invalid_profile" | "invalid_registry" | "duplicate_role",
   ) {
     super(code ? `[${code}] ${message}` : message);
   }
@@ -21,6 +21,7 @@ export class InvalidManifest extends MolhubError {
 export class UnknownArtifact extends MolhubError {
   readonly code = "unknown_artifact";
 }
+
 export class FamilyMismatch extends MolhubError {
   readonly code = "family_mismatch";
 }
@@ -41,5 +42,15 @@ export class AllLocatorsFailed extends MolhubError {
         : `All ${reasons.length} locator(s) failed:\n${detail.join("\n")}`,
     );
     this.reasons = reasons;
+  }
+}
+
+/** Stable registry and offline error codes shared by the CLIs. */
+export class SnapshotError extends MolhubError {
+  constructor(
+    readonly code: string,
+    detail = "",
+  ) {
+    super(detail ? `${code}: ${detail}` : code);
   }
 }

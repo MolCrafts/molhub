@@ -334,6 +334,29 @@ assert [e["profile"]["kind"] for e in json.loads(snapshot_json)["entries"]] == [
 
 ::: molhub.sources.Fetcher
 
+## Registry snapshots
+
+<!-- test: exec -->
+```python
+from molhub import Molhub
+
+hub = Molhub(offline=True)
+print(hub.snapshots.status())
+```
+
+`Molhub(registry=None, *, origin=None, offline=False)` selects the
+[shared registry](../guides/finding-and-fetching.md#registry-snapshots).
+With a configured origin, use `hub.snapshots.status(check=True)` or
+`hub.snapshots.update()` on an online client. Pass a full commit to
+`update(revision)` to pin it or `rollback(revision)` to restore a local copy.
+An SDK origin overrides the environment. Catch `molhub.SnapshotError` and
+inspect `.code` for lifecycle and offline failures. `Registry.from_document`
+accepts the entries-only aggregate returned by `molhub.snapshot()` or
+`Registry.snapshot()`. Pass the same document to Node or browser clients.
+Known platforms require pinned locators, including a versioned Figshare
+article, a Hugging Face commit and a GitHub commit or versioned release asset.
+
+
 ## Project intent
 
 <!-- test: exec -->

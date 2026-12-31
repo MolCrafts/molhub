@@ -26,7 +26,7 @@ it("cannot select between two checkpoints with the same role", () => {
     ...model.artifacts.map((a) => ({ ...a, filename: "best.bin" })),
   ];
   expect(() => new Registry({ entries: [{ ...model, artifacts }] })).toThrow(
-    /^model:molcrafts\/example@v1 Role "main" is declared more than once\.$/,
+    /^duplicate_role: model:molcrafts\/example@v1 Role "main" is declared more than once\.$/,
   );
 });
 

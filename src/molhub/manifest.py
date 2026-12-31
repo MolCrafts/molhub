@@ -7,7 +7,7 @@ layer exists.
 Parsing is typed and strict rather than schema-driven at runtime: the shipped
 ``schema/manifest.schema.yaml`` is the language-neutral contract for the registry
 CI and for non-Python clients, while this module produces precise, actionable
-errors without dragging a validator into every install.
+errors. Aggregate registry input is separately schema-validated.
 
 A manifest names **one version** of an artifact, and the thing that makes that
 precise is the **locator**, which must pin a version upstream understands:
@@ -43,9 +43,11 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from ipaddress import IPv4Address
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -133,6 +135,77 @@ class Artifact:
         if not isinstance(self.role, str) or not self.role:
             raise InvalidManifest("Artifact role must be a nonempty string.")
 
+    @staticmethod
+    def _locator(text: str) -> Locator:
+        """Apply the platform pin rules at admission, leaving custom schemes opaque."""
+        original = Locator.parse(text)
+        text = text.strip()
+        locator = Locator.parse(text) if text != str(original) else original
+        path = locator.path
+        commit = r"[0-9a-fA-F]{7,64}"
+        http = locator.scheme in {"http", "https"}
+        raw_path = re.split(r"[?#]", path, maxsplit=1)[0] if http else path
+        if (http or locator.scheme in {"hf", "figshare"}) and re.search(
+            r"(?i)%2f|%5c|\\|(?:^|/)(?:\.|%2e){1,2}(?:/|$)", raw_path
+        ):
+            raise InvalidManifest("Ambiguous locator path")
+        if locator.scheme == "figshare":
+            if not re.fullmatch(r"[0-9]+/v[0-9]+/.+", path):
+                raise InvalidManifest("Pin Figshare as article/vN/file")
+        elif locator.scheme == "hf":
+            if not re.fullmatch(rf"[^/]+/[^/@]+@{commit}/.+", path):
+                raise InvalidManifest("Pin Hugging Face to a commit")
+        elif http:
+            # urlsplit accepts missing authorities and defers port validation.
+            # Check the original spelling before a client can normalize it.
+            try:
+                url = urlsplit(text)
+                host = (url.hostname or "").removesuffix(".")
+                port = url.port
+                if (
+                    not host
+                    or port == 0
+                    or not re.fullmatch(
+                        r"(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:.]+\])(?::[0-9]+)?", url.netloc
+                    )
+                ):
+                    raise ValueError("Invalid HTTP authority")
+                if ":" not in host:
+                    if len(host) > 253 or any(
+                        not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                        for label in host.split(".")
+                    ):
+                        raise ValueError("Invalid HTTP host")
+                    # WHATWG also accepts shortened, octal and hex IPv4 addresses.
+                    if re.fullmatch(r"[0-9]+|0x[0-9a-f]*", host.split(".")[-1]):
+                        IPv4Address(host)
+            except ValueError as exc:
+                raise InvalidManifest("Invalid HTTP locator") from exc
+            if re.search(r"[\s\\\x00-\x1f\x7f-\x9f\ufeff]|%(?![0-9a-fA-F]{2})", text):
+                raise InvalidManifest("Invalid HTTP locator")
+            path = url.path
+            if re.search(r"(?:^|\.)(?:huggingface\.co|hf\.co)$", host):
+                if not re.fullmatch(
+                    rf"/(?:(?:datasets|spaces|models)/)?(?:[^/]+/)?[^/]+/(?:resolve|blob|raw)/{commit}/.+",
+                    path,
+                ):
+                    raise InvalidManifest("Pin Hugging Face to a commit")
+            if re.search(r"(?:^|\.)(?:github|githubusercontent)\.com$", host):
+                parts = [part for part in path.split("/") if part]
+                github = host in {"github.com", "www.github.com"}
+                if (
+                    github
+                    and parts[2:4] == ["releases", "download"]
+                    and len(parts) > 5
+                    and "%" not in parts[4]
+                    and re.search("[0-9]", parts[4])
+                ):
+                    return original
+                index = 3 if github and parts[2:3] in (["blob"], ["raw"]) else 2
+                if len(parts) <= index or not re.fullmatch(commit, parts[index]):
+                    raise InvalidManifest("Pin GitHub to a commit or versioned release")
+        return original
+
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any], *, where: str) -> "Artifact":
         """Build an artifact from one entry of a manifest's ``artifacts`` list.
@@ -164,11 +237,9 @@ class Artifact:
             if not re.fullmatch(r"[a-z][a-z0-9+.-]*://[^\r\n\u2028\u2029]+", entry):
                 raise InvalidManifest(f"{scope} has an invalid locator {entry!r}.")
             try:
-                locator = Locator.parse(entry)
+                locator = cls._locator(entry)
             except InvalidLocator as error:
                 raise InvalidManifest(f"{scope} has an invalid locator: {error}") from error
-            if not locator.path.strip():
-                raise InvalidManifest(f"{scope} has a blank locator path.")
             locators.append(locator)
 
         try:
@@ -521,14 +592,18 @@ class Manifest:
 
     def matches(self, query: str) -> bool:
         """Whether *query* occurs in the fields a person would search on."""
-        needle = query.casefold()
-        haystack = " ".join(
+        needle = query.strip().lower()
+        haystack = "\n".join(
             [
                 self.coordinate.canonical,
                 self.title,
                 self.description,
+                self.license or "",
                 self.doi or "",
                 *self.targets.graph_level,
+                *self.targets.atom_level,
+                *self.artifacts,
+                *(artifact.filename for artifact in self.artifacts.values()),
             ]
-        ).casefold()
+        ).lower()
         return needle in haystack

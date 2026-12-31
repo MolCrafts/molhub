@@ -98,3 +98,11 @@ cases:
     action: reject
     profile: {kind: dataset, domains: [], tasks: [], splits: [], roles: [], authors: []}
     expect: {error: invalid_profile}
+  - name: role only
+    action: search
+    query: weights
+    expect: {coordinates: [model:acme/mace@1]}
+  - name: filename only
+    action: search
+    query: qm9.xyz
+    expect: {coordinates: [dataset:molcrafts/qm9@v2]}

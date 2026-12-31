@@ -2,13 +2,15 @@ import { access, mkdir, rename, stat, unlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-const UNSAFE = /[^A-Za-z0-9._@-]+/g;
+const UNSAFE = /[^A-Za-z0-9._@\u00a0-\ud7ff\ue000-\u{10ffff}-]+/gu;
 
 export class FileStore {
   readonly root: string;
 
-  constructor(root = process.env.MOLHUB_HOME ?? path.join(os.homedir(), ".cache", "molhub")) {
-    this.root = path.resolve(root);
+  constructor(
+    root = process.env.MOLHUB_HOME?.trim() || path.join(os.homedir(), ".cache", "molhub"),
+  ) {
+    this.root = path.resolve(root.replace(/^~(?=\/|$)/, os.homedir()));
   }
 
   pathFor(key: string): string {

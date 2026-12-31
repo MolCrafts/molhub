@@ -10,11 +10,13 @@ only one of them would be tested.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from molhub.coordinate import Coordinate
 from molhub.manifest import Manifest
-from molhub.registry import Registry, RegistrySource
+from molhub.registry import Registry, UnknownArtifact
+from molhub.snapshots import Input, Snapshots
 from molhub.sources import Fetcher
 
 __all__ = ["Molhub"]
@@ -24,9 +26,11 @@ class Molhub:
     """Resolve, search, and fetch artifacts by coordinate.
 
     Args:
-        registry: Where manifests come from. Accepts an :class:`Registry`, an
-            :class:`RegistrySource`, a directory path, or ``None`` to use
-            ``$MOLHUB_REGISTRY`` when set, otherwise the Python catalog.
+        registry: Where manifests come from. Accepts an :class:`Registry`, a YAML
+            directory, aggregate document, JSON path or lazy URL. Defaults to
+            environment, shared current snapshot, then the bundled catalog.
+        offline: Forbid registry and artifact requests, including metadata.
+        origin: Distribution base for snapshots.update() and snapshots.status(check=True).
         fetcher: How bytes are retrieved. Defaults to a :class:`Fetcher` with
             the discovered drivers and the shared cache under ``config.home_dir``,
             which files each artifact by coordinate and role.
@@ -40,20 +44,25 @@ class Molhub:
 
     def __init__(
         self,
-        registry: Registry | RegistrySource | str | Path | None = None,
+        registry: Input = None,
         *,
         fetcher: Fetcher | None = None,
+        offline: bool = False,
+        origin: str | None = None,
     ) -> None:
-        self._registry = registry if isinstance(registry, Registry) else Registry.load(registry)
         self._fetcher = fetcher or Fetcher()
+        self.offline = offline or os.getenv("MOLHUB_OFFLINE") == "1"
+        self.snapshots = Snapshots(
+            self._fetcher.blobs.root, registry, origin=origin, offline=self.offline
+        )
 
     @property
     def registry(self) -> Registry:
         """The loaded registry."""
-        return self._registry
+        return self.snapshots.registry
 
     def resolve(self, coordinate: str | Coordinate) -> Manifest:
-        """Return the manifest for *coordinate* without downloading anything.
+        """Return the manifest for *coordinate* without downloading artifact bytes.
 
         Args:
             coordinate: Full or shorthand coordinate.
@@ -65,7 +74,13 @@ class Molhub:
             InvalidCoordinate: If the coordinate is malformed.
             UnknownArtifact: If the registry has no such coordinate.
         """
-        return self._registry.get(coordinate)
+        try:
+            return self.registry.get(coordinate)
+        except UnknownArtifact as exc:
+            status = self.snapshots.status()
+            raise UnknownArtifact(
+                f"unknown_artifact: {exc} source={status['source']} revision={status['revision']}"
+            ) from exc
 
     def fetch(
         self, coordinate: str | Coordinate, *, roles: list[str] | None = None
@@ -97,6 +112,7 @@ class Molhub:
                 artifact.locators,
                 f"{manifest.coordinate.cache_path()}/{role}",
                 digest=artifact.digest,
+                offline=self.offline,
                 size=artifact.size,
             )
         return fetched
@@ -107,12 +123,14 @@ class Molhub:
         Args:
             kind: Restrict to ``dataset``, ``model``, or ``plugin``.
             query: Case-insensitive substring over coordinate, title,
-                description and declared targets.
+                description, license, DOI, targets, roles and filenames.
         """
-        return self._registry.search(kind=kind, query=query)
+        return self.registry.search(kind=kind, query=query)
 
     def __len__(self) -> int:
-        return len(self._registry)
+        return len(self.registry)
 
     def __repr__(self) -> str:
-        return f"Molhub({len(self._registry)} artifacts)"
+        if self.snapshots.remote:
+            return "Molhub(explicit URL)"
+        return f"Molhub({len(self.registry)} artifacts)"
