@@ -1,5 +1,6 @@
 import { Coordinate } from "../coordinate.js";
 import { InvalidCoordinate } from "../errors.js";
+import { compareCodePoints } from "../manifest.js";
 import { IntentToml, ProjectError } from "./toml.js";
 
 interface Selection {
@@ -95,7 +96,7 @@ export class ProjectManifest {
   /** Lookup returns declared names, or undefined for an absent coordinate. */
   async resolve(lookup: Lookup): Promise<ProjectManifest> {
     const items = new Map<string, Selection>();
-    for (const pin of [...this.items.keys()].sort()) {
+    for (const pin of [...this.items.keys()].sort(compareCodePoints)) {
       const item = this.items.get(pin);
       if (!item) throw new ProjectError("entry_missing", pin);
       const declared = await lookup(pin);
@@ -116,7 +117,7 @@ export class ProjectManifest {
     // Lexicographic UTF-8 preserves scalar order, including supplementary characters.
     return [...this.items].map(([coordinate, item]) => ({
       coordinate,
-      roles: [...item.roles].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b))),
+      roles: [...item.roles].sort(compareCodePoints),
     }));
   }
 

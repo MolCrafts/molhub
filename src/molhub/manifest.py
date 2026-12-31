@@ -49,7 +49,8 @@ from typing import Any
 import yaml
 
 from molhub.coordinate import Coordinate, InvalidCoordinate
-from molhub.sources import Digest, InvalidDigest, Locator, RemoteFile, SourceError
+from molhub.manifest_yaml import ManifestLoader
+from molhub.sources import Digest, InvalidDigest, InvalidLocator, Locator, RemoteFile, SourceError
 
 __all__ = ["Artifact", "TargetDeclaration", "Manifest", "InvalidManifest"]
 
@@ -59,29 +60,6 @@ MEDIA_TYPE_PATTERN = re.compile(r"^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$"
 
 class InvalidManifest(ValueError):
     """A manifest is missing a required field or has one of the wrong shape."""
-
-
-class _ManifestLoader(yaml.SafeLoader):
-    """Check decoded keys before PyYAML stores them in a dictionary."""
-
-    def compose_mapping_node(self, anchor: str | None) -> yaml.MappingNode:
-        # Composition visits each original mapping once, including inline merge
-        # sources. SafeLoader applies merge precedence later, during construction.
-        node = super().compose_mapping_node(anchor)
-        seen: set[str] = set()
-        for key, _ in node.value:
-            if not isinstance(key, yaml.ScalarNode):
-                raise yaml.YAMLError("Manifest keys must be strings.")
-            if key.tag == "tag:yaml.org,2002:merge":
-                name = "<<"
-            elif key.tag == "tag:yaml.org,2002:str":
-                name = key.value
-            else:
-                raise yaml.YAMLError("Manifest keys must be strings.")
-            if name in seen:
-                raise yaml.YAMLError(f"Duplicate key {name!r} at {key.start_mark}.")
-            seen.add(name)
-        return node
 
 
 class _Fields:
@@ -161,7 +139,7 @@ class Artifact:
         scope = f"{where} artifact {role!r}"
         raw_digest = fields.text("digest") if "digest" in data else None
         try:
-            digest = Digest.parse(raw_digest) if raw_digest is not None else None
+            digest = Digest.parse(raw_digest) if raw_digest else None
         except InvalidDigest as error:
             raise InvalidManifest(f"{scope} has an unusable digest: {error}") from error
 
@@ -176,9 +154,12 @@ class Artifact:
             if not re.fullmatch(r"[a-z][a-z0-9+.-]*://[^\r\n\u2028\u2029]+", entry):
                 raise InvalidManifest(f"{scope} has an invalid locator {entry!r}.")
             try:
-                locators.append(Locator.parse(entry))
-            except SourceError as error:
+                locator = Locator.parse(entry)
+            except InvalidLocator as error:
                 raise InvalidManifest(f"{scope} has an invalid locator: {error}") from error
+            if not locator.path.strip():
+                raise InvalidManifest(f"{scope} has a blank locator path.")
+            locators.append(locator)
 
         try:
             size = RemoteFile.require_size(data["size"]) if "size" in data else None
@@ -260,13 +241,34 @@ class Manifest:
     that the pinned locator means what the manifest says."""
     targets: TargetDeclaration = field(default_factory=TargetDeclaration)
 
+    @staticmethod
+    def authored_fields(entry: Mapping[str, Any]) -> dict[str, Any]:
+        """Copy an aggregate entry to authored form, omitting absent optional evidence."""
+        document = dict(entry)
+        document.pop("coordinate", None)
+        for key in ("description", "license", "doi"):
+            if document.get(key) is None:
+                document.pop(key, None)
+        artifacts = entry.get("artifacts")
+        if not isinstance(artifacts, list) or not all(isinstance(a, Mapping) for a in artifacts):
+            raise InvalidManifest("Expected a list of registry artifacts.")
+        document["artifacts"] = [
+            {key: value for key, value in artifact.items() if value is not None}
+            for artifact in artifacts
+        ]
+        return document
+
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any], *, where: str = "manifest") -> "Manifest":
-        """Read a closed authored manifest without converting field types.
+        """Read authored fields or an aggregate entry identified by its canonical coordinate.
 
         Raises:
             InvalidManifest: For missing required fields, unsupported keys or malformed values.
         """
+        aggregate = isinstance(data, Mapping) and "coordinate" in data
+        declared = data["coordinate"] if aggregate else None
+        if aggregate:
+            data = cls.authored_fields(data)
         fields = _Fields(
             data,
             {
@@ -298,6 +300,8 @@ class Manifest:
             raise InvalidManifest(f"{where} has an invalid coordinate: {error}") from error
         scope = f"{where} {coordinate.canonical}"
 
+        if aggregate and declared != coordinate.canonical:
+            raise InvalidManifest(f"{scope} disagrees with the aggregate coordinate.")
         doi = fields.text("doi") if "doi" in data else None
         if doi is not None and not re.fullmatch(r"10[.][0-9]{4,}/[^\r\n\u2028\u2029]+", doi):
             raise InvalidManifest(f"{scope} has an invalid doi {doi!r}.")
@@ -339,11 +343,14 @@ class Manifest:
             InvalidManifest: If the YAML is malformed or the content invalid.
         """
         try:
-            data = yaml.load(text, Loader=_ManifestLoader)
-        # SafeLoader's date and numeric constructors can raise native exceptions.
+            data = yaml.load(text, Loader=ManifestLoader)
         # Malformed explicit scalar tags can also fail during lookup or matching.
         except (yaml.YAMLError, ValueError, OverflowError, LookupError, AttributeError) as error:
             raise InvalidManifest(f"{where} is not valid YAML: {error}") from error
+        if isinstance(data, Mapping) and "coordinate" in data:
+            raise InvalidManifest(
+                f"{where} cannot declare an aggregate coordinate in authored YAML."
+            )
         return cls.from_mapping(data, where=where)
 
     @classmethod

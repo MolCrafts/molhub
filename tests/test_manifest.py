@@ -23,7 +23,7 @@ class TestManifestYaml:
         ],
     )
     def test_duplicate_mapping_keys(self, original, duplicate):
-        with pytest.raises(InvalidManifest, match="Duplicate key"):
+        with pytest.raises(InvalidManifest, match="duplicate key"):
             Manifest.from_yaml(manifest_yaml().replace(original, duplicate))
 
     def test_artifact_can_override_inherited_fields(self):
@@ -62,13 +62,20 @@ class TestManifestYaml:
     )
     def test_duplicate_keys_in_merge_only_source(self, source):
         text = manifest_yaml().replace("- role: main", f"- <<: {source}\n    role: main")
-        with pytest.raises(InvalidManifest, match="Duplicate key"):
+        with pytest.raises(InvalidManifest, match="duplicate key"):
             Manifest.from_yaml(text)
 
     def test_nonstring_key_in_merge_source(self):
         text = manifest_yaml().replace("- role: main", "- <<: {1: bad}\n    role: main")
         with pytest.raises(InvalidManifest, match="keys must be strings"):
             Manifest.from_yaml(text)
+
+    def test_plain_core_scalars_are_text(self):
+        text = manifest_yaml().replace('"v2"', "2025-02-29")
+        label = "1" + ":01" * 210 + ".0"
+        manifest = Manifest.from_yaml(text.replace("title:", f"title: {label} #"))
+        assert manifest.coordinate.version == "2025-02-29"
+        assert manifest.title == label
 
     def test_quoted_date_and_independent_artifact_keys(self):
         manifest = Manifest.from_yaml(manifest_yaml(version="2025-02-29"))
@@ -77,7 +84,7 @@ class TestManifestYaml:
 
     @pytest.mark.parametrize(
         "scalar",
-        ["2025-02-29", "1" + ":01" * 210 + ".0", "!!timestamp bad", "!!bool bad", '!!int ""'],
+        ["!!timestamp 2025-02-29", "!!float 1" + ":01" * 210 + ".0", "!!timestamp bad", "!!bool bad", '!!int ""'],
     )
     def test_construction_failures(self, scalar):
         with pytest.raises(InvalidManifest, match="bad.yaml is not valid YAML"):
@@ -353,3 +360,57 @@ class TestManifestSearchMatching:
 
     def test_does_not_match_unrelated_text(self, manifest):
         assert not manifest.matches("revmd17")
+
+
+class TestAuthoredTypes:
+    @pytest.mark.parametrize(
+        "key", ["kind", "namespace", "name", "version", "title", "description", "license", "doi"]
+    )
+    def test_non_string_metadata(self, key):
+        data = dict(
+            kind="dataset",
+            namespace="lab",
+            name="gas",
+            version="1",
+            title="A",
+            artifacts=[dict(role="main", filename="a", size=12, locators=["fake://a"])],
+        )
+        data[key] = False
+        with pytest.raises(InvalidManifest, match=key):
+            Manifest.from_mapping(data)
+
+    @pytest.mark.parametrize("key", ["filename", "role", "format", "media_type", "digest"])
+    def test_non_string_artifact_fields(self, key):
+        data = dict(role="main", filename="a", size=12, locators=["fake://a"])
+        data[key] = 0
+        with pytest.raises(InvalidManifest, match=key):
+            Artifact.from_mapping(data, where="test")
+
+    @pytest.mark.parametrize("size", [True, "12", 1.2])
+    def test_size_must_be_integral_number(self, size):
+        data = dict(role="main", filename="a", size=size, locators=["fake://a"])
+        with pytest.raises(InvalidManifest, match="size"):
+            Artifact.from_mapping(data, where="test")
+
+    def test_aggregate_conversion_omits_only_absent_evidence(self):
+        entry = {
+            "coordinate": "dataset:lab/gas@v1",
+            "description": None,
+            "license": "",
+            "doi": None,
+            "artifacts": [
+                {"role": "main", "size": 12, "digest": None, "format": None, "media_type": None}
+            ],
+        }
+        assert Manifest.authored_fields(entry) == {
+            "license": "",
+            "artifacts": [{"role": "main", "size": 12}],
+        }
+        assert "digest" in entry["artifacts"][0]
+
+    @pytest.mark.parametrize(
+        "targets", [False, [], {"atom_level": "NO"}, {"graph_level": [False]}, {"atom_level": None}]
+    )
+    def test_targets_must_be_arrays_of_strings(self, targets):
+        with pytest.raises(InvalidManifest, match="targets"):
+            TargetDeclaration.from_mapping(targets)

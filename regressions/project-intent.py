@@ -195,7 +195,7 @@ def workflow(root: Path, command: list[str], source: str) -> None:
             pin = "qm9@1.0" if defect == "version" else "qm9@v2"
             run("add", pin, catalog=catalog, error="project_io_error")
     # Mutate bytes after serialization so the writer cannot collapse duplicate
-    # keys or repair an invalid encoding. Dates are implicit scalars only in YAML.
+    # keys or repair an invalid encoding. Core YAML treats plain dates as text.
     authored = source == "registry"
     with tempfile.TemporaryDirectory(dir=root) as directory:
         catalog = Path(directory)
@@ -232,7 +232,7 @@ def workflow(root: Path, command: list[str], source: str) -> None:
     cases = (
         [
             (b"role: main", b"role: other\n  role: main"),
-            (b"version: v2", b"version: 2025-02-29"),
+            (b"version: v2", b"version: !!timestamp 2025-02-29"),
             (b"http://127.0.0.1:1/main", b"'zenodo:// '"),
             (b"role: main", b"role: caf\xe9"),
         ]
