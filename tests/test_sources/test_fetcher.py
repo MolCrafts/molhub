@@ -59,7 +59,13 @@ class TestFetcherSuccess:
 
 
 class TestFetcherEvidence:
-    @pytest.mark.parametrize("size", [True, "1", 1.5, 0, -1])
+    def test_integral_numeric_size_is_checked_exactly(self, molhub_home):
+        fake = FakeSource(bodies={"short": b"abc", "backup": b"good"})
+        result = _fetcher(fake, molhub_home).fetch(["fake://short", "fake://backup"], KEY, size=4.0)
+        assert result.read_bytes() == b"good"
+        assert fake.fetch_calls == ["fake://short", "fake://backup"]
+
+    @pytest.mark.parametrize("size", [True, "1", 1.5, 0, -1, float("nan"), float("inf"), 2**53])
     def test_bad_size_precedes_resolution_and_cache(self, molhub_home, size):
         fake = FakeSource(bodies={"a": b"x"})
         fetcher = _fetcher(fake, molhub_home)

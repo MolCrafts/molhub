@@ -361,16 +361,15 @@ class FigshareSource:
             where = f"article {article_id}" + (f" version {version}" if version else "")
             raise SourceError(f"Figshare {where} lists no files.")
 
-        remotes = [self._to_remote(entry) for entry in entries]
-        if not wanted:
-            return remotes
-        matched = [remote for remote in remotes if remote.filename == wanted]
-        if not matched:
-            available = ", ".join(sorted(remote.filename for remote in remotes))
+        selected = (
+            [entry for entry in entries if entry.get("name") == wanted] if wanted else entries
+        )
+        if not selected:
+            available = ", ".join(sorted(entry.get("name", "") for entry in entries))
             raise SourceError(
                 f"Figshare article {article_id} has no file {wanted!r}. Available: {available}"
             )
-        return matched
+        return [self._to_remote(entry) for entry in selected]
 
     @staticmethod
     def _split(path: str) -> tuple[str, str | None, str]:

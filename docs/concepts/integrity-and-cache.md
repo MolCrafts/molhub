@@ -15,9 +15,10 @@ a digest. Caller-supplied sizes must be positive integers. Malformed caller
 metadata, including an empty digest, fails before cache lookup. A nonempty cache
 hit skips resolution, transfer and rechecking the stored bytes.
 
-A malformed locator or an invalid size in source metadata fails that mirror
-before body transfer. The fetcher tries the next locator. An omitted source size
-leaves the other checks in force.
+For Zenodo and Figshare, a named locator checks only the requested file. An
+empty companion file does not prevent that download. A malformed locator or
+an invalid size on the selected file fails that mirror before body transfer.
+The fetcher tries the next locator. An omitted source size leaves the other checks in force.
 
 The cache key is coordinate plus artifact role:
 

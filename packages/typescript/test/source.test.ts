@@ -14,12 +14,41 @@ for (const [Driver, url] of [
   [FigshareSource, "figshare://12/v1/ids"],
 ] as const) {
   describe(url, () => {
-    it.each(["50", true, 1.5, null, 0, -1])("rejects a declared size of %s", async (size) => {
+    it.each([true, false])("checks only the requested file (invalid first: %s)", async (first) => {
+      const good = { ...file, size: 4096.0 };
+      const bad = { ...file, key: "empty.txt", name: "empty.txt", size: 0 };
       const source = new Driver("https://example.test", async () =>
-        Response.json({ files: [{ ...file, size }] }),
+        Response.json({ files: first ? [bad, good] : [good, bad] }),
       );
-      await expect(source.resolve(Locator.parse(url))).rejects.toThrow("positive integer");
+      const base = url.slice(0, url.lastIndexOf("/"));
+      expect(await source.resolve(Locator.parse(url))).toEqual([
+        { filename: "ids", url: file.download_url, size: 4096 },
+      ]);
+      await expect(source.resolve(Locator.parse(`${base}/empty.txt`))).rejects.toThrow(
+        "positive integer",
+      );
+      await expect(source.resolve(Locator.parse(`${base}/missing`))).rejects.toThrow(
+        'has no file "missing"',
+      );
     });
+
+    it("returns every valid entry for a whole record", async () => {
+      const source = new Driver("https://example.test", async () =>
+        Response.json({ files: [file, { ...file, key: "extra", name: "extra", size: 42 }] }),
+      );
+      const entries = await source.resolve(Locator.parse(url.slice(0, url.lastIndexOf("/"))));
+      expect(entries.map((entry) => entry.filename)).toEqual(["ids", "extra"]);
+    });
+
+    it.each(["50", true, 1.5, null, 0, -1, Number.MAX_SAFE_INTEGER + 1])(
+      "rejects a declared size of %s",
+      async (size) => {
+        const source = new Driver("https://example.test", async () =>
+          Response.json({ files: [{ ...file, size }] }),
+        );
+        await expect(source.resolve(Locator.parse(url))).rejects.toThrow("positive integer");
+      },
+    );
 
     it("preserves a published size and accepts its omission", async () => {
       for (const entry of [file, { ...file, size: 4 }]) {

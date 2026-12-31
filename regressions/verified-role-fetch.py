@@ -15,7 +15,8 @@ from typer.testing import CliRunner
 
 from molhub.cli import app
 from molhub.manifest import Manifest
-from molhub.sources.drivers import HttpsSource
+from molhub.sources import BlobStore, Drivers, Fetcher
+from molhub.sources.drivers import FigshareSource, HttpsSource, ZenodoSource
 
 
 class Mirror(BaseHTTPRequestHandler):
@@ -25,7 +26,22 @@ class Mirror(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         self.calls.append(self.path)
-        body = b"abc" if self.path == "/short" else b"good"
+        if self.path in ("/records/12", "/articles/12/versions/1"):
+            files = []
+            for name, size in (("empty", 0), ("good", 4.0)):
+                url = f"http://127.0.0.1:{self.server.server_address[1]}/{name}"
+                files.append(
+                    {
+                        "key": name,
+                        "name": name,
+                        "size": size,
+                        "links": {"self": url},
+                        "download_url": url,
+                    }
+                )
+            body = json.dumps({"files": files}).encode()
+        else:
+            body = b"abc" if self.path == "/short" else b"good"
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -83,6 +99,41 @@ artifacts:
                     assert target.read_bytes() == b"good"
                     assert Mirror.calls == ["/short", "/good"], Mirror.calls
                     assert [file for file in home.rglob("*") if file.is_file()] == [target]
+            # Requesting the invalid entry must fall back before its body is read.
+            sources = Drivers.of(ZenodoSource(api_base=base), FigshareSource(api_base=base))
+            fetcher = Fetcher(drivers=sources, blobs=BlobStore(root / "python"))
+            for prefix, endpoint in (
+                ("zenodo://12", "/records/12"),
+                ("figshare://12/v1", "/articles/12/versions/1"),
+            ):
+                locators = [f"{prefix}/empty", f"{prefix}/good"]
+                key = prefix.split(":")[0]
+                Mirror.calls.clear()
+                result = fetcher.fetch(locators, key, size=4.0)
+                assert result.read_bytes() == b"good"
+                assert Mirror.calls == [endpoint, endpoint, "/good"], Mirror.calls
+                Mirror.calls.clear()
+                subprocess.run(
+                    [
+                        "node",
+                        "--input-type=module",
+                        "-e",
+                        """
+import { Fetcher, Sources, ZenodoSource, FigshareSource } from "./packages/typescript/dist/node.js";
+const [base, key, ...locators] = process.argv.slice(1);
+const sources = new Sources([new ZenodoSource(base), new FigshareSource(base)]);
+await new Fetcher({ sources }).fetch(locators, key, null, 4.0);
+""",
+                        base,
+                        key,
+                        *locators,
+                    ],
+                    env={**os.environ, "MOLHUB_HOME": str(root / "node")},
+                    check=True,
+                    timeout=20,
+                )
+                assert (root / "node" / "files" / key).read_bytes() == b"good"
+                assert Mirror.calls == [endpoint, endpoint, "/good"], Mirror.calls
         finally:
             server.shutdown()
             thread.join()

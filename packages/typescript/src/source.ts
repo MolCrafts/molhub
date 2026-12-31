@@ -124,13 +124,13 @@ export class ZenodoSource extends JsonApiSource {
     const [recordId, ...wantedParts] = locator.path.split("/");
     const payload = await this.json(`${this.apiBase}/records/${recordId}`);
     const files = objectArray(objectValue(payload, "files"));
-    const remotes = files.map((entry) => ({
+    const selected = selectFile(files, "key", wantedParts.join("/"), `Zenodo record ${recordId}`);
+    return selected.map((entry) => ({
       url: stringValue(objectValue(objectValue(entry, "links"), "self")),
       filename: stringValue(objectValue(entry, "key")),
       ...("size" in entry ? { size: requireSize(entry.size) } : {}),
       ...optionalString("upstreamDigest", objectValue(entry, "checksum")),
     }));
-    return selectFile(remotes, wantedParts.join("/"), `Zenodo record ${recordId}`);
   }
 }
 
@@ -152,7 +152,8 @@ export class FigshareSource extends JsonApiSource {
     const files = Array.isArray(payload)
       ? objectArray(payload)
       : objectArray(objectValue(payload, "files"));
-    const remotes = files.map((entry) => {
+    const selected = selectFile(files, "name", wanted, `Figshare article ${articleId}`);
+    return selected.map((entry) => {
       const digest = objectValue(entry, "supplied_md5") ?? objectValue(entry, "computed_md5");
       return {
         url: stringValue(objectValue(entry, "download_url")),
@@ -161,18 +162,18 @@ export class FigshareSource extends JsonApiSource {
         ...(typeof digest === "string" ? { upstreamDigest: `md5:${digest}` } : {}),
       };
     });
-    return selectFile(remotes, wanted, `Figshare article ${articleId}`);
   }
 }
 
 function selectFile(
-  files: readonly RemoteFile[],
+  files: readonly Record<string, unknown>[],
+  field: "key" | "name",
   wanted: string,
   owner: string,
-): readonly RemoteFile[] {
+): readonly Record<string, unknown>[] {
   if (files.length === 0) throw new Error(`${owner} lists no files.`);
   if (!wanted) return files;
-  const selected = files.filter((file) => file.filename === wanted);
+  const selected = files.filter((file) => file[field] === wanted);
   if (selected.length === 0) throw new Error(`${owner} has no file ${JSON.stringify(wanted)}.`);
   return selected;
 }

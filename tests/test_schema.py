@@ -160,6 +160,10 @@ class TestSchemaRejectsWhatTheParserRejects:
         base["artifacts"] = []
         self._both_reject(validator, base)
 
+    def test_an_unsafe_byte_count(self, validator, base):
+        base["artifacts"][0]["size"] = 2**53
+        self._both_reject(validator, base)
+
     def test_a_zero_size(self, validator, base):
         """Zero is the shape of a failed transfer, not a smaller artifact.
 

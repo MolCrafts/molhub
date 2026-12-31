@@ -31,6 +31,10 @@ class RemoteFile:
     @staticmethod
     def require_size(value: object) -> int:
         """Return a declared byte count without coercing malformed evidence."""
-        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-            raise SourceError("Published size must be a positive integer.")
+        # JSON Schema treats 4.0 as an integer. Match Number.isSafeInteger
+        # across SDKs and convert only after ruling out a fractional part.
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 < value < 2**53:
+            raise SourceError("Published size must be a positive integer below 2**53.")
         return value

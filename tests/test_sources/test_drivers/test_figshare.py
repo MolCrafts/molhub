@@ -92,7 +92,22 @@ def publish_source() -> FigshareSource:
 
 
 class TestFigshareSource:
-    @pytest.mark.parametrize("size", ["50", True, 1.5, None, 0, -1])
+    @pytest.mark.parametrize("invalid_first", [True, False])
+    def test_only_selected_file_needs_a_valid_size(self, api, invalid_first):
+        good = {**_FILES[0], "name": "ids", "size": 4096.0}
+        bad = {**good, "name": "empty.txt", "size": 0}
+        api({"files": [bad, good] if invalid_first else [good, bad]})
+        source = FigshareSource()
+        (remote,) = source.resolve(Locator.parse("figshare://978904/v1/ids"))
+        assert remote.filename == "ids"
+        assert type(remote.size) is int
+        assert remote.size == 4096
+        with pytest.raises(SourceError, match="positive integer"):
+            source.resolve(Locator.parse("figshare://978904/v1/empty.txt"))
+        with pytest.raises(SourceError, match="Available: empty.txt, ids"):
+            source.resolve(Locator.parse("figshare://978904/v1/missing"))
+
+    @pytest.mark.parametrize("size", ["50", True, 1.5, None, 0, -1, 2**53])
     def test_rejects_malformed_size(self, api, size):
         api({"files": [{**_FILES[0], "size": size}]})
         with pytest.raises(SourceError, match="positive integer"):

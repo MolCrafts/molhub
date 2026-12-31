@@ -151,3 +151,36 @@ cases:
       artifacts:
         - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: 4, digest: "md5:123" }
     expect: { error: invalid_manifest }
+  - name: accept integral numeric size
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: 4096.0 }
+    expect: { valid: true }
+  - name: accept largest safe byte count
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: 9007199254740991 }
+    expect: { valid: true }
+  - name: reject unsafe byte count
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: 9007199254740992 }
+    expect: { error: invalid_manifest }

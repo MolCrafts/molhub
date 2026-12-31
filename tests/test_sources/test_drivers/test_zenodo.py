@@ -47,7 +47,22 @@ def api(monkeypatch):
 
 
 class TestZenodoResolve:
-    @pytest.mark.parametrize("size", ["50", True, 1.5, None, 0, -1])
+    @pytest.mark.parametrize("invalid_first", [True, False])
+    def test_only_selected_file_needs_a_valid_size(self, api, invalid_first):
+        good = {**_RECORD["files"][0], "key": "ids", "size": 4096.0}
+        bad = {**good, "key": "empty.txt", "size": 0}
+        api({"files": [bad, good] if invalid_first else [good, bad]})
+        source = ZenodoSource()
+        (remote,) = source.resolve(Locator.parse("zenodo://14980914/ids"))
+        assert remote.filename == "ids"
+        assert type(remote.size) is int
+        assert remote.size == 4096
+        with pytest.raises(SourceError, match="positive integer"):
+            source.resolve(Locator.parse("zenodo://14980914/empty.txt"))
+        with pytest.raises(SourceError, match="Available: empty.txt, ids"):
+            source.resolve(Locator.parse("zenodo://14980914/missing"))
+
+    @pytest.mark.parametrize("size", ["50", True, 1.5, None, 0, -1, 2**53])
     def test_rejects_malformed_size(self, api, size):
         api({"files": [{**_RECORD["files"][0], "size": size}]})
         with pytest.raises(SourceError, match="positive integer"):

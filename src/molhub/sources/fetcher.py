@@ -50,7 +50,7 @@ class Fetcher:
         key: str,
         *,
         digest: Digest | str | None = None,
-        size: int | None = None,
+        size: int | float | None = None,
     ) -> Path:
         """Return a local path holding the artifact's bytes.
 
@@ -65,7 +65,7 @@ class Fetcher:
             digest: The platform's published digest for this file, if it
                 publishes one. When given, transferred bytes must match it;
                 when omitted, no digest check happens.
-            size: Published byte count, if known. A download must be nonempty
+            size: Published integral byte count, if known. A download must be nonempty
                 and match both this count and any size reported by the driver.
 
         Returns:
@@ -77,7 +77,7 @@ class Fetcher:
                 message carries every locator with its own reason.
         """
         if size is not None:
-            RemoteFile.require_size(size)
+            size = RemoteFile.require_size(size)
         if digest is not None and not isinstance(digest, (Digest, str)):
             raise InvalidDigest("Expected a digest or an algorithm:hex string.")
         expected = Digest.parse(digest) if isinstance(digest, str) else digest
