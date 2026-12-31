@@ -404,6 +404,13 @@ Markdown backticks and quotation marks count as boundaries. For example,
 `` checkpoint=`../weights.pt` `` and `` `--token demo` `` are rejected, as are
 quoted bearer credentials. Safe inline code such as `` `train.xyz` `` retains
 its original formatting.
+Scientific titles such as `Energy (eV)/atom` and `CCSD(T)/6-31G(d)` retain
+their slashes. Remote paths such as `https://data.example.org/set(v2)/weights.pt`
+and `https://repo.example.org/models_v2_/best.pt` are preserved. Decoded
+traversal and credentials are rejected. Unicode whitespace, Chinese quotation
+marks and fullwidth commas can separate a credential option from its value.
+Tokenizer options such as `--mask-token「demo」` remain valid.
+
 A descriptive label such as `Training file: train.xyz` or
 `Training file: https://example.org/config.json` is preserved. A `file:`
 URI, absolute path or traversal after the label still fails admission.
@@ -448,6 +455,14 @@ molhub sync
 molhub-js verify --json
 molhub-js sync --offline --into inputs
 ```
+
+Supply a nonempty directory after `--into`. An empty value, even from a shell
+variable, gives `unsafe_destination` before any copies or downloads. Both
+clients collapse dot segments in the cache root before checking for symlinks.
+An ordinary file blocking a cache directory produces `project_io_error`
+for the affected roles. Other verified roles can still be copied.
+HTTP requests encode Unicode paths and queries as UTF-8 percent escapes,
+preserving existing escapes and the published mirror order.
 
 The copy at `inputs/dataset/molcrafts/qm9@v2/main` is independent of the
 cache. Sync uses the selected roles in the lock alone, with up to four

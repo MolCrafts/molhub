@@ -31,6 +31,7 @@ it("checks the last target before transfer and reports independent completions",
   const target = path.join(into, "dataset/org/demo@1/b");
   try {
     await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.mkdir(path.join(path.dirname(target), "a"));
     await fs.symlink(path.join(root, "absent"), target);
     await expect(plan.sync({ into, fetcher })).rejects.toThrow("unsafe_destination");
     expect(fetch).not.toHaveBeenCalled();

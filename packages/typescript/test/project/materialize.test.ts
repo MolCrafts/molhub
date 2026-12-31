@@ -22,3 +22,19 @@ it("preserves previous bytes on mismatches and interrupted promotion", async () 
     await fs.rm(dir, { recursive: true });
   }
 });
+
+it("distinguishes a stale parent from an escaping symlink", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "check-"));
+  try {
+    await fs.writeFile(path.join(root, "stale"), "prior");
+    await fs.symlink(path.join(root, "outside"), path.join(root, "cache"));
+    expect(await Destination.check(path.join(root, "stale/file"))).toBe(false);
+    await expect(Destination.check(`${root}/new/../cache/file`)).rejects.toThrow(
+      "unsafe_destination",
+    );
+    expect(await fs.readFile(path.join(root, "stale"), "utf8")).toBe("prior");
+    expect((await fs.readdir(root)).sort()).toEqual(["cache", "stale"]);
+  } finally {
+    await fs.rm(root, { recursive: true });
+  }
+});

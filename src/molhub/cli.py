@@ -411,14 +411,17 @@ def lock(
 def sync(
     ctx: typer.Context,
     into: Annotated[
-        Path | None, typer.Option("--into", help="Copy verified roles under this directory.")
+        str | None, typer.Option("--into", help="Copy verified roles under this directory.")
     ] = None,
     home: _HomeOption = None,
     offline: _Offline = False,
     structured: _JsonOption = False,
 ):
     """Fetch locked roles or use only verified cache files with --offline."""
-    _locked_roles(home, structured, offline=offline or ctx.obj, into=into)
+    if into == "":
+        _project_failure(ProjectError("unsafe_destination"), structured)
+        raise typer.Exit(1)
+    _locked_roles(home, structured, offline=offline or ctx.obj, into=Path(into) if into else None)
 
 
 @app.command()

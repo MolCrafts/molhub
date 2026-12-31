@@ -23,7 +23,11 @@ for case in fixture["cases"]:
     states = []
     for key, body in zip(sorted(files), case["bodies"], strict=True):
         file = files[key]
-        if body is None:
+        parent = "files/" + key[0].replace(":", "/")
+        if case.get("blocked_parent") == parent:
+            assert body is None
+            states.append("project_io_error")
+        elif body is None:
             states.append("missing")
         elif not body or file["size"] not in (None, len(body.encode())):
             states.append("size_mismatch")

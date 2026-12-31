@@ -57,8 +57,10 @@ class SyncPlan:
         """List selected roles and portable paths without reading the cache."""
         return [role.report("planned") for role in self._roles]
 
-    def _preflight(self, into: Path | None, online: bool) -> None:
+    def _preflight(self, into: Path | None, online: bool) -> set[str]:
+        blocked: set[str] = set()
         root = self._store.root
+        Destination.check(root, directory=True)
         if online:
             Destination.check(root / "tmp", directory=True)
         if into is not None:
@@ -70,10 +72,13 @@ class SyncPlan:
             path = self._store.path_for(role.key)
             if path != root / "files" / role.key:
                 raise ProjectError("unsafe_destination")
-            Destination.check(path, cache=True)
+            if not Destination.check(path):
+                blocked.add(role.key)
             if into is not None:
                 Destination.separate(root, into / role.key)
-                Destination.check(into / role.key)
+                if not Destination.check(into / role.key):
+                    blocked.add(role.key)
+        return blocked
 
     def verify(self) -> list[dict[str, str]]:
         """Inspect all selected roles offline, without writing anything."""
@@ -102,12 +107,16 @@ class SyncPlan:
         into: Path | None,
         progress: Callable[[dict[str, str]], None] | None,
     ) -> list[dict[str, str]]:
-        self._preflight(into, fetcher is not None)
+        if into is not None:
+            into = into.absolute()
+        blocked = self._preflight(into, fetcher is not None)
 
         def process(role: _Role) -> dict[str, str]:
             path = self._store.path_for(role.key)
             try:
-                if fetcher is None:
+                if role.key in blocked:
+                    state = "project_io_error"
+                elif fetcher is None:
                     state = Fetcher.verify(path, role.digest, role.size)
                 else:
                     fetcher.fetch(role.locators, role.key, digest=role.digest, size=role.size)
@@ -116,7 +125,7 @@ class SyncPlan:
                     state = Destination.copy(path, into / role.key, role.digest, role.size)
             except AllLocatorsFailed:
                 state = "all_locators_failed"
-            except (OSError, ProjectError):
+            except OSError:
                 state = "project_io_error"
             if progress:
                 progress(role.report(state))

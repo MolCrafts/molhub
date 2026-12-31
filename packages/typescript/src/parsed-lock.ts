@@ -29,7 +29,7 @@ const assignment =
 // Keep the same lexical boundaries as LockJson, including Unicode letters and numbers.
 const boundary = /(?<![\p{L}\p{N}_.\/\\:-])|(?<=:)(?!\/\/)/gu;
 const markup = /[\x60*~"'‘’“”]+|(?<![\p{L}\p{N}_])_+|_+(?![\p{L}\p{N}_])/gu;
-const argument = /(?:--?([a-zA-Z0-9_.-]+)|bearer)(?=(?:"?\s*,\s*|"?\s+)\S)/iy;
+const argument = /(?:--?([a-zA-Z0-9_.-]+)|bearer)(?=(?:"?\s*[,，、]\s*|"?\s+|")\S)/iy;
 const shellExpansion = /\$\{([A-Za-z_][A-Za-z0-9_]*):?[-=+?]/g;
 // Preserve word boundaries for script (e.g. transcript is scientific evidence).
 const execution =
@@ -51,8 +51,14 @@ function unsafeField(name: string, value?: unknown): boolean {
 
 function unsafeText(value: string): boolean {
   const text = value
+    // Keep path separators as non-word boundaries before folding punctuation.
+    .replace(
+      /(?<![a-zA-Z])([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/\s?#]+)(\/[^\s?#]*)/g,
+      (_, authority: string, path: string) => authority + path.replaceAll("/", "|"),
+    )
+    .replace(scientificSlash, "$1 ")
     .replace(energyUnit, "(unit)")
-    .replace(/[\p{Pi}\p{Pf}\p{Pe}]/gu, '"')
+    .replace(/[\p{Pi}\p{Pf}\p{Ps}\p{Pe}]/gu, '"')
     .replace(markup, '"');
   for (const start of text.matchAll(boundary)) {
     localPath.lastIndex = argument.lastIndex = start.index;
@@ -66,14 +72,24 @@ function unsafeText(value: string): boolean {
     text.includes("\0")
   )
     return true;
-  for (const pattern of [assignment, shellExpansion]) {
-    for (const match of text.matchAll(pattern)) {
+  for (const [pattern, source] of [
+    [assignment, text],
+    [shellExpansion, value],
+  ] as const) {
+    for (const match of source.matchAll(pattern)) {
       if (unsafeField(match[1] ?? "")) return true;
     }
   }
   return false;
 }
 
+// Use the union of Python and ECMAScript whitespace on the scanning view.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: U+001C–U+001F are Python whitespace separators.
+const space = /[\s\u001c-\u001f\u0085]/gu;
+// Inspect the attached basis/unit token before folding closing punctuation.
+// Match only through the separator, leaving the suffix and later paths visible.
+const scientificSlash =
+  /(\([\p{L}\p{N}_,+-]+\))\/(?=[\p{L}\p{N}_+-]+(?:\([\p{L}\p{N}_,+-]+\)[\p{L}\p{N}_+-]*)*[.!?。！？]*(?:$|[\s,;:，；：)"'‘’“”」』\x60*]))/gu;
 // Exclude only the unit expression from path detection, keeping surrounding prose.
 const energyUnit = /\((?:[mkM]?eV|[mkM]?J|k?cal|Ha|Ry)[ \t]+\/(?:atoms?|molecules?|mol)\)/g;
 const localPath = /[/\\](?!\s)|[a-zA-Z]:[/\\](?!\/)|file:(?!"\s)(?=\S)|local:\/\/\//iy;
@@ -118,10 +134,11 @@ export function checkLockValue(value: unknown, safety = true): void {
   } else if (typeof value === "string") {
     if (/\p{Cs}/u.test(value)) throw new ProjectError("invalid_lock");
     if (!safety) return;
-    if (unsafeText(value)) throw new ProjectError("unsafe_lock");
+    const scan = value.replace(space, " ");
+    if (unsafeText(scan)) throw new ProjectError("unsafe_lock");
     // Decode URL spans only. Scientific descriptions can contain literal percentages.
-    for (const match of value.matchAll(/(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s]+/g)) {
-      const url = decode(match[0]);
+    for (const match of scan.matchAll(/(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s]+/g)) {
+      const url = decode(match[0]).replace(space, " ");
       if (auth.test(url) || unsafeText(url)) throw new ProjectError("unsafe_lock");
     }
   } else if (value !== null && typeof value !== "boolean" && !Number.isFinite(value))

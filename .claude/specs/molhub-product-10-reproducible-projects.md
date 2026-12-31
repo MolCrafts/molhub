@@ -124,6 +124,17 @@ Phase 1 实现 intent、lock 和离线 status。当前封闭格式见
   `file:` 后接空白可作标签，仍检查其余内容中的文件 URI、路径、凭据与签名链接。
   Markdown 行内代码的反引号与引号同样标记边界，检查其中的本地路径、目录穿越、
   参数赋值和 Bearer 凭据。中英文标点、括号和 Markdown 强调标记同样是词法边界。检查不改写安全文本及其原始定界符。
+  科学记法中紧接括号的单个基组或单位后缀（如 `CCSD(T)/CBS`、`(Å)/kcal`）
+  可保留斜线。先识别基组内部的括号、正负号和句末标点（如
+  `CCSD(T)/6-31G(d)`、`CCSD(T)/aug-cc-pV(T+d)Z`、`CCSD(T)/CBS.`），
+  再处理引号和右括号。只豁免科学分隔符，继续检查绝对路径、目录穿越和凭据。
+  中文右引号、全角冒号和 Markdown 强调标记可分隔凭据，保留安全的加粗文件标签。
+  全部角色的缓存路径经 NFC、大写再小写转换后冲突报 unsafe_lock，精确重复报 invalid_lock。
+  扫描时将 Unicode White_Space、U+001C–U+001F 和 U+FEFF 作为空格，
+  包括 U+0085 和所有 citation 换行符。凭据参数、Bearer、赋值和 URL
+  均使用此规则。安全文本在 lock 中保持原样，仅在 citation 输出时转换换行。
+  远程 URL 路径的分隔符在折叠标点之前识别，解码后仍拒绝凭据和目录穿越。
+  凭据选项与参数之间的中文引号和全角逗号也视为分隔符。
   布尔型 on_the_fly 等预处理开关不构成事件回调。仅对 URL 片段
   解码检查凭据和签名，不要求 URL 前有空格或单词边界。解析新候选时先校验并
   分离查询结果的结构，按坐标解析所有角色后才检查候选安全性。
@@ -178,6 +189,10 @@ $MOLHUB_HOME/files/<kind>/<namespace>/<name>@<version>/<role>
 两端 SyncPlan 只从已验证 lock 构建，按 coordinate、role 顺序输出
 {coordinate, role, path, state}。path 为 files/ 开头的相对路径，into 下省略 files/。
 写入前检查全部路径（含 tmp）、符号链接、NFC 和大小写冲突。
+缓存根按绝对路径折叠点段，检查和实际访问使用同一路径，禁止符号链接。
+空 --into 参数为 unsafe_destination。所有安全检查先于写入，普通文件系统阻塞只对
+受影响的角色报告 project_io_error。HTTP 路径和查询按 UTF-8 编码，保留已有转义和
+分隔符，失败后按原顺序尝试镜像。
 最多四个并发角色，逐项报告完成。verify 和离线 sync 检查大小再检查已发布 digest。
 状态为 verified、missing、size_mismatch、digest_mismatch、all_locators_failed
 或 project_io_error。任意失败退出 1，保留成功项。复制到目标目录后复核临时文件再原子替换。

@@ -83,5 +83,7 @@ preserve the replaced bytes exactly.
 
 `project-sync.yaml` selects the lock golden's roles with a known MD5 fixture.
 `regressions/pin-project-sync.py` checks the plan and offline results independently.
+An optional `blocked_parent` identifies a regular file obstructing a cache
+directory. Only the affected roles report `project_io_error`.
 Both SDKs return planned or completed rows in lock order. Offline errors are
 per role. `regressions/project-sync.py` checks both CLI directions and atomic repair.

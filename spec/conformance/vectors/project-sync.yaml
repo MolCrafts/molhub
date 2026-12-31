@@ -18,3 +18,7 @@ cases:
   - name: zero length and size only
     bodies: [fedcba, '', abc, '']
     states: [verified, size_mismatch, verified, size_mismatch]
+  - name: obstructed cache parent
+    blocked_parent: files/model/acme/mace@1
+    bodies: [abcdef, bad, null, null]
+    states: [verified, digest_mismatch, missing, project_io_error]

@@ -379,6 +379,8 @@ function parseArguments(argv: readonly string[]): Arguments {
       filters[key] = next;
       continue;
     }
+    if (command === "sync" && token === "--into" && next === "")
+      throw new ProjectError("unsafe_destination");
     if (next === "" && token !== "--role") throw new Error(`${token} requires a value.`);
     if (token === "--revision" && action === "update") revision = next;
     else if (token === "--home") home = next;

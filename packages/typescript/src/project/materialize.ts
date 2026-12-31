@@ -19,7 +19,7 @@ export class Destination {
         throw new ProjectError("unsafe_destination");
     }
   }
-  static async check(target: string, kind: "directory" | "cache" | "file" = "file") {
+  static async check(target: string, kind: "directory" | "file" = "file") {
     const absolute = path.resolve(target);
     let current = path.parse(absolute).root;
     try {
@@ -27,14 +27,13 @@ export class Destination {
         current = path.join(current, component);
         const info = await lstat(current);
         if (info.isSymbolicLink()) throw new ProjectError("unsafe_destination");
-        if (current === absolute && kind === "cache") return;
         if (kind === "directory" || current !== absolute ? !info.isDirectory() : !info.isFile())
-          throw new ProjectError("project_io_error");
+          return false;
       }
+      return true;
     } catch (error) {
       if (error instanceof ProjectError) throw error;
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT")
-        throw new ProjectError("project_io_error");
+      return (error as NodeJS.ErrnoException).code === "ENOENT";
     }
   }
 
@@ -43,7 +42,7 @@ export class Destination {
   /** Recheck staged bytes before replacing a previous copy. */
   async copy(source: string, digest: Digest | undefined, size: number | null) {
     const target = this.target;
-    await Destination.check(target);
+    if (!(await Destination.check(target))) return "project_io_error";
     const parent = path.dirname(target);
     await mkdir(parent, { recursive: true });
     const staged = path.join(parent, randomUUID());

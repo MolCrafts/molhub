@@ -253,8 +253,8 @@ PINNED_COUNTS = {
     "manifest.yaml": 49,
     "registry.yaml": 10,
     "project_intent.yaml": 39,
-    "project-lock.yaml": 173,
-    "project-sync.yaml": 4,
+    "project-lock.yaml": 205,
+    "project-sync.yaml": 5,
     "registry-snapshots.yaml": 25,
     "http-locators.yaml": 32,
     "fallback.yaml": 16,
@@ -509,6 +509,10 @@ def test_project_sync(case, tmp_path):
     text = _document("project-lock.yaml")["golden"].replace("md5:" + "a" * 32, fixture["digest"])
     plan = SyncPlan(ProjectLock.parse(text), BlobStore(tmp_path))
     assert plan.plan() == fixture["plan"]
+    if "blocked_parent" in case:
+        parent = tmp_path / case["blocked_parent"]
+        parent.parent.mkdir(parents=True)
+        parent.write_text("stale")
     expected = []
     for row, body, state in zip(fixture["plan"], case["bodies"], case["states"], strict=True):
         if body is not None:

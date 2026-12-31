@@ -6,6 +6,17 @@ from molhub.project.materialize import Destination
 
 
 class TestDestination:
+    def test_blocked_parent_and_symlink_are_distinct(self, tmp_path):
+        from molhub.project.manifest import ProjectError
+
+        (tmp_path / "stale").write_bytes(b"prior")
+        (tmp_path / "cache").symlink_to(tmp_path / "outside")
+        assert not Destination.check(tmp_path / "stale/file")
+        with pytest.raises(ProjectError, match="unsafe_destination"):
+            Destination.check(tmp_path / "new/../cache/file")
+        assert (tmp_path / "stale").read_bytes() == b"prior"
+        assert not (tmp_path / "outside").exists()
+
     def test_interrupted(self, tmp_path, monkeypatch):
         source = tmp_path / "input"
         source.write_bytes(b"new")

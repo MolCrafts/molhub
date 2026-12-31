@@ -41,6 +41,7 @@ class TestSyncPlan:
         plan, fetcher = selection
         target = tmp_path / "out/dataset/org/demo@1/b"
         target.parent.mkdir(parents=True)
+        target.with_name("a").mkdir()
         target.symlink_to(tmp_path / "absent")
         with pytest.raises(ProjectError, match="unsafe_destination"):
             plan.sync(fetcher=fetcher, into=tmp_path / "out")

@@ -40,7 +40,9 @@ _ASSIGNMENT = re.compile(
 # except for internal name characters, path separators and remote scheme slashes.
 _BOUNDARY = re.compile(r"""(?<![\w./\\:-])|(?<=:)(?!//)""")
 _MARKUP = re.compile(r"""[\x60*~"'‘’“”]+|(?<!\w)_+|_+(?!\w)""")
-_ARGUMENT = re.compile(r"""(?:--?([a-zA-Z0-9_.-]+)|bearer)(?=(?:"?\s*,\s*|"?\s+)\S)""", re.I)
+_ARGUMENT = re.compile(
+    r"""(?:--?([a-zA-Z0-9_.-]+)|bearer)(?=(?:"?\s*[,，、]\s*|"?\s+|")\S)""", re.I
+)
 _SHELL_EXPANSION = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*):?[-=+?]")
 # Preserve word boundaries for script (e.g. transcript is scientific evidence).
 _EXECUTION = re.compile(
@@ -55,11 +57,22 @@ _HOOK = re.compile(
     r"(?:script|command)s?|exec(?:ute|utable)?|shell|entrypoint"
     r"|(?:pre|post|on)(?:install|load|download|fetch|sync)|trustremotecode|remotecode|pythoncode|cmd"
 )
+# Use the union of Python and ECMAScript whitespace on the scanning view.
+_SPACE = re.compile(r"[\s\ufeff]")
+# Inspect the attached basis/unit token before folding closing punctuation.
+# Match only through the separator, leaving the suffix and later paths visible.
+_SCIENTIFIC_SLASH = re.compile(
+    r"(\([\w,+-]+\))/(?=[\w+-]+(?:\([\w,+-]+\)[\w+-]*)*"
+    r"""[.!?。！？]*(?:$|[\s,;:，；：)"'‘’“”」』\x60*]))"""
+)
 # Exclude only the unit expression from path detection, keeping surrounding prose.
 _ENERGY_UNIT = re.compile(r"\((?:[mkM]?eV|[mkM]?J|k?cal|Ha|Ry)[ \t]+/(?:atoms?|molecules?|mol)\)")
 _PATH = re.compile(r"[/\\](?!\s)|[a-zA-Z]:[/\\](?!/)|file:(?!\"\s)(?=\S)|local:///", re.I)
 _PARENT = re.compile(r"(?<![\w.-])\.\.(?![\w.-])")
 _URL = re.compile(r"(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*://[^\s]+")
+# A slash following punctuation inside a remote path is still a separator.
+# Keep it a non-word boundary so traversal and credentials remain visible.
+_REMOTE_PATH = re.compile(r"(?<![a-zA-Z])([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s?#]+)(/[^\s?#]*)")
 _AUTH = re.compile(
     r"://[^/\s?#]*@|[?&;#](?:[^=&\s]*(?:token|signature|credential|secret|password|"
     r"(?:api|access|auth|secret|account)[_-]?key(?:[_-]?id)?)|sig|key|auth|authorization|policy|key-pair-id)=",
@@ -118,9 +131,11 @@ class LockJson:
     @classmethod
     def _unsafe_text(cls, value: str) -> bool:
         # Fold delimiters only on the scanning view. Keep the original evidence.
+        value = _REMOTE_PATH.sub(lambda m: m[1] + m[2].replace("/", "|"), value)
+        text = _SCIENTIFIC_SLASH.sub(r"\1 ", value)
         text = "".join(
-            '"' if unicodedata.category(char) in {"Pi", "Pf", "Pe"} else char
-            for char in _ENERGY_UNIT.sub("(unit)", value)
+            '"' if unicodedata.category(char) in {"Pi", "Pf", "Ps", "Pe"} else char
+            for char in _ENERGY_UNIT.sub("(unit)", text)
         )
         text = _MARKUP.sub('"', text)
         for start in _BOUNDARY.finditer(text):
@@ -137,8 +152,8 @@ class LockJson:
             return True
         return any(
             cls._unsafe_field(match[1])
-            for pattern in (_ASSIGNMENT, _SHELL_EXPANSION)
-            for match in pattern.finditer(text)
+            for pattern, source in ((_ASSIGNMENT, text), (_SHELL_EXPANSION, value))
+            for match in pattern.finditer(source)
         )
 
     @classmethod
@@ -158,11 +173,12 @@ class LockJson:
             value.encode("utf-8")
             if not safety:
                 return
-            if cls._unsafe_text(value):
+            scan = _SPACE.sub(" ", value)
+            if cls._unsafe_text(scan):
                 raise ProjectError("unsafe_lock")
             # Decode only URL spans. A literal percentage in prose is not a URL escape.
-            for match in _URL.finditer(value):
-                url = unquote(match[0], errors="strict")
+            for match in _URL.finditer(scan):
+                url = _SPACE.sub(" ", unquote(match[0], errors="strict"))
                 if _AUTH.search(url) or cls._unsafe_text(url):
                     raise ProjectError("unsafe_lock")
         elif value is not None and (

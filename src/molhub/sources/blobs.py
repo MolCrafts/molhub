@@ -16,6 +16,7 @@ so two clients on one machine share downloads. Python home is
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from uuid import uuid4
@@ -40,9 +41,10 @@ class BlobStore:
 
     @staticmethod
     def _resolve_root(root: str | Path | None) -> Path:
-        if root is not None:
-            return Path(root).expanduser()
-        return Path(config.home_dir).expanduser()
+        # Normalize lexically, like Node's path.resolve. Keep symlinks visible
+        # to project preflight and use the very same root for every transfer.
+        home = Path(config.home_dir if root is None else root).expanduser()
+        return Path(os.path.abspath(home))
 
     @property
     def root(self) -> Path:

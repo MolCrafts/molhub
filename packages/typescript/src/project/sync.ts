@@ -59,10 +59,10 @@ export class SyncPlan {
   }
 
   private async preflight(into: string | undefined, online: boolean) {
+    const blocked = new Set<string>();
+    await Destination.check(this.store.root, "directory");
     if (online) await Destination.check(path.join(this.store.root, "tmp"), "directory");
     if (into !== undefined) {
-      if (!into || into.split(path.sep).includes(".."))
-        throw new ProjectError("unsafe_destination");
       await Destination.check(into, "directory");
       Destination.separate(this.store.root, into, true);
     }
@@ -70,13 +70,14 @@ export class SyncPlan {
       const file = this.store.pathFor(key);
       if (file !== path.join(this.store.root, "files", key))
         throw new ProjectError("unsafe_destination");
-      await Destination.check(file, "cache");
+      if (!(await Destination.check(file))) blocked.add(key);
       if (into !== undefined) {
         const target = path.join(into, key);
         Destination.separate(this.store.root, target);
-        await Destination.check(target);
+        if (!(await Destination.check(target))) blocked.add(key);
       }
     }
+    return blocked;
   }
 
   /** Inspect every role without registry access, downloads or writes. */
@@ -102,7 +103,10 @@ export class SyncPlan {
   }
 
   private async execute(fetcher?: Fetcher, into?: string, progress?: (result: RoleResult) => void) {
-    await this.preflight(into, !!fetcher);
+    if (into !== undefined && (!into || into.split(path.sep).includes("..")))
+      throw new ProjectError("unsafe_destination");
+    const destination = into === undefined ? undefined : path.resolve(into);
+    const blocked = await this.preflight(destination, !!fetcher);
     const results = this.plan();
     const queue = this.#roles.entries();
     const work = async () => {
@@ -111,13 +115,19 @@ export class SyncPlan {
         if (!result) throw new ProjectError("invalid_lock");
         const file = this.store.pathFor(key);
         try {
-          if (fetcher) {
+          if (blocked.has(key)) result.state = "project_io_error";
+          else if (fetcher) {
             await fetcher.fetch(locators, key, digest?.toString(), size);
             result.state = "verified";
           } else result.state = await Fetcher.verify(file, digest, size);
-          if (result.state === "verified" && into !== undefined)
-            result.state = await new Destination(path.join(into, key)).copy(file, digest, size);
+          if (result.state === "verified" && destination !== undefined)
+            result.state = await new Destination(path.join(destination, key)).copy(
+              file,
+              digest,
+              size,
+            );
         } catch (error) {
+          if (error instanceof ProjectError) throw error;
           result.state =
             error instanceof AllLocatorsFailed ? "all_locators_failed" : "project_io_error";
         }

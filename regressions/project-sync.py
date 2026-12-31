@@ -24,6 +24,7 @@ BODIES = {
     "valid": b"abc",
     "weights": b"model",
 }
+WIRE_TARGET = "%E6%95%B0%E6%8D%AE%20(1).xyz?name=%E6%B0%B4&n=1+2%2B3"
 FAILURES = {"accepted", "digest", "size", "truncated"}
 
 
@@ -44,7 +45,10 @@ class Source(BaseHTTPRequestHandler):
                 Source.gate.set()
         try:
             Source.gate.wait(3)
-            body = BODIES.get(role, b"")
+            if role == "broken":
+                self.connection.sendall(b"broken response\r\n")
+                return
+            body = b"abc" if role == WIRE_TARGET else BODIES.get(role, b"")
             if Source.repair and role in FAILURES:
                 body = b"abcd" if role == "size" else b"abc"
             self.send_response(202 if role == "accepted" and not Source.repair else 200)
@@ -77,6 +81,7 @@ def workflow(root, command, peer, url):
         failed = error is not None or bool(states and set(states.values()) - {"verified"})
         assert result.returncode == int(failed), result
         if error:
+            assert not result.stdout, result
             assert json.loads(result.stderr) == {"error": error}, result
             return
         expected = [{**row, "state": states.get(row["role"], "verified")} for row in plan]
@@ -125,6 +130,10 @@ def workflow(root, command, peer, url):
     lock.write_text(text)
     outside = root / "outside"
     outside.mkdir()
+    (root / "cache").symlink_to(outside)
+    run(command, "sync", "--home", "new/../cache", error="unsafe_destination")
+    assert not (root / "new").exists()
+    assert not list(outside.iterdir()) and not Source.calls
     out = root / "out"
     out.mkdir()
     (out / "model").symlink_to(outside)
@@ -161,6 +170,28 @@ def workflow(root, command, peer, url):
     run(peer, "verify", states=failures)
     run(command, "sync", "--offline", states=failures)
     assert Source.calls == before
+    run(command, "sync", "--offline", "--into", "", error="unsafe_destination")
+    assert not (root / "dataset").exists() and not (root / "model").exists()
+
+    # A broken parent affects only its own selection. Keep earlier copies
+    # where verification failed and still publish the independent good role.
+    model_dir = cached["weights"].parent
+    cached["weights"].unlink()
+    model_dir.rmdir()
+    model_dir.write_bytes(b"stale")
+    partial = root / "partial/dataset/molcrafts/qm9@v2"
+    partial.mkdir(parents=True)
+    (partial / "digest").write_bytes(b"prior")
+    mixed = {**failures, "weights": "project_io_error"}
+    run(command, "verify", states=mixed)
+    run(command, "sync", "--offline", "--into", "partial", states=mixed)
+    assert (partial / "digest").read_bytes() == b"prior"
+    assert (partial / "valid").read_bytes() == b"abc"
+    assert model_dir.read_bytes() == b"stale" and Source.calls == before
+    model_dir.unlink()
+    model_dir.mkdir()
+    cached["weights"].write_bytes(BODIES["weights"])
+
     Source.repair = True
     run(command, "sync", states={})
     assert Source.calls == before + Counter(FAILURES)
@@ -179,6 +210,29 @@ def workflow(root, command, peer, url):
         )
         assert not copy.samefile(cached[role])
     assert len([p for p in (root / "reproduced").rglob("*") if p.is_file()]) == len(plan)
+
+    # Use native and pre-escaped targets in the same request. Failures on
+    # malformed wire responses should advance to the next published mirror.
+    unicode_url = url + "/数据%20(1).xyz?name=水&n=1+2%2B3"
+    for mirrors, expected_calls, states in [
+        ([unicode_url, url + "/valid"], [WIRE_TARGET], {}),
+        ([url + "/broken", unicode_url], ["broken", WIRE_TARGET], {}),
+        (
+            [url + "/broken", url + "/absent"],
+            ["broken", "absent"],
+            {"accepted": "all_locators_failed"},
+        ),
+    ]:
+        assert files[0]["role"] == "accepted"
+        files[0]["locators"] = mirrors
+        lock.write_text(json.dumps(document))
+        cached["accepted"].write_bytes(b"old")
+        before = Source.calls.copy()
+        run(command, "sync", states=states)
+        assert Source.calls == before + Counter(expected_calls), Source.calls
+        assert cached["accepted"].read_bytes() == (b"old" if states else b"abc")
+        assert not list((home / "tmp").iterdir())
+        assert json.loads(lock.read_bytes()) == document
 
 
 with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Source) as server:

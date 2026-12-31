@@ -41,7 +41,7 @@ criteria:
     summary: "不受信任 lockfile 不能逃逸或执行代码"
     type: security
     pass_when: "path traversal、absolute filename、signed URL/token fields、unknown schema 和 plugin/model executable hooks 被拒绝；sync 只写 shared cache/explicit into root"
-    status: passed
+    status: pending
   - id: ac-009
     summary: "项目文件写入可恢复"
     type: runtime

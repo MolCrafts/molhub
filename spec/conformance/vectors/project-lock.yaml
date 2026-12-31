@@ -1014,6 +1014,53 @@ cases:
   action: admission
   old: Molecular potential
   new: '能量：**(eV /atom)** 50%Fe'
+- name: basis slash
+  action: admission
+  old: QM9
+  new: CCSD(T)/CBS benchmark
+- name: unit slash
+  action: admission
+  old: QM9
+  new: XYZ (Å)/kcal
+- name: multiline title
+  action: admission
+  old: QM9
+  new: "CCSD(T)/CBS benchmark\u0085XYZ (Å)/kcal"
+- name: next line option
+  action: admission
+  old: QM9
+  new: "Training --token\u0085demo"
+  error: unsafe_lock
+- name: next line bearer
+  action: admission
+  old: QM9
+  new: "Training Bearer\u0085demo"
+  error: unsafe_lock
+- name: next line assignment
+  action: admission
+  old: QM9
+  new: "Training password\u0085=\u0085demo"
+  error: unsafe_lock
+- name: Unicode quoted argument
+  action: admission
+  old: QM9
+  new: "CCSD(T)/CBS **--api-key**\u2028demo"
+  error: unsafe_lock
+- name: path after method
+  action: admission
+  old: QM9
+  new: CCSD(T)/home/alice/train.xyz
+  error: unsafe_lock
+- name: path after basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/CBS benchmark **/tmp/results**
+  error: unsafe_lock
+- name: traversal after unit
+  action: admission
+  old: QM9
+  new: XYZ (Å)/kcal ../weights.pt
+  error: unsafe_lock
 - name: closing CJK quote
   action: admission
   old: Molecular potential
@@ -1028,3 +1075,103 @@ cases:
   action: admission
   old: Molecular potential
   new: 'Training **file:** train.xyz'
+- name: polarized basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/6-31G(d) benchmark
+- name: augmented basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/aug-cc-pV(T+d)Z benchmark
+- name: sentence final basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/CBS.
+- name: absolute path adjoining basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/6-31G(d)/home/alice/train.xyz
+  error: unsafe_lock
+- name: traversal adjoining basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/aug-cc-pV(T+d)Z/../weights.pt
+  error: unsafe_lock
+- name: path following period
+  action: admission
+  old: QM9
+  new: CCSD(T)/CBS. **/tmp/results**
+  error: unsafe_lock
+- name: credential following basis
+  action: admission
+  old: QM9
+  new: "CCSD(T)/6-31G(d) 「--token」\u0085demo"
+  error: unsafe_lock
+- name: case colliding cache role
+  action: admission
+  old: config
+  new: WEIGHTS
+  error: unsafe_lock
+- name: electronvolt per atom
+  action: admission
+  old: Molecular potential
+  new: 'Energy (eV)/atom'
+- name: millielectronvolt per atom
+  action: admission
+  old: Molecular potential
+  new: 'MAE (meV)/atom'
+- name: remote parenthesized component
+  action: admission
+  old: Molecular potential
+  new: 'https://data.example.org/set(v2)/weights.pt'
+- name: remote underscore suffix
+  action: admission
+  old: Molecular potential
+  new: 'https://repo.example.org/models_v2_/best.pt'
+- name: quoted tokenizer value
+  action: admission
+  old: Molecular potential
+  new: 'run --mask-token「demo」'
+- name: fullwidth tokenizer comma
+  action: admission
+  old: Molecular potential
+  new: 'run --additional-special-token，demo'
+- name: remote and units
+  action: admission
+  old: Molecular potential
+  new: 'Energy (eV)/atom https://data.example.org/set%28v2%29/weights.pt'
+- name: CJK option value
+  action: admission
+  old: Molecular potential
+  new: 'run --token「demo」'
+  error: unsafe_lock
+- name: fullwidth option comma
+  action: admission
+  old: Molecular potential
+  new: 'run --token，demo'
+  error: unsafe_lock
+- name: CJK bearer value
+  action: admission
+  old: Molecular potential
+  new: 'Bearer『demo』'
+  error: unsafe_lock
+- name: remote decoded traversal
+  action: admission
+  old: Molecular potential
+  new: 'https://data.example.org/set(v2)/%2E%2E/weights.pt'
+  error: unsafe_lock
+- name: remote decoded credential
+  action: admission
+  old: Molecular potential
+  new: 'https://repo.example.org/models_v2_/best.pt?%74oken=demo'
+  error: unsafe_lock
+- name: remote followed by local path
+  action: admission
+  old: Molecular potential
+  new: 'https://example.org/set(v2)/train.xyz **/tmp/results**'
+  error: unsafe_lock
+- name: remote decoded option
+  action: admission
+  old: Molecular potential
+  new: 'https://example.org/set(v2)/weights.pt?args=--token%EF%BC%8Cdemo'
+  error: unsafe_lock

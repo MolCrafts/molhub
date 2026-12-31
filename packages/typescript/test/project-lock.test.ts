@@ -136,6 +136,14 @@ it("distinguishes executable metadata and credentials from scientific settings",
     "${DB_SECRET:=demo}",
     "local:///mnt/data/qm9",
     "label=db_secret=/demo",
+    "Method (T)/home/alice/train.xyz",
+    "CCSD(T)/6-31G(d) **/tmp/results**",
+    "CCSD(T)/aug-cc-pV(T+d)Z ../weights.pt",
+    "CCSD(T)/CBS. 配置：password：demo",
+    "CCSD(T)/CBS. 「--token」 demo",
+    "CCSD(T)/CBS benchmark **/tmp/results**",
+    "XYZ (Å)/kcal ../weights.pt",
+    "CCSD(T)/CBS **--token demo**",
     "https://example.org/?db_%70asswd=demo",
   ]) {
     expect(() => checkLockValue(value)).toThrow(expect.objectContaining({ code: "unsafe_lock" }));
@@ -150,6 +158,16 @@ it("distinguishes executable metadata and credentials from scientific settings",
       args: '["--mask-token","[MASK]"]',
       example: "Input `train.xyz` with `--mask-token [MASK]`",
       units: "Energy per atom (eV /atom)",
+      title: "CCSD(T)/CBS benchmark and XYZ (Å)/kcal",
+      basis: "Training **file:** CCSD(T)/6-31++G(2df,p), CCSD(T)/aug-cc-pV(T+d)Z.",
     }),
   ).not.toThrow();
+});
+
+it("recognizes the same credential separators as Python", () => {
+  for (const separator of "\r\n\v\f\u001c\u001d\u001e\u001f\u0085\u00a0\u2028\u2029\ufeff") {
+    for (const text of ["--token demo", "Bearer demo", "password = demo"]) {
+      expect(() => checkLockValue(text.replaceAll(" ", separator))).toThrow("unsafe_lock");
+    }
+  }
 });

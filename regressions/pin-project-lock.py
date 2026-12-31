@@ -104,6 +104,8 @@ def violation(text):
         names = [a["role"] for a in entry["artifacts"]]
         if names != sorted(set(names)):
             return "invalid_lock"
+        if len({name.casefold() for name in names}) != len(names):
+            return "unsafe_lock"
         roles = row["selected_roles"]
         profile = entry.get("profile", {})
         if roles != sorted(roles) or (set(roles) | set(profile.get("checkpoint_roles", []))) - set(
@@ -144,7 +146,11 @@ def violation(text):
             "on_load",
         } & profile.get("hyperparameters", {}).keys():
             return "unsafe_lock"
-        for value in [entry["description"], *profile.get("hyperparameters", {}).values()]:
+        for value in [
+            entry["title"],
+            entry["description"],
+            *profile.get("hyperparameters", {}).values(),
+        ]:
             if isinstance(value, str) and any(
                 name in unquote(value)
                 for name in (
@@ -171,7 +177,15 @@ def violation(text):
                     "/tmp/results",
                     "**--api-key** demo",
                     "「--token」 demo",
+                    "--token「demo」",
+                    "--token，demo",
+                    "Bearer『demo』",
                     "password：demo",
+                    "「--token」\u0085demo",
+                    "--token\u0085demo",
+                    "Bearer\u0085demo",
+                    "password\u0085=\u0085demo",
+                    "**--api-key**\u2028demo",
                     "--token demo",
                     "--password demo",
                     "train --api-key 'demo'",

@@ -26,29 +26,29 @@ class Destination:
                 raise ProjectError("unsafe_destination")
 
     @staticmethod
-    def check(path: Path, *, directory: bool = False, cache: bool = False) -> None:
+    def check(path: Path, *, directory: bool = False) -> bool:
+        """Raise for symlinks. Return false for an ordinary filesystem obstruction."""
         try:
-            path = path.absolute()
+            path = Path(os.path.abspath(path))
             for component in (*reversed(path.parents), path):
                 try:
                     mode = component.lstat().st_mode
                 except FileNotFoundError:
-                    return
+                    return True
                 if stat.S_ISLNK(mode):
                     raise ProjectError("unsafe_destination")
-                if component == path and cache:
-                    # Report invalid cache entries per role, after confinement checks.
-                    return
                 expected = stat.S_ISDIR if directory or component != path else stat.S_ISREG
                 if not expected(mode):
-                    raise ProjectError("project_io_error")
-        except OSError as exc:
-            raise ProjectError("project_io_error") from exc
+                    return False
+        except OSError:
+            return False
+        return True
 
     @staticmethod
     def copy(source: Path, target: Path, digest: Digest | None, size: int | None) -> str:
         """Recheck the staged bytes before replacing any previous copy."""
-        Destination.check(target)
+        if not Destination.check(target):
+            return "project_io_error"
         target.parent.mkdir(parents=True, exist_ok=True)
         temp = NamedTemporaryFile(dir=target.parent, delete=False)
         staged = Path(temp.name)

@@ -83,8 +83,8 @@ const pinnedCounts: Record<string, number> = {
   "registry-snapshots.yaml": 25,
   "http-locators.yaml": 32,
   "project_intent.yaml": 39,
-  "project-lock.yaml": 173,
-  "project-sync.yaml": 4,
+  "project-lock.yaml": 205,
+  "project-sync.yaml": 5,
 };
 
 function checkCoverage(corpus: string[], tests: string[]) {
@@ -624,6 +624,11 @@ describe("selected project roles", () => {
       );
       const plan = new SyncPlan(ProjectLock.parse(text), new FileStore(home));
       expect(plan.plan()).toEqual(fixture.plan);
+      if (example.blocked_parent) {
+        const parent = path.join(home, example.blocked_parent);
+        await fs.mkdir(path.dirname(parent), { recursive: true });
+        await writeFile(parent, "stale");
+      }
       const expected = fixture.plan.map((row: VectorCase, i: number) => ({
         ...row,
         state: example.states[i],
