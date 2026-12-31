@@ -143,7 +143,7 @@ class Registry:
     @classmethod
     def from_document(cls, document: dict[str, Any]) -> Registry:
         """Validate an entries-only aggregate, reporting profile errors as invalid_profile."""
-        error = next(cls.schema().iter_errors(document), None)
+        error = next(iter(cls.schema().iter_errors(document)), None)
         if error is not None:
             # The discriminator's oneOf reports the entry. Its child errors
             # carry the instance paths of the fields that failed validation.
