@@ -168,11 +168,11 @@ export class ManifestValidator {
 		path: string,
 		allowCustom = false,
 	): ManifestIssue[] {
-		if (/[\r\n\u2028\u2029]/.test(text)) {
+		if (/[\r\n\u2028\u2029]/.test(raw)) {
 			return [{ code: "schema", path, message: "Invalid locator whitespace." }];
 		}
-		text = text.trim();
-		if (text.endsWith("://"))
+		const text = raw.trim();
+		if (text.indexOf("://") === text.length - 3)
 			return [{ code: "schema", path, message: "Empty locator path." }];
 		const locator = Locator.parse(text);
 		if (!allowCustom && !SUPPORTED_SCHEMES.has(locator.scheme)) {
