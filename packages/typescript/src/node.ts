@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { type ArtifactKind, Coordinate } from "./coordinate.js";
 import { Fetcher, type FetcherOptions } from "./fetcher.js";
-import { BoundedJsonReader } from "./json-response.js";
+import { RegistryJson } from "./registry-json.js";
 import { Registry, type SearchQuery } from "./registry.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
@@ -63,11 +63,9 @@ async function loadRegistry(
   if (/^https?:\/\//.test(input)) {
     const response = await fetcher(input, { headers: { accept: "application/json" } });
     if (!response.ok) throw new Error(`Registry ${input} returned HTTP ${response.status}.`);
-    return new Registry(
-      (await new BoundedJsonReader(32 * 1024 * 1024).read(response)) as MolhubRegistry,
-    );
+    return new Registry(await new RegistryJson().read(response));
   }
-  return new Registry(JSON.parse(await readFile(input, "utf8")) as MolhubRegistry);
+  return new Registry(await new RegistryJson().read(await readFile(input)));
 }
 
 export { Coordinate, type ArtifactKind } from "./coordinate.js";

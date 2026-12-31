@@ -2,8 +2,9 @@ import type { ValidateFunction } from "ajv";
 
 import { Coordinate } from "./coordinate.js";
 import type { ArtifactKind } from "./coordinate.js";
-import { InvalidManifest, UnknownArtifact } from "./errors.js";
+import { InvalidLocator, InvalidManifest, UnknownArtifact } from "./errors.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
+import { Locator } from "./locator.js";
 import { ManifestValidator } from "./manifest.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
@@ -46,6 +47,16 @@ export class Registry {
       }
       const [issue] = ManifestValidator.roleIssues(entry.artifacts);
       if (issue) throw new InvalidManifest(`${entry.coordinate} ${issue.message}`);
+      for (const artifact of entry.artifacts) {
+        for (const text of artifact.locators) {
+          try {
+            Locator.parse(text);
+          } catch (error) {
+            if (!(error instanceof InvalidLocator)) throw error;
+            throw new InvalidManifest(`${entry.coordinate} ${artifact.role}: ${error.message}`);
+          }
+        }
+      }
       seen.add(entry.coordinate);
       previous = entry.coordinate;
     }

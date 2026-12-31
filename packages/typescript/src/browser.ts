@@ -1,4 +1,4 @@
-import { BoundedJsonReader } from "./json-response.js";
+import { RegistryJson } from "./registry-json.js";
 import { Registry, type SearchQuery } from "./registry.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
@@ -30,9 +30,7 @@ async function loadRegistry(
   if (typeof input !== "string") return new Registry(input);
   const response = await fetcher(input, { headers: { accept: "application/json" } });
   if (!response.ok) throw new Error(`Registry ${input} returned HTTP ${response.status}.`);
-  return new Registry(
-    (await new BoundedJsonReader(32 * 1024 * 1024).read(response)) as MolhubRegistry,
-  );
+  return new Registry(await new RegistryJson().read(response));
 }
 
 export { Coordinate, type ArtifactKind } from "./coordinate.js";

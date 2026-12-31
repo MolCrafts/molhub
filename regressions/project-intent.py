@@ -173,6 +173,52 @@ def workflow(root: Path, command: list[str], source: str) -> None:
             registry(catalog, defect=defect)
             pin = "qm9@1.0" if defect == "version" else "qm9@v2"
             run("add", pin, catalog=catalog, error="project_io_error")
+    # Mutate bytes after serialization so the writer cannot collapse duplicate
+    # keys or repair an invalid encoding. Dates are implicit scalars only in YAML.
+    authored = source == "registry"
+    cases = (
+        [
+            (b"role: main", b"role: other\n  role: main"),
+            (b"version: v2", b"version: 2025-02-29"),
+            (b"http://127.0.0.1:1/main", b"'zenodo:// '"),
+            (b"role: main", b"role: caf\xe9"),
+        ]
+        if authored
+        else [
+            (b'"role": "main"', b'"role": "other", "role": "main"'),
+            (b'"role": "main"', b'"r\\u006fle": "other", "role": "main"'),
+            (b"http://127.0.0.1:1/main", b"zenodo:// "),
+            (b'"role": "main"', b'"role": "caf\xe9"'),
+        ]
+    )
+    for old, new in cases:
+        with tempfile.TemporaryDirectory(dir=root) as directory:
+            catalog = Path(directory)
+            registry(catalog)
+            path = catalog / source
+            if authored:
+                path = path / "dataset/molcrafts/qm9/v2.yaml"
+            original = path.read_bytes()
+            assert original.count(old) == 1
+            path.write_bytes(original.replace(old, new))
+            run("add", "qm9@v2", catalog=catalog, error="project_io_error")
+
+    with tempfile.TemporaryDirectory(dir=root) as directory:
+        catalog = Path(directory)
+        registry(catalog)
+        path = catalog / source
+        if authored:
+            path = path / "dataset/molcrafts/qm9/v2.yaml"
+            data = path.read_text().replace("version: v2", 'version: "2025-02-29"')
+            data = data.replace("role: main", "role: café")
+        else:
+            data = path.read_text().replace("v2", "2025-02-29")
+            data = data.replace('"role": "main"', '"role": "café"')
+        path.write_bytes(data.encode())
+        run("add", "qm9@2025-02-29", catalog=catalog)
+        assert doc.read_bytes() == QM9.replace(b"v2", b"2025-02-29").replace(
+            b'"exclude", "main"', '"café", "exclude"'.encode()
+        )
     print(command[0], "project workflow passed")
 
 

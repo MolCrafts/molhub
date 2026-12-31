@@ -61,6 +61,26 @@ class InvalidManifest(ValueError):
     """A manifest is missing a required field or has one of the wrong shape."""
 
 
+class _ManifestLoader(yaml.SafeLoader):
+    """Check decoded keys before PyYAML stores them in a dictionary."""
+
+    def construct_mapping(self, node: yaml.Node, deep: bool = False) -> dict[str, Any]:
+        if not isinstance(node, yaml.MappingNode):
+            raise yaml.YAMLError("Expected a YAML mapping.")
+        if sum(key.tag == "tag:yaml.org,2002:merge" for key, _ in node.value) > 1:
+            raise yaml.YAMLError("Duplicate key '<<' in YAML mapping.")
+        self.flatten_mapping(node)
+        result = {}
+        for key_node, value_node in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if not isinstance(key, str):
+                raise yaml.YAMLError("Manifest keys must be strings.")
+            if key in result:
+                raise yaml.YAMLError(f"Duplicate key {key!r} at {key_node.start_mark}.")
+            result[key] = self.construct_object(value_node, deep=deep)
+        return result
+
+
 class _Fields:
     """Read one closed object from the authored manifest without YAML coercion."""
 
@@ -316,8 +336,10 @@ class Manifest:
             InvalidManifest: If the YAML is malformed or the content invalid.
         """
         try:
-            data = yaml.safe_load(text)
-        except yaml.YAMLError as error:
+            data = yaml.load(text, Loader=_ManifestLoader)
+        # SafeLoader's date and numeric constructors can raise native exceptions.
+        # Malformed explicit scalar tags can also fail during lookup or matching.
+        except (yaml.YAMLError, ValueError, OverflowError, LookupError, AttributeError) as error:
             raise InvalidManifest(f"{where} is not valid YAML: {error}") from error
         return cls.from_mapping(data, where=where)
 

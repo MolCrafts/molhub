@@ -12,6 +12,34 @@ from molhub.manifest import Artifact, InvalidManifest, Manifest, TargetDeclarati
 from .conftest import MAIN_MD5, manifest_yaml
 
 
+class TestManifestYaml:
+    @pytest.mark.parametrize(
+        ("original", "duplicate"),
+        [
+            ("title:", "<<: {}\n<<: {}\ntitle:"),
+            ("title:", "title: first\ntitle:"),
+            ("- role: main", '- "r\\u006fle": other\n    role: main'),
+            ("  atom_level: []", "  atom_level: [x]\n  atom_level: []"),
+        ],
+    )
+    def test_duplicate_mapping_keys(self, original, duplicate):
+        with pytest.raises(InvalidManifest, match="Duplicate key"):
+            Manifest.from_yaml(manifest_yaml().replace(original, duplicate))
+
+    def test_quoted_date_and_independent_artifact_keys(self):
+        manifest = Manifest.from_yaml(manifest_yaml(version="2025-02-29"))
+        assert manifest.coordinate.version == "2025-02-29"
+        assert set(manifest.artifacts) == {"main", "exclude"}
+
+    @pytest.mark.parametrize(
+        "scalar",
+        ["2025-02-29", "1" + ":01" * 210 + ".0", "!!timestamp bad", "!!bool bad", '!!int ""'],
+    )
+    def test_construction_failures(self, scalar):
+        with pytest.raises(InvalidManifest, match="bad.yaml is not valid YAML"):
+            Manifest.from_yaml(manifest_yaml().replace('"v2"', scalar), where="bad.yaml")
+
+
 class TestManifestFields:
     @pytest.fixture
     def manifest(self):

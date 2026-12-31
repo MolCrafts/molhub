@@ -15,6 +15,12 @@ digest. Omit unavailable fields in the authored manifest. An empty string or
 explicit `null` is invalid there. Generated registry snapshots use `null` for
 missing evidence.
 
+Save YAML manifests and JSON registry snapshots as UTF-8. Use each key once
+per object, including inside artifacts. Escaped names such as `"r\u006fle"`
+and `"role"` count as the same key. Quote date-shaped versions such as
+`version: "2025-02-29"` to keep them as literal labels. A locator needs a
+nonblank path after `://`, including for third-party schemes.
+
 Python validates authored YAML before indexing the registry. Use only fields
 listed in the schema, including inside each artifact and the `targets` object.
 Quote numeric-looking strings such as `version: "1.0"` and `filename: "123"`.
