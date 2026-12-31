@@ -83,7 +83,7 @@ const pinnedCounts: Record<string, number> = {
   "registry-snapshots.yaml": 25,
   "http-locators.yaml": 32,
   "project_intent.yaml": 39,
-  "project-lock.yaml": 170,
+  "project-lock.yaml": 173,
   "project-sync.yaml": 4,
 };
 

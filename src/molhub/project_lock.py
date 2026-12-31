@@ -34,7 +34,7 @@ _TOKENIZER = re.compile(
 )
 _EVENT = re.compile(r"^(?:[Oo][Nn][_.-]|on[A-Z])")
 _ASSIGNMENT = re.compile(
-    r"""(?<![a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)["']?\s*(?::?=|:(?!//))(?=\s*[^=\s])"""
+    r"""(?<![a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)["']?\s*(?::?=|[：:](?!//))(?=\s*[^=\s])"""
 )
 # Scan token starts once. Punctuation and Markdown quoting separate tokens,
 # except for internal name characters, path separators and remote scheme slashes.
@@ -57,7 +57,7 @@ _HOOK = re.compile(
 )
 # Exclude only the unit expression from path detection, keeping surrounding prose.
 _ENERGY_UNIT = re.compile(r"\((?:[mkM]?eV|[mkM]?J|k?cal|Ha|Ry)[ \t]+/(?:atoms?|molecules?|mol)\)")
-_PATH = re.compile(r"[/\\](?!\s)|[a-zA-Z]:[/\\](?!/)|file:(?=\S)|local:///", re.I)
+_PATH = re.compile(r"[/\\](?!\s)|[a-zA-Z]:[/\\](?!/)|file:(?!\"\s)(?=\S)|local:///", re.I)
 _PARENT = re.compile(r"(?<![\w.-])\.\.(?![\w.-])")
 _URL = re.compile(r"(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*://[^\s]+")
 _AUTH = re.compile(
@@ -118,7 +118,11 @@ class LockJson:
     @classmethod
     def _unsafe_text(cls, value: str) -> bool:
         # Fold delimiters only on the scanning view. Keep the original evidence.
-        text = _MARKUP.sub('"', _ENERGY_UNIT.sub("(unit)", value))
+        text = "".join(
+            '"' if unicodedata.category(char) in {"Pi", "Pf", "Pe"} else char
+            for char in _ENERGY_UNIT.sub("(unit)", value)
+        )
+        text = _MARKUP.sub('"', text)
         for start in _BOUNDARY.finditer(text):
             if _PATH.match(text, start.start()):
                 return True
@@ -185,8 +189,7 @@ class ProjectLock:
             if revision is not None and len(revision) != 40:
                 raise ProjectError("invalid_lock")
             entries = []
-            paths = set()
-            exact = set()
+            paths = {}
             for row in document["artifacts"]:
                 pin = ProjectManifest.pin(row["coordinate"], stored=True)
                 manifest = deepcopy(row["manifest"])
@@ -206,13 +209,11 @@ class ProjectLock:
                     # Registry admission restricts roles to segments that the
                     # shared cache preserves verbatim. No lossy alias is valid.
                     key = prefix + "/" + file["role"]
-                    if key in exact:
-                        raise ProjectError("invalid_lock")
-                    exact.add(key)
                     normalized = unicodedata.normalize("NFC", key).upper().lower()
                     if normalized in paths:
-                        raise ProjectError("unsafe_lock")
-                    paths.add(normalized)
+                        code = "invalid_lock" if paths[normalized] == key else "unsafe_lock"
+                        raise ProjectError(code)
+                    paths[normalized] = key
                     if any(
                         _BAD_NAME.search(unquote(name, errors="strict"))
                         for name in (file["filename"], file["role"])

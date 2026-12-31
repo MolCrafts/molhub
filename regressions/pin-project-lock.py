@@ -170,6 +170,8 @@ def violation(text):
                     "file:train.xyz",
                     "/tmp/results",
                     "**--api-key** demo",
+                    "「--token」 demo",
+                    "password：demo",
                     "--token demo",
                     "--password demo",
                     "train --api-key 'demo'",

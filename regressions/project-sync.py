@@ -131,6 +131,10 @@ def workflow(root, command, peer, url):
     run(command, "sync", "--into", "out", error="unsafe_destination")
     run(command, "sync", "--into", "../elsewhere", error="unsafe_destination")
     assert not home.exists() and not Source.calls and not list(outside.iterdir())
+    run(command, "sync", "--into", str(home / "files"), error="unsafe_destination")
+    conflict = "tree/dataset/molcrafts/qm9@v2/accepted"
+    run(command, "sync", "--home", conflict, "--into", "tree", error="unsafe_destination")
+    assert not (root / "tree").exists()
     home.mkdir()
     (home / "tmp").symlink_to(outside)
     run(command, "sync", error="unsafe_destination")
@@ -151,6 +155,9 @@ def workflow(root, command, peer, url):
         assert cached[role].read_bytes() == BODIES[role]
     before = Source.calls.copy()
     failures = {**dict.fromkeys(FAILURES, "missing"), "digest": "digest_mismatch"}
+    cached["accepted"].mkdir()
+    run(peer, "verify", states={**failures, "accepted": "project_io_error"})
+    cached["accepted"].rmdir()
     run(peer, "verify", states=failures)
     run(command, "sync", "--offline", states=failures)
     assert Source.calls == before

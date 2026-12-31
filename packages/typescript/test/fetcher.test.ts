@@ -8,7 +8,7 @@ import type { FileStore } from "../src/file-store.js";
 it("refuses same-size corrupt and short warm hits without resolving offline", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "warm-"));
   const file = path.join(root, "role");
-  const store = { root, pathFor: () => file } as FileStore;
+  const store = { root, pathFor: (_key: string) => file } as FileStore;
   const fetch = rstest.fn();
   const fetcher = new Fetcher({ store, fetch, offline: true });
   try {

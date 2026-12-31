@@ -59,28 +59,23 @@ export class SyncPlan {
   }
 
   private async preflight(into: string | undefined, online: boolean) {
-    if (online) await Destination.check(path.join(this.store.root, "tmp"), true);
+    if (online) await Destination.check(path.join(this.store.root, "tmp"), "directory");
     if (into !== undefined) {
       if (!into || into.split(path.sep).includes(".."))
         throw new ProjectError("unsafe_destination");
-      await Destination.check(into, true);
-      const target = path.resolve(into).normalize("NFC").toUpperCase().toLowerCase();
-      for (const reserved of ["files", "tmp"]) {
-        const base = path
-          .join(this.store.root, reserved)
-          .normalize("NFC")
-          .toUpperCase()
-          .toLowerCase();
-        if (target === base || target.startsWith(base + path.sep))
-          throw new ProjectError("unsafe_destination");
-      }
+      await Destination.check(into, "directory");
+      Destination.separate(this.store.root, into, true);
     }
     for (const { key } of this.#roles) {
       const file = this.store.pathFor(key);
       if (file !== path.join(this.store.root, "files", key))
         throw new ProjectError("unsafe_destination");
-      await Destination.check(file);
-      if (into !== undefined) await Destination.check(path.join(into, key));
+      await Destination.check(file, "cache");
+      if (into !== undefined) {
+        const target = path.join(into, key);
+        Destination.separate(this.store.root, target);
+        await Destination.check(target);
+      }
     }
   }
 

@@ -1,9 +1,11 @@
 """Filesystem confinement and verified publication of independent project copies."""
 
+import os
 import shutil
 import stat
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from unicodedata import normalize
 
 from molhub.project.manifest import ProjectError
 from molhub.sources import Digest, Fetcher
@@ -13,7 +15,18 @@ class Destination:
     """Check every component without following even dangling symlinks."""
 
     @staticmethod
-    def check(path: Path, *, directory: bool = False) -> None:
+    def separate(root: Path, target: Path, *, directory: bool = False) -> None:
+        """Reject aliases and file/directory conflicts even before either exists."""
+        base = Path(normalize("NFC", os.path.abspath(root)).upper().lower())
+        output = Path(normalize("NFC", os.path.abspath(target)).upper().lower())
+        for reserved in (base / "files", base / "tmp"):
+            if output.is_relative_to(reserved) or (
+                not directory and reserved.is_relative_to(output)
+            ):
+                raise ProjectError("unsafe_destination")
+
+    @staticmethod
+    def check(path: Path, *, directory: bool = False, cache: bool = False) -> None:
         try:
             path = path.absolute()
             for component in (*reversed(path.parents), path):
@@ -23,6 +36,9 @@ class Destination:
                     return
                 if stat.S_ISLNK(mode):
                     raise ProjectError("unsafe_destination")
+                if component == path and cache:
+                    # Report invalid cache entries per role, after confinement checks.
+                    return
                 expected = stat.S_ISDIR if directory or component != path else stat.S_ISREG
                 if not expected(mode):
                     raise ProjectError("project_io_error")

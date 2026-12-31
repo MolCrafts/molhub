@@ -1014,3 +1014,17 @@ cases:
   action: admission
   old: Molecular potential
   new: '能量：**(eV /atom)** 50%Fe'
+- name: closing CJK quote
+  action: admission
+  old: Molecular potential
+  new: 'run 「--token」 demo'
+  error: unsafe_lock
+- name: fullwidth assignment
+  action: admission
+  old: Molecular potential
+  new: '配置：password：demo'
+  error: unsafe_lock
+- name: bold file label
+  action: admission
+  old: Molecular potential
+  new: 'Training **file:** train.xyz'

@@ -7,7 +7,6 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from unicodedata import normalize
 
 from molhub.coordinate import Coordinate
 from molhub.project.manifest import ProjectError
@@ -66,17 +65,14 @@ class SyncPlan:
             if ".." in into.parts:
                 raise ProjectError("unsafe_destination")
             Destination.check(into, directory=True)
-            for reserved in (root / "files", root / "tmp"):
-                base = normalize("NFC", str(reserved.absolute())).upper().lower()
-                target = normalize("NFC", str(into.absolute())).upper().lower()
-                if Path(target).is_relative_to(base):
-                    raise ProjectError("unsafe_destination")
+            Destination.separate(root, into, directory=True)
         for role in self._roles:
             path = self._store.path_for(role.key)
             if path != root / "files" / role.key:
                 raise ProjectError("unsafe_destination")
-            Destination.check(path)
+            Destination.check(path, cache=True)
             if into is not None:
+                Destination.separate(root, into / role.key)
                 Destination.check(into / role.key)
 
     def verify(self) -> list[dict[str, str]]:
