@@ -43,12 +43,15 @@ import runpy
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 import molhub
 from molhub.molhub import Molhub
 from molhub.registry import Registry
+from molhub.snapshot_errors import SnapshotError
+from molhub.sources import Digest
 
 from ..test_loader.conftest import (
     GENERATOR_MODULE,
@@ -305,6 +308,16 @@ def registry(tmp_path: Path) -> Registry:
 
 
 @pytest.fixture
+def staged_registry(tmp_path: Path, pristine_indexes: dict[str, Path]) -> Registry:
+    """Publish the CSV fixture sizes separately from the 101-byte notice fixture."""
+    root = tmp_path / "staged-registry"
+    for name, size in {"hessian": 128, "torsion-scan": 203, "mbis": 184}.items():
+        assert pristine_indexes[name].stat().st_size == size
+        build_registry(root, namespace="themol", name=name, index_size=size)
+    return Registry.load(root)
+
+
+@pytest.fixture
 def humanizing_registry(tmp_path: Path) -> Registry:
     """The same three sources, declaring index sizes worth humanizing."""
     root = tmp_path / "big-registry"
@@ -372,13 +385,57 @@ class TestIndexResolution:
     """Where the three input indexes come from, and what asking for them costs."""
 
     def test_a_cached_index_is_read_without_any_download(
-        self, generator, staged: Path, registry, derivation: Path
+        self, generator, staged: Path, staged_registry, derivation: Path
     ):
         """The hub is a real :class:`~molhub.molhub.Molhub` over locators nothing
         can resolve, so a fetch that actually went out would fail loudly. A cache
         hit short-circuits it, which is what makes re-running the generator free."""
-        assert generator.main([], registry=registry, hub=Molhub(registry)) == 0
+        assert generator.main([], registry=staged_registry, hub=Molhub(staged_registry)) == 0
         assert (derivation / "mbis_uuid_splits.csv.gz").is_file()
+
+    def test_corrupt_index_requires_consent(
+        self, generator, staged, staged_registry, index_hub, capsys
+    ):
+        path = index_cache_path(staged, "mbis")
+        path.write_bytes(b"short")
+        assert generator.main([], registry=staged_registry, hub=index_hub) == 1
+        notice = capsys.readouterr().err
+        assert "1 of the 3" in notice and "mbis" in notice and "(184 B)" in notice
+        assert "--fetch" in notice
+        assert index_hub.fetch_count == 0
+        assert path.read_bytes() == b"short"
+        assert not (staged / "derived").exists()
+        assert generator.main(["--fetch"], registry=staged_registry, hub=index_hub) == 0
+        assert sorted(index_hub.coordinates_fetched) == sorted(SOURCES.values())
+
+    def test_matching_size_does_not_hide_a_bad_digest(self, generator, home):
+        registry = Mock()
+        artifact = registry.get.return_value.artifact.return_value
+        artifact.size = 3
+        artifact.digest = Digest.parse("md5:900150983cd24fb0d6963f7d28e17f72")
+        for name in SOURCES:
+            path = index_cache_path(home, name)
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"bad" if name == "hessian" else b"abc")
+        indexes = generator.ThemolIndexes(registry=registry, hub=Mock(), home=home)
+        assert indexes.absent() == ("hessian",)
+
+    def test_cache_loss_after_preflight_cannot_authorise_a_download(
+        self, generator, staged, staged_registry, monkeypatch
+    ):
+        probe = generator.ThemolIndexes.absent
+
+        def lose_index(indexes):
+            missing = probe(indexes)
+            assert not missing
+            index_cache_path(staged, "hessian").unlink()
+            return missing
+
+        monkeypatch.setattr(generator.ThemolIndexes, "absent", lose_index)
+        with pytest.raises(SnapshotError) as error:
+            generator.main([], registry=staged_registry)
+        assert error.value.code == "offline_artifact"
+        assert not (staged / "derived").exists()
 
     def test_an_absent_index_is_not_silently_downloaded(
         self, generator, home: Path, registry, index_hub: StagedHub
@@ -449,9 +506,9 @@ class TestGeneratedDerivation:
     """
 
     @pytest.fixture
-    def built(self, generator, staged: Path, registry, derivation: Path) -> Path:
+    def built(self, generator, staged: Path, staged_registry, derivation: Path) -> Path:
         """One completed run, with the three indexes already cached."""
-        assert generator.main([], registry=registry, hub=Molhub(registry)) == 0
+        assert generator.main([], registry=staged_registry, hub=Molhub(staged_registry)) == 0
         return derivation
 
     def test_it_writes_every_published_table(self, built: Path):

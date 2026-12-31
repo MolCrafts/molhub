@@ -200,9 +200,11 @@ python -m molhub.scripts.build_class1_splits
 ```
 
 It folds together the index file of all three THEMol subsets it covers
-(`hessian`, `mbis`, `torsion-scan`), which on a machine that has not cached them
-is a multi-gigabyte download — so it states the cost and stops until it is
-re-run with `--fetch`, which is you authorising that download. `--seed` fixes
+(`hessian`, `mbis`, `torsion-scan`). It checks each cached index against
+the published size and any published digest. If an index is missing or
+corrupt, the generator reports the download size and stops before fetching
+or writing tables. Run `python -m molhub.scripts.build_class1_splits --fetch`
+to authorize those downloads, which can total several gigabytes. `--seed` fixes
 the shuffle (default `20260814`) and `--molhub-home` selects the home it writes
 under, defaulting to `$MOLHUB_HOME`. The assignment is molecule-level: every
 conformer, scan and subset row of one molecule lands in one split.

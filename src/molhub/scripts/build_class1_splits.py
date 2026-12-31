@@ -31,12 +31,9 @@ order, same trailing newline — so re-running against the same inputs and seed
 still reproduces the shipped artifact exactly.
 
 **Where the inputs come from.** The three THEMol index files are asked for
-through :class:`~molhub.molhub.Molhub`, not read off a hand-built cache path: an
-index already fetched costs nothing, and one that is missing is *retrievable*
-rather than fatal. Retrievable is not free — the real indexes run to gigabytes —
-so the default is to say what the download would cost and stop. ``--fetch`` is
-the reader saying yes, and until they do, nothing is fetched and nothing is
-written.
+through :class:`~molhub.molhub.Molhub`. Verified indexes need no download.
+Missing or corrupt indexes can cost gigabytes to replace. By default the
+generator reports that cost and stops. Pass ``--fetch`` to authorize retrieval.
 
 Deterministic and re-runnable: same inputs + seed -> byte-identical outputs.
 
@@ -132,15 +129,13 @@ _DEFAULT_SEED = 20260814
 class ThemolIndexes:
     """The three THEMol index CSVs this derivation is folded from.
 
-    Every index is asked for through the hub, so a cached one is read without a
-    transfer and an absent one is a *retrievable* file rather than a dead path.
-    What that retrieval would cost is answered before it is spent:
-    :meth:`absent` says which indexes are not on this machine and
+    The hub reuses verified indexes and retrieves others with consent.
+    :meth:`absent` says which indexes need a download and
     :meth:`download_size` says what fetching them declares.
 
     Args:
         registry: Where each index's declared size is read from.
-        hub: Where index bytes come from; a cache hit costs nothing.
+        hub: Where index bytes come from; a verified cache hit needs no download.
         home: The molhub home whose cache is probed. Probing is a read — it
             creates no directory and fetches nothing.
     """
@@ -151,17 +146,19 @@ class ThemolIndexes:
         self._blobs = BlobStore(home)
 
     def absent(self) -> tuple[str, ...]:
-        """The sources whose index is not in this home's cache.
+        """Sources whose cached index fails the same checks as a fetch.
 
         Returns:
             Source names in declaration order. Empty means every input is
-            already local, which is what makes re-running this generator free.
+            local and matches its published size and any digest.
         """
-        return tuple(
-            name
-            for name, coordinate in SOURCES.items()
-            if not self._blobs.has(self._key(coordinate))
-        )
+        absent = []
+        for name, coordinate in SOURCES.items():
+            artifact = self._registry.get(coordinate).artifact(_INDEX_ROLE)
+            path = self._blobs.path_for(self._key(coordinate))
+            if Fetcher.verify(path, artifact.digest, artifact.size) != "verified":
+                absent.append(name)
+        return tuple(absent)
 
     def download_size(self, sources: Sequence[str]) -> int:
         """How many bytes fetching *sources*' indexes would pull.
@@ -170,8 +167,7 @@ class ThemolIndexes:
             sources: Source names, usually the result of :meth:`absent`.
 
         Returns:
-            The sum of the sizes their manifests declare. Declared rather than
-            measured: the files are not here, which is the whole question.
+            The sum of the published sizes, including full replacements for corrupt files.
         """
         return sum(self._declared_size(name) for name in sources)
 
@@ -326,7 +322,7 @@ def main(
 
     Returns:
         ``0`` when the derivation was written, ``1`` when an input index is
-        missing and ``--fetch`` was not given — in which case nothing was
+        missing or corrupt and ``--fetch`` was not given — in which case nothing was
         fetched and nothing was created.
     """
     parser = argparse.ArgumentParser(
@@ -344,7 +340,7 @@ def main(
     parser.add_argument(
         "--fetch",
         action="store_true",
-        help="Authorise downloading any THEMol index this machine does not have.",
+        help="Authorise downloading missing or corrupt THEMol indexes.",
     )
     args = parser.parse_args(argv)
 
@@ -355,17 +351,19 @@ def main(
     )
     config.home_dir = home
     registry = registry if registry is not None else Registry.load()
-    hub = hub if hub is not None else Molhub(registry, fetcher=Fetcher(blobs=BlobStore(home)))
+    if hub is None:
+        # A file can change between the probe and fetch. Keep the consent
+        # boundary at transport too, even if every probe succeeded.
+        hub = Molhub(registry, fetcher=Fetcher(blobs=BlobStore(home)), offline=not args.fetch)
     indexes = ThemolIndexes(registry=registry, hub=hub, home=home)
 
-    absent = indexes.absent()
-    if absent and not args.fetch:
+    if not args.fetch and (absent := indexes.absent()):
         size = indexes.download_size(absent)
         print(
             f"{len(absent)} of the {len(SOURCES)} THEMol indexes this derivation is folded "
-            f"from are not under {home}: {', '.join(absent)}. Fetching them would download "
-            f"{ByteSize(size)} ({size} B), which is not a side effect a script should "
-            "have. Re-run with --fetch to authorise it. Nothing was fetched and nothing "
+            f"from are missing or corrupt under {home}: {', '.join(absent)}. "
+            f"Fetching them would download {ByteSize(size)} ({size} B). "
+            "Re-run with --fetch to authorise it. Nothing was fetched and nothing "
             "was written.",
             file=sys.stderr,
         )
