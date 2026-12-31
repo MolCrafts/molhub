@@ -17,8 +17,8 @@ the same source files used to build the npm package.
 
 ## Family navigation and version comparisons
 
-From a checkout with the SDK built, export the local example registry and run
-the Node CLI. These examples never download an artifact.
+From a checkout with PyYAML available, the SDK built and `molhub-js` on your
+PATH, export the local example registry and run the Node CLI. These examples never download an artifact.
 
 ```bash
 python -c 'import json,yaml; print(json.dumps(yaml.safe_load(open("spec/conformance/vectors/family_versions.yaml"))["registry"]))' > registry.json

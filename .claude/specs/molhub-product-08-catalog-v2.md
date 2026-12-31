@@ -1,6 +1,6 @@
 ---
 slug: molhub-product-08-catalog-v2
-status: proposed
+status: in-progress
 created: 2026-08-09
 chain: molhub-product
 position: 8

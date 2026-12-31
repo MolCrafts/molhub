@@ -20,5 +20,6 @@ of this contract.
 
 The shared cases cover coordinate normalization, digest parsing and hashing,
 the complete cache-relative path, manifest validation, registry resolution and
-search ordering, family navigation and pinned comparisons, and ordered source fallback. Driver discovery and browser/Node
-module boundaries remain language-specific and are covered by their own tests.
+search ordering, family navigation and pinned comparisons, and ordered source
+fallback. Driver discovery and browser/Node module boundaries remain
+language-specific and are covered by their own tests.

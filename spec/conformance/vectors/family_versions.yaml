@@ -18,11 +18,11 @@ registry:
       filename: a.bin
       format: bin
       media_type: application/octet-stream
-      size: 8
+      size: 7
       locators:
       - zenodo://1/a.bin
       - zenodo://2/a.bin
-      digest: null
+      digest: md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   - coordinate: dataset:molcrafts/a-b@z
     kind: dataset
     namespace: molcrafts
@@ -44,7 +44,7 @@ registry:
       locators:
       - zenodo://1/a.bin
       - zenodo://2/a.bin
-      digest: null
+      digest: md5:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
   - coordinate: dataset:molcrafts/a@01
     kind: dataset
     namespace: molcrafts
@@ -799,3 +799,19 @@ cases:
   right: model:molcrafts/a@beta
   expect:
     error: family_mismatch
+- name: changed published evidence on opaque pins
+  action: compare
+  left: a-b@A
+  right: a-b@z
+  expect:
+    left: dataset:molcrafts/a-b@A
+    right: dataset:molcrafts/a-b@z
+    changes:
+    - path: [artifacts, main, size]
+      operation: changed
+      before: 7
+      after: 8
+    - path: [artifacts, main, digest]
+      operation: changed
+      before: md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      after: md5:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
