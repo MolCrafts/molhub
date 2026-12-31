@@ -3,13 +3,18 @@ import type { ArtifactFamily } from "./family.js";
 import type { Registry, SearchQuery } from "./registry.js";
 import type { RegistryEntry } from "./types.js";
 
+type RegistryView = Pick<
+  Registry,
+  "resolve" | "search" | "family" | "families" | "versions" | "compare"
+>;
+
 /** Shared read-only registry operations while a browser or Node snapshot loads. */
 export class Catalog {
-  constructor(
-    protected readonly registry: Promise<
-      Pick<Registry, "resolve" | "search" | "family" | "families" | "versions" | "compare">
-    >,
-  ) {}
+  constructor(private readonly source: Promise<RegistryView> | (() => Promise<RegistryView>)) {}
+
+  protected get registry(): Promise<RegistryView> {
+    return typeof this.source === "function" ? this.source() : this.source;
+  }
 
   async resolve(coordinate: string): Promise<RegistryEntry> {
     return (await this.registry).resolve(coordinate);

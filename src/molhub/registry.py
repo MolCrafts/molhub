@@ -10,18 +10,35 @@ manifests (tests and a local overlay). The project itself ships none.
 
 from __future__ import annotations
 
+import json
 import os
-from collections.abc import Iterable, Iterator
+import re
+from collections.abc import Iterator
+from dataclasses import replace
+from functools import cache
+from itertools import pairwise
 from pathlib import Path
+from typing import Any
+
+import yaml
+from jsonschema import Draft202012Validator
+from jsonschema.protocols import Validator
 
 from molhub.comparison import VersionComparison
 from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.family import ArtifactFamily, UnknownArtifact
 from molhub.manifest import InvalidManifest, Manifest
+from molhub.snapshot_errors import SnapshotError
+from molhub.sources.errors import InvalidLocator
 
 __all__ = ["RegistrySource", "Registry", "UnknownArtifact"]
 
+JSON_LIMIT = 32 * 1024 * 1024
 ENV_VAR = "MOLHUB_REGISTRY"
+
+
+class _DuplicateCoordinate(SnapshotError, InvalidManifest):
+    """A duplicate authored pin violates both manifest and snapshot admission."""
 
 
 class RegistrySource:
@@ -84,54 +101,137 @@ class Registry:
         """The package catalog: every ``MANIFEST`` declared in Python."""
         from molhub.catalog import builtin_manifests
 
-        return cls._from_manifests(builtin_manifests())
-
-    @classmethod
-    def _from_manifests(cls, manifests: Iterable[Manifest]) -> "Registry":
         index = {}
-        for manifest in manifests:
+        for manifest in builtin_manifests():
             pin = manifest.coordinate.canonical
             if pin in index:
                 raise InvalidManifest(f"Registry contains {pin} twice.")
             index[pin] = manifest
-        return cls(index)
+        return cls(
+            {
+                manifest.coordinate.canonical: replace(
+                    manifest, artifacts=dict(sorted(manifest.artifacts.items()))
+                )
+                for manifest in index.values()
+            }
+        )
 
     def snapshot(self) -> dict[str, object]:
-        """JSON-serialisable aggregate for the frontend and other non-Python clients.
+        """Canonical entries-only aggregate for all clients.
 
         Built from :meth:`Manifest.to_entry`. The Web build calls this through
         the Python package — it does not walk a directory of YAML.
         """
         return {
-            "schema_version": 1,
             "entries": [manifest.to_entry() for manifest in self.search()],
         }
 
+    @staticmethod
+    @cache
+    def schema() -> Validator:
+        """The shipped aggregate contract, also used for the status identifier."""
+        path = Path(__file__).with_name("schema") / "registry.schema.yaml"
+        return Draft202012Validator(yaml.safe_load(path.read_text(encoding="utf-8")))
+
     @classmethod
-    def load(cls, source: Registry | RegistrySource | str | Path | None = None) -> "Registry":
-        """Load a registry.
+    def schema_id(cls) -> str:
+        """Informational identifier for the shipped aggregate schema."""
+        schema = cls.schema().schema
+        assert isinstance(schema, dict)
+        return schema["$id"]
 
-        Args:
-            source: An already-built :class:`Registry` (returned as-is), an
-                :class:`RegistrySource`, a directory of extra YAML manifests,
-                or ``None``. ``None`` uses ``$MOLHUB_REGISTRY`` when set,
-                otherwise :meth:`builtin`.
+    @classmethod
+    def from_document(cls, document: dict[str, Any]) -> Registry:
+        """Validate an entries-only aggregate before indexing it."""
+        if not cls.schema().is_valid(document):
+            raise SnapshotError("invalid_registry", "Expected spec/registry.schema.yaml")
+        manifests = {}
+        previous = ""
+        for entry in document["entries"]:
+            key = entry["coordinate"]
+            if key in manifests:
+                raise SnapshotError("duplicate_coordinate", key)
+            roles = [a["role"] for a in entry["artifacts"]]
+            if len(set(roles)) != len(roles):
+                raise SnapshotError("duplicate_role", key)
+            if any(a > b for a, b in pairwise(roles)) or any(
+                not re.fullmatch(r"[A-Za-z0-9._@\u00a0-\ud7ff\ue000-\U0010ffff-]+", role)
+                or role in {".", "..", "__proto__"}
+                for role in roles
+            ):
+                raise SnapshotError("invalid_registry", "Unsafe or unordered role")
+            # Python regex $ also matches before a final LF. The JSON Schema
+            # patterns use ECMAScript anchors and dot excludes all line terminators.
+            if re.search(r"[\r\n\u2028\u2029]", entry["doi"] or ""):
+                raise SnapshotError("invalid_registry", "Invalid DOI")
+            try:
+                manifest = Manifest.from_mapping(entry)
+            except (InvalidManifest, InvalidLocator, ValueError, OverflowError) as exc:
+                raise SnapshotError("invalid_registry") from exc
+            if key <= previous or key != manifest.coordinate.canonical or "\n" in key:
+                raise SnapshotError("invalid_registry", "Inconsistent or unordered coordinate")
+            manifests[key] = manifest
+            previous = key
+        return cls(manifests)
 
-        Returns:
-            The loaded registry; empty when a given source directory is absent.
+    @classmethod
+    def from_bytes(cls, raw: bytes, *, official: bool = False) -> Registry:
+        """Read bounded UTF-8 JSON. Official snapshots must contain entries."""
+        if len(raw) > JSON_LIMIT:
+            raise SnapshotError("registry_too_large")
 
-        Raises:
-            InvalidManifest: If any YAML overlay in *source* is malformed.
-        """
+        def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            fields = dict(pairs)
+            if len(fields) != len(pairs):
+                raise SnapshotError("invalid_registry", "Duplicate JSON key")
+            return fields
+
+        try:
+            registry = cls.from_document(
+                json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
+            )
+        except (ValueError, RecursionError) as exc:
+            raise SnapshotError("invalid_registry") from exc
+        if official and not registry:
+            raise SnapshotError("empty_registry")
+        return registry
+
+    @classmethod
+    def load(
+        cls, source: Registry | RegistrySource | dict[str, Any] | str | Path | None = None
+    ) -> Registry:
+        """Read an aggregate, YAML overlay, or the default selected registry."""
         if isinstance(source, Registry):
             return source
-        if source is None:
-            if not os.environ.get(ENV_VAR):
-                return cls.builtin()
-            source = RegistrySource.resolve()
+        if isinstance(source, dict):
+            return cls.from_document(source)
+        if source is None or (isinstance(source, str) and "://" in source):
+            from molhub.config import config
+            from molhub.snapshots import Snapshots
+
+            return Snapshots(Path(config.home_dir), source).registry
         if not isinstance(source, RegistrySource):
+            path = Path(source).expanduser()
+            if path.is_file() or (path.suffix.lower() == ".json" and not path.is_dir()):
+                try:
+                    with path.open("rb") as stream:
+                        return cls.from_bytes(stream.read(JSON_LIMIT + 1))
+                except OSError as exc:
+                    raise SnapshotError("registry_source_missing", str(path)) from exc
             source = RegistrySource.resolve(source)
-        return cls._from_manifests(Manifest.from_path(path) for path in source.manifest_paths())
+        manifests = {}
+        paths = {}
+        for path in source.manifest_paths():
+            manifest = Manifest.from_path(path)
+            key = manifest.coordinate.canonical
+            if key in paths:
+                raise _DuplicateCoordinate(
+                    "duplicate_coordinate",
+                    f"Registry contains {key} twice in {paths[key]} and {path}",
+                )
+            paths[key] = path
+            manifests[key] = manifest
+        return cls(manifests)
 
     def get(self, coordinate: Coordinate | str) -> Manifest:
         """Return the manifest for *coordinate*.
@@ -196,7 +296,7 @@ class Registry:
         Args:
             kind: Restrict to one artifact kind.
             query: Case-insensitive substring over coordinate, title,
-                description and declared graph-level targets.
+                description, DOI, license, targets, roles and filenames.
         """
         found = [
             manifest

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "@rstest/core";
+import { describe, expect, it, rs } from "@rstest/core";
 import { Locator } from "../src/locator.js";
-import { FigshareSource, ZenodoSource } from "../src/source.js";
+import { FigshareSource, MolhubSource, Sources, ZenodoSource } from "../src/source.js";
 
 const file = {
   key: "ids",
@@ -61,3 +61,21 @@ for (const [Driver, url] of [
     });
   });
 }
+
+it.each([
+  { base: undefined, expected: "https://hub.molcrafts.org/weights" },
+  { base: "", expected: "https://hub.molcrafts.org/weights" },
+  { base: "https://mirror.test", expected: "https://mirror.test/weights" },
+])("selects the default MolHub mirror for %s", async ({ base, expected }) => {
+  rs.stubEnv("MOLHUB_SOURCE_BASE", base);
+  try {
+    const locator = Locator.parse("molhub://weights");
+    const explicit = new Sources([new MolhubSource("https://explicit.test")]);
+    expect((await Sources.defaults().for(locator).resolve(locator))[0]?.url).toBe(expected);
+    expect((await explicit.for(locator).resolve(locator))[0]?.url).toBe(
+      "https://explicit.test/weights",
+    );
+  } finally {
+    rs.unstubAllEnvs();
+  }
+});

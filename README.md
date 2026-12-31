@@ -12,8 +12,8 @@ researchers can use in scripts, notebooks and run records.
 ## Example
 
 An artifact is addressed by its coordinate. Resolution reads the registry and
-uses no network; fetching downloads each file once and returns the cached
-path afterwards; loading returns records made of molpy frames:
+uses no network by default. Fetching downloads each file once and returns the cached
+path afterwards. Loading returns records made of molpy frames:
 
 ```python
 import molhub as mh
@@ -217,6 +217,7 @@ molhub is distributed under the [BSD 3-Clause License](LICENSE).
   - `molhub`: `search`, `versions`, `compare`, `info`, `fetch`, `cache verify`, `cache status`,
     `cache coverage`
   - `molhub-js`, from the TypeScript SDK: `search`, `versions`, `compare`, `info`, `fetch`
+  - Both CLIs support [registry status, update, rollback and offline use](docs/guides/finding-and-fetching.md#registry-snapshots)
 - TypeScript SDK (`@molcrafts/molhub`)
   - Browser entry point: resolve, search, browse families and compare pins
   - Node.js entry point: browser operations and fetch

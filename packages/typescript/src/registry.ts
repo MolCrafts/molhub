@@ -3,11 +3,11 @@ import type { ValidateFunction } from "ajv";
 import { VersionComparison } from "./comparison.js";
 import { Coordinate } from "./coordinate.js";
 import type { ArtifactKind } from "./coordinate.js";
-import { InvalidCoordinate, InvalidLocator, InvalidManifest, UnknownArtifact } from "./errors.js";
+import { Digest } from "./digest.js";
+import { InvalidCoordinate, InvalidManifest, SnapshotError, UnknownArtifact } from "./errors.js";
 import { ArtifactFamily } from "./family.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
-import { Locator } from "./locator.js";
-import { artifactsByRole, compareCodePoints } from "./manifest.js";
+import { ManifestValidator, artifactsByRole, compareCodePoints } from "./manifest.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
 export interface SearchQuery {
@@ -17,13 +17,19 @@ export interface SearchQuery {
 
 const VALIDATE_REGISTRY = validateRegistryDocument as ValidateFunction;
 
+class InvalidRegistry extends InvalidManifest {
+  readonly code = "invalid_registry";
+}
+
 export class Registry {
   readonly entries: readonly RegistryEntry[];
   readonly #byCoordinate: ReadonlyMap<string, RegistryEntry>;
 
   constructor(document: MolhubRegistry) {
     if (!VALIDATE_REGISTRY(document))
-      throw new InvalidManifest("Registry does not match spec/registry.schema.yaml.");
+      throw new InvalidRegistry(
+        "invalid_registry: Registry does not match spec/registry.schema.yaml.",
+      );
     Registry.checkCoordinates(document.entries);
     this.entries = document.entries;
     this.#byCoordinate = new Map(document.entries.map((entry) => [entry.coordinate, entry]));
@@ -40,24 +46,46 @@ export class Registry {
         parsed.name !== entry.name ||
         parsed.version !== entry.version
       ) {
-        throw new InvalidManifest(`Registry entry fields disagree with ${entry.coordinate}.`);
+        throw new SnapshotError(
+          "invalid_registry",
+          `Registry entry fields disagree with ${entry.coordinate}.`,
+        );
       }
       if (seen.has(entry.coordinate))
-        throw new InvalidManifest(`Registry contains ${entry.coordinate} twice.`);
+        throw new SnapshotError(
+          "duplicate_coordinate",
+          `Registry contains ${entry.coordinate} twice.`,
+        );
       if (previous !== undefined && compareCodePoints(previous, entry.coordinate) > 0) {
-        throw new InvalidManifest("Registry entries are not ordered by coordinate.");
+        throw new SnapshotError(
+          "invalid_registry",
+          "Registry entries are not ordered by coordinate.",
+        );
       }
-      artifactsByRole(entry);
-      for (const artifact of entry.artifacts) {
-        for (const text of artifact.locators) {
-          try {
-            Locator.parse(text.trimEnd());
-          } catch (error) {
-            if (!(error instanceof InvalidLocator)) throw error;
-            throw new InvalidManifest(`${entry.coordinate} ${artifact.role}: ${error.message}`);
+      const roles = artifactsByRole(entry);
+      let last = "";
+      for (const artifact of roles.values()) {
+        const role = artifact.role;
+
+        if (
+          compareCodePoints(role, last) < 0 ||
+          !/^[A-Za-z0-9._@\u00a0-\ud7ff\ue000-\u{10ffff}-]+$/u.test(role) ||
+          [".", "..", "__proto__"].includes(role)
+        )
+          throw new SnapshotError("invalid_registry", "Unsafe or unordered role");
+        try {
+          for (const text of artifact.locators) {
+            if (ManifestValidator.locatorIssues(text, "", true).length)
+              throw new SnapshotError("invalid_registry");
           }
+          if (artifact.digest) Digest.parse(artifact.digest);
+        } catch {
+          throw new InvalidRegistry("invalid_registry: Invalid artifact");
         }
+
+        last = role;
       }
+
       seen.add(entry.coordinate);
       previous = entry.coordinate;
     }
@@ -109,12 +137,10 @@ export class Registry {
   }
 
   search(filters: SearchQuery = {}): RegistryEntry[] {
-    const query = filters.query?.trim().toLocaleLowerCase();
+    const query = filters.query?.trim().toLowerCase();
     return this.entries
       .filter((entry) => filters.kind === undefined || entry.kind === filters.kind)
-      .filter((entry) => !query || searchable(entry).includes(query))
-      .slice()
-      .sort((left, right) => compareCodePoints(left.coordinate, right.coordinate));
+      .filter((entry) => !query || searchable(entry).includes(query));
   }
 }
 
@@ -124,9 +150,11 @@ function searchable(entry: RegistryEntry): string {
     entry.title,
     entry.description ?? "",
     entry.license ?? "",
+    entry.doi ?? "",
     ...entry.targets.graph_level,
     ...entry.targets.atom_level,
+    ...entry.artifacts.flatMap((artifact) => [artifact.role, artifact.filename]),
   ]
     .join("\n")
-    .toLocaleLowerCase();
+    .toLowerCase();
 }

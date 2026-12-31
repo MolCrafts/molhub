@@ -926,6 +926,31 @@ def test_project_edit_errors(verb, monkeypatch):
     assert result.stderr.strip() == "project_missing"
 
 
+class TestRegistryCommands:
+    def test_remote_status_and_offline_lookup(self):
+        url = "https://fixture.test/registry"
+        result = runner.invoke(app, ["registry", "status", "--registry", url])
+        assert result.exit_code == 0
+        assert '"entry_count": null' in result.stdout
+        for args in (["--offline", "search"], ["search", "--offline"]):
+            result = runner.invoke(app, [*args, "--registry", url])
+            assert result.exit_code == 1 and "offline_registry" in result.output
+
+    def test_invalid_pin(self):
+        result = runner.invoke(app, ["registry", "update", "--revision", "../bad"])
+        assert result.exit_code == 1 and "invalid_revision" in result.output
+
+    @pytest.mark.parametrize("flags", [[], ["--files"], ["--offline"], ["--files", "--offline"]])
+    def test_info_errors(self, idx, flags):
+        for name in ("missing", "missing@v1"):
+            result = runner.invoke(app, ["info", name, *flags, *idx])
+            assert result.exit_code == 1
+            assert "unknown_artifact" in result.output
+            assert "source=explicit" in result.output and "revision=" in result.output
+        result = runner.invoke(app, ["info", "bad@@v1", *flags, *idx])
+        assert result.exit_code == 1 and "invalid_coordinate" in result.output
+
+
 class TestFamilyCommands:
     def test_navigation_text(self, monkeypatch):
         hub = Mock()
@@ -934,7 +959,7 @@ class TestFamilyCommands:
             basis="numeric",
             versions=[Mock(label="v2", coordinate="dataset:molcrafts/qm9@v2", superseded=False)],
         )
-        monkeypatch.setattr("molhub.cli._hub", lambda registry: hub)
+        monkeypatch.setattr("molhub.cli._hub", lambda ctx, registry, *, offline: hub)
         result = runner.invoke(app, ["versions", "dataset:molcrafts/qm9"])
         hub.registry.family.assert_called_once_with("dataset:molcrafts/qm9")
         assert result.exit_code == 0

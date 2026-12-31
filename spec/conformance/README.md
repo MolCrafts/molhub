@@ -31,6 +31,17 @@ The `authored.yaml` cases carry raw YAML strings so the client loader sees
 the original scalar spellings. Successful authored cases pin all projected
 artifacts, including byte counts, role names and ordered sources.
 
+Registry lifecycle failures use the stable codes under `failures` in
+`registry-snapshots.yaml`. The key names the triggering condition and the
+value is the SDK error code printed on CLI stderr. Aggregate mutations in
+`cases` use the same codes and reuse `duplicate_role`. The regression checks
+the shared states, HTTP transcript and retained revision across both clients.
+
+`http-locators.yaml` applies each URL to both an authored artifact and a registry
+entry. Cases without an error must preserve the URL. Invalid cases must fail
+manifest validation and report `invalid_registry` for the aggregate.
+
+
 Project intent uses `invalid_project` for syntax and shape, then
 `invalid_coordinate`, `duplicate_coordinate`, `duplicate_role` and
 `entry_missing` for pin and edit errors. Registry validation reports

@@ -1,6 +1,9 @@
 # Finding and fetching
 
-Resolution and search are offline when using the built-in Python catalog.
+Resolution and search are offline with a local catalog. Search includes roles
+and filenames as well as coordinates, titles, descriptions, license, DOI and
+targets. For example, `molhub search uncharacterized.txt` finds the bundled QM9
+dataset by filename.
 
 <!-- test: exec -->
 ```python
@@ -21,8 +24,84 @@ molhub info dataset:molcrafts/polymer-tg@v7
 molhub fetch polymer-tg@v7 --into ./data
 ```
 
-In Python, call `hub.fetch(coordinate, roles=["main"])`. In Node, pass an explicit registry snapshot
-to `Molhub` and call its asynchronous `fetch` method.
+In Python, call `hub.fetch(coordinate, roles=["main"])`. In Node, call
+`await hub.fetch(coordinate, {roles: ["main"]})`.
+
+## Registry snapshots
+
+Python and Node share `$MOLHUB_HOME/registry` on a POSIX filesystem with hard
+links, symbolic links and atomic rename. The default home is `~/.cache/molhub`.
+Both CLIs print registry status as JSON. These commands need no server.
+
+```bash
+molhub registry status
+molhub-js registry status --offline
+molhub info qm9@v2 --files --offline
+```
+
+The clients select the first configured input in this order.
+
+1. SDK registry argument or `--registry` (aggregate JSON path or URL, SDK
+   document, or a Python YAML directory).
+2. `MOLHUB_REGISTRY`, then `MOLHUB_REGISTRY_JSON`, then `MOLHUB_REGISTRY_URL`.
+3. The active official snapshot, then the bundled catalog if none is active.
+
+An explicit URL loads on first lookup. Ordinary status never requests it.
+A missing JSON file or broken snapshot fails explicitly. Python treats an
+absent YAML directory as empty. Set `MOLHUB_OFFLINE=1` or pass `--offline` to
+forbid requests. Cached files still work. A miss gives `offline_artifact`,
+a remote registry gives `offline_registry`, and an absent coordinate gives
+`unknown_artifact`. Human-readable errors include the selected source and
+revision. After a rollback, `add` or `remove` can report a missing pin that
+would remain in the project. The failed edit leaves `molhub.toml` unchanged.
+`compare --json` reports only the error code on stderr.
+
+Use a pinned coordinate with `info --files` for a manifest
+report without downloading the dataset.
+
+Configure `MOLHUB_REGISTRY_ORIGIN` with the base URL of your trusted
+distribution. There is no production default. With that variable set, either
+CLI can check or update. Save the known good revision before changing it.
+
+```bash
+molhub registry update
+good=$(molhub registry status | python -c 'import json,sys; print(json.load(sys.stdin)["revision"])')
+molhub-js registry status --check
+molhub-js registry update --revision "$good"
+molhub registry rollback "$good" --offline
+```
+
+`--check` reads only `/v1/SOURCE_REVISION`. A pin skips that alias. Updates
+match the full lowercase 40-hex commit against `/snapshots/<commit>/SOURCE_REVISION`
+and validate the neighboring `registry.json`. This trusts the origin's declaration.
+Only HTTPS with same-origin redirects is accepted, except loopback HTTP for tests.
+Each GET has one 30-second deadline covering redirects, body reads and one
+retry for transient connection or HTTP failures. Serve identity encoding.
+Compressed responses fail with `registry_http_error`, even if the decoded JSON
+looks complete. Revision text is limited to 128 bytes and JSON to 32 MiB.
+After a pin, ordinary update saves the alias ETag or Last-Modified for the
+next conditional check even when the revision stays the same.
+Entries and roles must be ordered and unique. Roles are cache segments using
+ASCII letters, digits, `._@-` and Unicode characters from U+00A0 onward, excluding `.`, `..` and `__proto__`.
+
+Status reports source, revision, entry count, schema identifier, fetch time,
+JSON ETag and, on check, current revision and whether it differs. Unknowns are
+null. Updates and rollbacks return the selected status. Explicit inputs still
+win. A client keeps its first selection until it updates or rolls back.
+Construct another client to see another process's changes.
+
+If the alias is wrong, roll back locally to a retained revision or pin a known
+good commit. Restore the server alias only after checking both immutable files.
+All committed revisions are retained. An identical pin can reuse its stored
+generation. A failed publication leaves the active revision unchanged.
+Interrupted staging files are ignored.
+For a damaged cache, roll back before updating or use a fresh home to start
+from the bundle. Artifact files remain separate under `files/`. Both clients use
+`MOLHUB_SOURCE_BASE` for the default `molhub://` artifact mirror. An unset or empty value selects
+`https://hub.molcrafts.org`. An explicit
+source driver overrides that choice. A failed transfer cannot become an
+offline hit. A duplicate coordinate in a Python YAML directory reports
+`duplicate_coordinate` and both file paths.
 
 ## What is in there, before you read it
 

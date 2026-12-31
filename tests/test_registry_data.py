@@ -43,7 +43,8 @@ class TestBuiltinCatalogIsUsable:
     def test_snapshot_lists_every_catalog_entry(self):
         registry = Registry.builtin()
         document = snapshot()
-        assert document["schema_version"] == 1
+        assert set(document) == {"entries"}
+        assert Molhub(document).registry.snapshot() == document
         assert len(document["entries"]) == len(registry)
 
     def test_artifacts_api_returns_the_python_catalog(self):

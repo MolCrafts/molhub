@@ -48,6 +48,7 @@ from molhub.manifest import Artifact, Manifest
 from molhub.molhub import Molhub
 from molhub.project import ProjectError, ProjectFile, ProjectManifest
 from molhub.registry import Registry, UnknownArtifact
+from molhub.snapshot_errors import SnapshotError
 
 __all__ = [
     "__version__",
@@ -71,6 +72,7 @@ __all__ = [
     "UnsupportedRecordError",
     "InvalidCoordinate",
     "UnknownArtifact",
+    "SnapshotError",
     "Artifact",
     "Manifest",
     "ProjectError",
@@ -122,5 +124,5 @@ def artifacts(name: str | None = None) -> dict[str, Artifact] | dict[str, dict[s
 
 
 def snapshot() -> dict[str, object]:
-    """Aggregate registry document for the Web build and other non-Python clients."""
+    """Canonical entries-only registry accepted by Python, Node and the browser."""
     return Registry.builtin().snapshot()

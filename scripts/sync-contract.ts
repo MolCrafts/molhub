@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
@@ -83,6 +84,7 @@ function typescriptValidator(source: string, sourceName: string): string {
 
 const outputs = [
   { path: pythonPath, contents: manifestSource },
+  { path: path.join(path.dirname(pythonPath), "registry.schema.yaml"), contents: registrySource },
   {
     path: typescriptManifestPath,
     contents: typescriptBundle(manifestSource, "manifest.schema.yaml", "MANIFEST_SCHEMA"),
@@ -122,3 +124,10 @@ if (check) {
   for (const output of outputs) await writeFile(output.path, output.contents, "utf8");
   process.stdout.write("Updated Python and TypeScript contract bundles.\n");
 }
+
+// Keep all artifact metadata in the Node fallback synchronized with Python.
+execFileSync(
+  "uv",
+  ["run", "--no-sync", "python", "scripts/sync-bundled-registry.py", ...(check ? ["--check"] : [])],
+  { cwd: root, stdio: "inherit" },
+);

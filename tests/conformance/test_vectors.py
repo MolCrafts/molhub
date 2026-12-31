@@ -16,6 +16,7 @@ from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.manifest import InvalidManifest, Manifest
 from molhub.project import ProjectError, ProjectManifest
 from molhub.registry import Registry, UnknownArtifact
+from molhub.snapshot_errors import SnapshotError
 from molhub.sources import (
     AllLocatorsFailed,
     BadStatus,
@@ -37,7 +38,9 @@ def _document(name: str) -> dict[str, Any]:
 
 def _cases(name: str) -> list[pytest.param]:
     cases = _document(name)["cases"]
-    return [pytest.param(case, id=f"{name}:{case['name']}") for case in cases]
+    return [
+        pytest.param({**case, "vector_file": name}, id=f"{name}:{case['name']}") for case in cases
+    ]
 
 
 @pytest.mark.parametrize("case", _cases("coordinate.yaml"))
@@ -128,11 +131,7 @@ def test_registry_vectors(case: dict[str, Any]) -> None:
 
 def _registry(name: str) -> Registry:
     source = _document(name)
-    manifests = {
-        entry["coordinate"]: Manifest.from_mapping(Manifest.authored_fields(entry))
-        for entry in source["registry"]["entries"]
-    }
-    return Registry(manifests)
+    return Registry.from_document(source["registry"])
 
 
 @pytest.mark.parametrize("case", _cases("family_versions.yaml"))
@@ -200,6 +199,8 @@ def test_fallback_vectors(case: dict[str, Any], tmp_path: Path) -> None:
         with pytest.raises(AllLocatorsFailed) as failure:
             fetcher.fetch(case["locators"], key, digest=case.get("digest"), size=case.get("size"))
         assert [url for url, _ in failure.value.reasons] == case["locators"]
+        with pytest.raises(SnapshotError, match="offline_artifact"):
+            fetcher.fetch(case["locators"], key, offline=True)
     else:
         result = fetcher.fetch(
             case["locators"], key, digest=case.get("digest"), size=case.get("size")
@@ -216,7 +217,28 @@ def test_fallback_vectors(case: dict[str, Any], tmp_path: Path) -> None:
     assert len(files) == expected["files_written"]
 
 
-def test_every_vector_case_is_collected(request: pytest.FixtureRequest) -> None:
+PINNED_COUNTS = {
+    "authored.yaml": 31,
+    "family_versions.yaml": 31,
+    "coordinate.yaml": 6,
+    "digest.yaml": 4,
+    "cache_layout.yaml": 4,
+    "manifest.yaml": 15,
+    "registry.yaml": 5,
+    "project_intent.yaml": 39,
+    "registry-snapshots.yaml": 25,
+    "http-locators.yaml": 32,
+    "fallback.yaml": 16,
+}
+
+
+def _check_coverage(file, corpus, registered):
+    assert len(corpus) == PINNED_COUNTS[file]
+    assert len(set(corpus)) == len(corpus)
+    assert registered == corpus
+
+
+def test_every_vector_case_is_collected(request) -> None:
     required = json.loads((VECTOR_ROOT.parent / "required-cases.json").read_text())
     expected = [
         f"{path.name}:{case['name']}"
@@ -230,12 +252,99 @@ def test_every_vector_case_is_collected(request: pytest.FixtureRequest) -> None:
     ]
     assert set(required) <= set(expected)
     assert sorted(collected) == sorted(expected)
+    names = {path.name for path in VECTOR_ROOT.glob("*.yaml")}
+    assert names == set(PINNED_COUNTS)
+    registered = {}
+    for item in request.session.items:
+        if item.path != Path(__file__) or not hasattr(item, "callspec"):
+            continue
+        case = item.callspec.params.get("case")
+        if case:
+            registered.setdefault(case["vector_file"], []).append(case["name"])
+    assert set(registered) == names
+    for name in names:
+        _check_coverage(name, [case["name"] for case in _document(name)["cases"]], registered[name])
+
+
+def test_coverage_refuses_deleted_and_unregistered_cases():
+    file = "coordinate.yaml"
+    corpus = [case["name"] for case in _document(file)["cases"]]
+    with pytest.raises(AssertionError):
+        _check_coverage(file, corpus[1:], corpus[1:])
+    with pytest.raises(AssertionError):
+        _check_coverage(file, corpus, corpus[1:])
 
 
 def test_runner_rejects_an_intentionally_wrong_expectation() -> None:
     coordinate = Coordinate.parse("qm9@v2")
     with pytest.raises(AssertionError):
         assert coordinate.canonical == "dataset:molcrafts/qm9@wrong"
+
+
+@pytest.mark.parametrize("case", _cases("registry-snapshots.yaml"))
+def test_snapshot_vectors(case):
+    document = _document("registry.yaml")["registry"]
+    entries = document["entries"]
+    artifacts = entries[0]["artifacts"]
+    match case["name"]:
+        case "baseline":
+            assert [m.coordinate.canonical for m in Registry.from_document(document)] == list(
+                _document("registry-snapshots.yaml")["roles"]
+            )[:2]
+            return
+        case "inconsistent":
+            entries[0]["version"] = "3"
+        case "unordered":
+            entries.reverse()
+        case "duplicate":
+            entries.append(entries[0])
+        case "duplicate_role":
+            artifacts.append(artifacts[0])
+        case "unordered_roles":
+            artifacts.append(dict(artifacts[0], role="a"))
+        case "unsafe_role":
+            artifacts[0]["role"] = "../escape"
+        case "bad_locator":
+            artifacts[0]["locators"] = ["mock:// "]
+        case "bad_digest":
+            artifacts[0]["digest"] = "md5:1"
+        case "extra_field":
+            document["unknown"] = True
+        case _:
+            if not ("entry" in case or "artifact" in case):
+                pytest.fail(str(case))
+            entries[0].update(case.get("entry", {}))
+            artifacts[0].update(case.get("artifact", {}))
+            if "error" not in case:
+                manifest = Registry.from_document(document).get("qm9@v2")
+                assert [str(x) for x in manifest.artifact("main").locators] == case["artifact"][
+                    "locators"
+                ]
+                return
+    with pytest.raises(SnapshotError) as failure:
+        Registry.from_document(document)
+    assert failure.value.code == case["error"]
+
+
+@pytest.mark.parametrize("case", _cases("http-locators.yaml"))
+def test_http_locator_admission(case):
+    authored = _document("manifest.yaml")["cases"][0]["document"]
+    aggregate = _document("registry.yaml")["registry"]
+    entry = aggregate["entries"][0]
+    for record in (authored, entry):
+        record["artifacts"][0]["locators"] = [case["url"]]
+    if "error" in case:
+        with pytest.raises(InvalidManifest):
+            Manifest.from_mapping(authored)
+        with pytest.raises(SnapshotError) as failure:
+            Registry.from_document(aggregate)
+        assert failure.value.code == case["error"]
+    else:
+        for manifest in (
+            Manifest.from_mapping(authored),
+            Registry.from_document(aggregate).get("qm9@v2"),
+        ):
+            assert str(manifest.artifact("main").locators[0]) == case["url"]
 
 
 @pytest.mark.parametrize("case", _cases("project_intent.yaml"))

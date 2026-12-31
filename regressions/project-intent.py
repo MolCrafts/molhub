@@ -267,6 +267,10 @@ def workflow(root: Path, command: list[str], source: str) -> None:
         else:
             data = path.read_text().replace("v2", "2025-02-29")
             data = data.replace('"role": "main"', '"role": "café"')
+            # The new label sorts before "exclude" in the canonical aggregate.
+            snapshot = json.loads(data)
+            snapshot["entries"][0]["artifacts"].sort(key=lambda item: item["role"])
+            data = json.dumps(snapshot)
         path.write_bytes(data.encode())
         run("add", "qm9@2025-02-29", catalog=catalog)
         assert doc.read_bytes() == QM9.replace(b"v2", b"2025-02-29").replace(

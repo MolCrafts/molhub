@@ -48,11 +48,15 @@ one spelling of one fact.
 from __future__ import annotations
 
 import json
+import os
+import shutil
 from dataclasses import asdict
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Annotated, Optional
 
 import typer
+from typer.core import TyperGroup
 
 from molhub.comparison import FamilyMismatch
 from molhub.config import config
@@ -61,13 +65,40 @@ from molhub.coordinate import InvalidCoordinate
 from molhub.loader import AmbiguousRevision, SplitTableUnavailable
 from molhub.loader.builder import DatasetBuilder
 from molhub.loader.info import ByteSize, DatasetInfo
-from molhub.manifest import InvalidManifest, Manifest
+from molhub.loader.naming import DatasetName
+from molhub.manifest import InvalidManifest
 from molhub.molhub import Molhub
 from molhub.project import ProjectError, ProjectFile, ProjectManifest
-from molhub.registry import Registry, UnknownArtifact
+from molhub.registry import UnknownArtifact
+from molhub.snapshot_errors import SnapshotError
 from molhub.sources import BlobStore, Digest, Fetcher, SourceError
 
+
+class _Commands(TyperGroup):
+    """Normalize lifecycle failures at the CLI boundary."""
+
+    def invoke(self, ctx):
+        try:
+            return super().invoke(ctx)
+        except (
+            SnapshotError,
+            UnknownArtifact,
+            InvalidManifest,
+            InvalidCoordinate,
+            AmbiguousRevision,
+        ) as exc:
+            if isinstance(exc, (SnapshotError, UnknownArtifact)):
+                typer.echo(str(exc), err=True)
+            else:
+                code = (
+                    "invalid_manifest" if isinstance(exc, InvalidManifest) else "invalid_coordinate"
+                )
+                typer.echo(f"{code}: {exc}", err=True)
+            raise typer.Exit(1) from exc
+
+
 app = typer.Typer(
+    cls=_Commands,
     name="molhub",
     help="Fetch molecular datasets, models, and plugins by coordinate.",
     no_args_is_help=True,
@@ -77,8 +108,8 @@ cache_app = typer.Typer(name="cache", help="Inspect the local cache, keyed by co
 app.add_typer(cache_app)
 
 _RegistryOption = Annotated[
-    Optional[Path],
-    typer.Option("--registry", help="Registry directory to read. Defaults to $MOLHUB_REGISTRY."),
+    Optional[str],
+    typer.Option("--registry", help="YAML directory, JSON path or explicit aggregate URL."),
 ]
 _HomeOption = Annotated[
     Optional[Path],
@@ -107,7 +138,9 @@ def init() -> None:
 
 @app.command()
 def add(
+    ctx: typer.Context,
     coordinate: str,
+    offline: _Offline = False,
     role: Annotated[
         Optional[list[str]],
         typer.Option("--role", help="Repeat for each role. Defaults to all current roles."),
@@ -115,19 +148,22 @@ def add(
     registry: _RegistryOption = None,
 ) -> None:
     """Add a pinned coordinate to molhub.toml without fetching files."""
-    _edit_project(coordinate, registry, roles=role or None)
+    _edit_project(coordinate, registry, offline=offline or ctx.obj, roles=role or None)
 
 
 @app.command()
-def remove(coordinate: str, registry: _RegistryOption = None) -> None:
+def remove(
+    ctx: typer.Context, coordinate: str, offline: _Offline = False, registry: _RegistryOption = None
+) -> None:
     """Remove one pinned coordinate from molhub.toml."""
-    _edit_project(coordinate, registry, remove_pin=True)
+    _edit_project(coordinate, registry, offline=offline or ctx.obj, remove_pin=True)
 
 
 def _edit_project(
     coordinate: str,
-    registry: Path | None,
+    registry: str | None,
     *,
+    offline: bool = False,
     roles: list[str] | None = None,
     remove_pin: bool = False,
 ) -> None:
@@ -136,22 +172,19 @@ def _edit_project(
         original = project.read()
         intent = ProjectManifest.parse(original)
         edited = intent.remove(coordinate) if remove_pin else intent.add(coordinate, roles)
-        catalog = None
+        hub = None
 
         def lookup(pin: str):
-            nonlocal catalog
-            if catalog is None:
-                catalog = Registry.load(registry)
-            try:
-                return catalog.get(pin).artifacts.keys()
-            except UnknownArtifact:
-                return None
+            nonlocal hub
+            if hub is None:
+                hub = Molhub(registry, offline=offline)
+            return hub.resolve(pin).artifacts.keys()
 
         project.write(edited.resolve(lookup), original)
     except ProjectError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
-    except (InvalidManifest, OSError, UnicodeError, SourceError) as error:
+    except (SnapshotError, InvalidManifest, OSError, UnicodeError, SourceError) as error:
         typer.echo(f"project_io_error: {error}", err=True)
         raise typer.Exit(1) from error
 
@@ -165,23 +198,67 @@ def _apply_home(home: Path | None) -> Path | None:
     return path
 
 
-def _hub(registry: Path | None, *, blobs: BlobStore | None = None) -> Molhub:
-    """Build a hub, turning a broken registry into a clean error rather than a traceback."""
-    try:
-        if blobs is None:
-            return Molhub(registry)
-        return Molhub(registry, fetcher=Fetcher(blobs=blobs))
-    except InvalidManifest as error:
-        raise typer.BadParameter(str(error)) from error
+_Offline = Annotated[bool, typer.Option("--offline", help="Forbid registry and artifact requests.")]
+registry_app = typer.Typer(name="registry", help="Manage the shared official registry snapshot.")
+app.add_typer(registry_app)
 
 
-def _resolve(hub: Molhub, coordinate: str) -> Manifest:
-    """Resolve, mapping the two user-facing failures onto exit code 1."""
-    try:
-        return hub.resolve(coordinate)
-    except (InvalidCoordinate, UnknownArtifact) as error:
-        typer.secho(str(error), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from error
+@app.callback()
+def main(ctx: typer.Context, offline: _Offline = False):
+    """Resolve and fetch artifacts or explicitly update the local registry."""
+    ctx.obj = offline
+
+
+def _hub(
+    ctx: typer.Context, registry: str | None, *, offline: bool = False, home: Path | None = None
+) -> Molhub:
+    """Combine global and per-command offline flags."""
+    return Molhub(
+        registry,
+        offline=offline or ctx.obj,
+        fetcher=Fetcher(blobs=BlobStore(home)) if home is not None else None,
+    )
+
+
+@registry_app.command("status")
+def registry_status(
+    ctx: typer.Context,
+    check: bool = False,
+    registry: _RegistryOption = None,
+    home: _HomeOption = None,
+    offline: _Offline = False,
+):
+    """Show local selection as JSON. --check queries the official current revision."""
+    _apply_home(home)
+    typer.echo(json.dumps(_hub(ctx, registry, offline=offline).snapshots.status(check=check)))
+
+
+@registry_app.command("update")
+def registry_update(
+    ctx: typer.Context,
+    revision: Optional[str] = None,
+    registry: _RegistryOption = None,
+    home: _HomeOption = None,
+    offline: _Offline = False,
+):
+    """Update from MOLHUB_REGISTRY_ORIGIN or pin a full commit with --revision.
+
+    The server must return identity encoding. Transient failures retry once."""
+    _apply_home(home)
+    typer.echo(json.dumps(_hub(ctx, registry, offline=offline).snapshots.update(revision)))
+
+
+@registry_app.command("rollback")
+def registry_rollback(
+    ctx: typer.Context,
+    revision: str,
+    registry: _RegistryOption = None,
+    home: _HomeOption = None,
+    offline: _Offline = False,
+):
+    """Restore a committed revision locally, even offline."""
+    _apply_home(home)
+    typer.echo(json.dumps(_hub(ctx, registry, offline=offline).snapshots.rollback(revision)))
 
 
 def _describe(hub: Molhub, name: str, home: Path | None) -> DatasetInfo:
@@ -210,8 +287,7 @@ def _describe(hub: Molhub, name: str, home: Path | None) -> DatasetInfo:
         The description — content only, and never a file role.
 
     Raises:
-        typer.Exit: With code 1 when the name is malformed, is not declared,
-            declares versions that do not order, takes its splits from a
+        typer.Exit: With code 1 when the dataset takes its splits from a
             derivation this machine has not built, has one that does not verify,
             or — for a dataset whose class owns its splits, and whose counts are
             therefore its own — cannot be read. Each of those is something the
@@ -225,28 +301,25 @@ def _describe(hub: Molhub, name: str, home: Path | None) -> DatasetInfo:
             home=home,
         )
         return builder.info
-    except (
-        InvalidCoordinate,
-        UnknownArtifact,
-        AmbiguousRevision,
-        SplitTableUnavailable,
-        ConveyorError,
-        SourceError,
-    ) as error:
+    except (SplitTableUnavailable, ConveyorError, SourceError) as error:
         typer.secho(str(error), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from error
 
 
 @app.command()
 def search(
+    ctx: typer.Context,
     query: Annotated[Optional[str], typer.Argument(help="Substring to look for.")] = None,
     kind: Annotated[
         Optional[str], typer.Option("--kind", help="dataset, model, or plugin.")
     ] = None,
     registry: _RegistryOption = None,
+    offline: _Offline = False,
+    home: _HomeOption = None,
 ) -> None:
     """List artifacts matching QUERY."""
-    matches = _hub(registry).search(kind=kind, query=query)
+    _apply_home(home)
+    matches = _hub(ctx, registry, offline=offline).search(kind=kind, query=query)
     if not matches:
         typer.secho("No artifacts matched.", fg=typer.colors.YELLOW, err=True)
         raise typer.Exit(code=1)
@@ -262,20 +335,30 @@ _JsonOption = Annotated[bool, typer.Option("--json", help="Emit structured JSON.
 
 
 def _catalog_error(
-    error: InvalidCoordinate | UnknownArtifact | FamilyMismatch, structured: bool
+    error: InvalidCoordinate | UnknownArtifact | FamilyMismatch, structured: bool, hub: Molhub
 ) -> typer.Exit:
-    typer.echo(json.dumps({"error": error.code}) if structured else str(error), err=True)
+    if structured:
+        message = json.dumps({"error": error.code})
+    elif isinstance(error, UnknownArtifact):
+        status = hub.snapshots.status()
+        message = f"{error.code}: {error} source={status['source']} revision={status['revision']}"
+    else:
+        message = str(error)
+    typer.echo(message, err=True)
     return typer.Exit(code=1)
 
 
 @app.command()
 def versions(
+    ctx: typer.Context,
+    offline: _Offline = False,
     family: Annotated[Optional[str], typer.Argument(help="Full kind:namespace/name.")] = None,
     registry: _RegistryOption = None,
     structured: _JsonOption = False,
 ) -> None:
     """List family heads or all pins for KIND:NAMESPACE/NAME without downloading."""
-    catalog = _hub(registry).registry
+    hub = _hub(ctx, registry, offline=offline)
+    catalog = hub.registry
     try:
         if family is None:
             groups = catalog.families()
@@ -287,7 +370,7 @@ def versions(
             return
         result = catalog.family(family)
     except (InvalidCoordinate, UnknownArtifact) as error:
-        raise _catalog_error(error, structured) from error
+        raise _catalog_error(error, structured, hub) from error
     if structured:
         typer.echo(json.dumps(asdict(result) if result else None))
     elif result is None:
@@ -306,13 +389,19 @@ def versions(
 
 @app.command()
 def compare(
-    left: str, right: str, registry: _RegistryOption = None, structured: _JsonOption = False
+    ctx: typer.Context,
+    left: str,
+    right: str,
+    offline: _Offline = False,
+    registry: _RegistryOption = None,
+    structured: _JsonOption = False,
 ) -> None:
     """Compare two pinned coordinates in one family without downloading files."""
+    hub = _hub(ctx, registry, offline=offline)
     try:
-        diff = _hub(registry).registry.compare(left, right)
+        diff = hub.registry.compare(left, right)
     except (InvalidCoordinate, UnknownArtifact, FamilyMismatch) as error:
-        raise _catalog_error(error, structured) from error
+        raise _catalog_error(error, structured, hub) from error
     if structured:
         typer.echo(json.dumps(asdict(diff)))
         return
@@ -326,6 +415,7 @@ def compare(
 
 @app.command()
 def info(
+    ctx: typer.Context,
     name: Annotated[
         str,
         typer.Argument(
@@ -337,39 +427,67 @@ def info(
         typer.Option("--files", help="Also list the artifact's roles, digests and locators."),
     ] = False,
     registry: _RegistryOption = None,
+    offline: _Offline = False,
     home: _HomeOption = None,
 ) -> None:
     """Show what NAME contains — and, with --files, which files carry it.
 
+    With a pinned coordinate and --files, read just the manifest.
     Describing some datasets downloads them: where no split table is published,
     the split counts are the dataset's own and reading them is the only way to
     have them. The byte total is printed to stderr before that happens.
     """
     home = _apply_home(home)
-    hub = _hub(registry)
-    described = _describe(hub, name, home)
-    manifest = _resolve(hub, described.coordinate.canonical)
-
-    typer.echo(described.coordinate.canonical)
-    typer.echo(f"  title      {manifest.title}")
-    if described.description:
-        typer.echo(f"  about      {described.description}")
-    if described.license:
-        typer.echo(f"  license    {described.license}")
-    if described.citation:
-        typer.echo(f"  doi        {described.citation}")
-    typer.echo(f"  record     {described.record_type}")
-    typer.echo(f"  download   {ByteSize(described.download_size)} ({described.download_size} B)")
-    for feature in described.features:
-        units = f"  {feature.units}" if feature.units else ""
-        typer.echo(f"  feature    {feature.name}  [{feature.level}]{units}")
-    for split in described.splits:
+    hub = _hub(ctx, registry, offline=offline)
+    described = None
+    try:
+        if hub.offline or name.strip().startswith(("model:", "plugin:")) or (files and "@" in name):
+            key = name if "@" in name or ":" in name else DatasetName(name).resolve(hub.registry)
+        else:
+            described = _describe(hub, name, home)
+            key = described.coordinate
+        manifest = hub.registry.get(key)
+    except UnknownArtifact as exc:
+        raise _catalog_error(exc, False, hub) from exc
+    if described is None:
+        typer.echo(manifest.coordinate.canonical)
+        typer.echo(f"  title      {manifest.title}")
+        for label, value in (
+            ("about", manifest.description),
+            ("license", manifest.license),
+            ("doi", manifest.doi),
+        ):
+            if value:
+                typer.echo(f"  {label:<10} {value}")
+        for level, features in (
+            ("graph", manifest.targets.graph_level),
+            ("atom", manifest.targets.atom_level),
+        ):
+            for feature in features:
+                typer.echo(f"  feature    {feature}  [{level}]")
+    else:
+        typer.echo(described.coordinate.canonical)
+        typer.echo(f"  title      {manifest.title}")
+        if described.description:
+            typer.echo(f"  about      {described.description}")
+        if described.license:
+            typer.echo(f"  license    {described.license}")
+        if described.citation:
+            typer.echo(f"  doi        {described.citation}")
+        typer.echo(f"  record     {described.record_type}")
         typer.echo(
-            f"  split      {split.name}  {split.num_examples} "
-            f"{_plural(split.num_examples, 'record', 'records')}"
+            f"  download   {ByteSize(described.download_size)} ({described.download_size} B)"
         )
-    if described.splits:
-        typer.echo(f"  splits from {described.splits[0].provenance}")
+        for feature in described.features:
+            units = f"  {feature.units}" if feature.units else ""
+            typer.echo(f"  feature    {feature.name}  [{feature.level}]{units}")
+        for split in described.splits:
+            typer.echo(
+                f"  split      {split.name}  {split.num_examples} "
+                f"{_plural(split.num_examples, 'record', 'records')}"
+            )
+        if described.splits:
+            typer.echo(f"  splits from {described.splits[0].provenance}")
     if not files:
         return
     for role, artifact in manifest.artifacts.items():
@@ -383,35 +501,54 @@ def info(
 
 @app.command()
 def fetch(
+    ctx: typer.Context,
     coordinate: Annotated[str, typer.Argument(help="Full or shorthand coordinate.")],
     into: Annotated[
         Optional[Path], typer.Option("--into", help="Also copy the files into this directory.")
     ] = None,
     registry: _RegistryOption = None,
+    offline: _Offline = False,
     home: _HomeOption = None,
 ) -> None:
     """Download COORDINATE's files, checking any published size and digest."""
     home = _apply_home(home)
-    hub = _hub(registry, blobs=BlobStore(home) if home is not None else None)
-    manifest = _resolve(hub, coordinate)
+    hub = _hub(ctx, registry, offline=offline, home=home)
+    manifest = hub.resolve(coordinate)
     try:
         paths = hub.fetch(manifest.coordinate)
     except SourceError as error:
-        typer.secho(str(error), fg=typer.colors.RED, err=True)
+        typer.secho(f"all_locators_failed: {error}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from error
 
     for role, path in paths.items():
         destination = path
         if into is not None:
             into.mkdir(parents=True, exist_ok=True)
-            destination = into / manifest.artifact(role).filename
-            destination.write_bytes(path.read_bytes())
+            filename = manifest.artifact(role).filename
+            if (
+                filename in {"", ".", ".."}
+                or "/" in filename
+                or "\\" in filename
+                or "\0" in filename
+            ):
+                raise SnapshotError("invalid_registry", "Unsafe filename")
+            destination = into / filename
+            with NamedTemporaryFile(dir=into, delete=False) as tmp:
+                try:
+                    with path.open("rb") as source:
+                        shutil.copyfileobj(source, tmp)
+                    tmp.flush()
+                    os.replace(tmp.name, destination)
+                finally:
+                    Path(tmp.name).unlink(missing_ok=True)
         typer.echo(f"{role}\t{destination}")
 
 
 @cache_app.command("verify")
 def cache_verify(
+    ctx: typer.Context,
     registry: _RegistryOption = None,
+    offline: _Offline = False,
     home: _HomeOption = None,
 ) -> None:
     """Re-check cached files against the digests their manifests name.
@@ -421,7 +558,7 @@ def cache_verify(
     """
     home = _apply_home(home)
     store = BlobStore(home)
-    hub = _hub(registry)
+    hub = _hub(ctx, registry, offline=offline)
 
     checked = skipped = stale = 0
     for manifest in hub.search():
@@ -507,7 +644,9 @@ def cache_status(
 
 @cache_app.command("coverage")
 def cache_coverage(
+    ctx: typer.Context,
     registry: _RegistryOption = None,
+    offline: _Offline = False,
     home: _HomeOption = None,
 ) -> None:
     """Report what this run has seen, against the corpus the registry declares.
@@ -522,7 +661,7 @@ def cache_coverage(
     from molhub.conveyor import ConveyorError, CoverageReport, Ledger, ReadyBlocks, TierStore
 
     home = _apply_home(home)
-    hub = _hub(registry)
+    hub = _hub(ctx, registry, offline=offline)
     root = BlobStore(home).root
     try:
         total = _corpus_blocks(hub)

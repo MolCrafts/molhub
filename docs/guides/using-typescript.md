@@ -20,4 +20,4 @@ const matches = await hub.search({ query: "trajectory", kind: "dataset" });
 console.log(matches.map((entry) => entry.coordinate));
 ```
 
-Node additionally accepts a local snapshot path and shares the Python cache layout.
+Node accepts a local snapshot path. By default it uses the [shared registry](finding-and-fetching.md#registry-snapshots) or its bundled copy.

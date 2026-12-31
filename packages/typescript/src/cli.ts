@@ -1,28 +1,48 @@
 #!/usr/bin/env node
 
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 
 import {
+  AllLocatorsFailed,
   type ArtifactKind,
   FamilyMismatch,
+  FileStore,
   InvalidCoordinate,
   Molhub,
   ProjectError,
   ProjectFile,
   ProjectManifest,
+  SnapshotError,
   UnknownArtifact,
 } from "./node.js";
 
 type Arguments = (
-  | { readonly command: "compare"; readonly value: string; readonly right: string }
   | {
-      readonly command: "search" | "info" | "fetch" | "versions" | "init" | "add" | "remove";
+      readonly command: "compare";
+      readonly value: string;
+      readonly right: string;
+    }
+  | {
+      readonly command:
+        | "search"
+        | "info"
+        | "fetch"
+        | "versions"
+        | "registry"
+        | "init"
+        | "add"
+        | "remove";
       readonly value: string | undefined;
     }
 ) & {
   readonly roles: string[];
   readonly json: boolean;
+  readonly action: string | undefined;
+  readonly revision: string | undefined;
+  readonly home: string | undefined;
+  readonly check: boolean;
+  readonly offline: boolean;
   readonly registry: string | undefined;
   readonly kind: ArtifactKind | undefined;
   readonly into: string | undefined;
@@ -30,7 +50,10 @@ type Arguments = (
 };
 
 const USAGE = [
-  "Usage:",
+  "Usage (all commands accept --offline and --home path):",
+  "  molhub-js registry status [--check]",
+  "  molhub-js registry update [--revision commit]  (requires MOLHUB_REGISTRY_ORIGIN, identity encoding)",
+  "  molhub-js registry rollback <commit>",
   "  molhub-js init",
   "  molhub-js add <coordinate> [--role name ...] [--registry snapshot.json]",
   "  molhub-js remove <coordinate> [--registry snapshot.json]",
@@ -41,14 +64,29 @@ const USAGE = [
   "  molhub-js fetch <coordinate> [--into path] [--registry snapshot.json]",
 ].join("\n");
 
+if (process.argv.slice(2).includes("--help")) {
+  process.stdout.write(`${USAGE}\n`);
+  process.exit(0);
+}
+
 try {
   const args = parseArguments(process.argv.slice(2));
-  let client: Molhub | undefined;
-  const hub = () => {
-    client ??= new Molhub(args.registry ? { registry: args.registry } : {});
-    return client;
-  };
-  if (args.command === "init") {
+  const hub = new Molhub({
+    store: new FileStore(args.home),
+    offline: args.offline,
+    ...(args.registry !== undefined ? { registry: args.registry } : {}),
+  });
+  if (args.command === "registry") {
+    let status: Awaited<ReturnType<typeof hub.snapshots.status>>;
+    if (args.action === "status" && !args.value)
+      status = await hub.snapshots.status({ check: args.check });
+    else if (args.action === "update" && !args.value)
+      status = await hub.snapshots.update(args.revision);
+    else if (args.action === "rollback" && args.value)
+      status = await hub.snapshots.rollback(args.value);
+    else throw new Error(USAGE);
+    process.stdout.write(`${JSON.stringify(status)}\n`);
+  } else if (args.command === "init") {
     await new ProjectFile().init();
   } else if (args.command === "add" || args.command === "remove") {
     const project = new ProjectFile();
@@ -61,20 +99,20 @@ try {
         : intent.remove(coordinate);
     const resolved = await edited.resolve(async (pin) => {
       try {
-        return (await hub().resolve(pin)).artifacts.map((artifact) => artifact.role);
+        return (await hub.resolve(pin)).artifacts.map((artifact) => artifact.role);
       } catch (error) {
-        if (error instanceof UnknownArtifact) return undefined;
+        if (error instanceof UnknownArtifact) throw error;
         throw new ProjectError("project_io_error", String(error));
       }
     });
     await project.write(resolved, original);
   } else if (args.command === "versions") {
     if (args.value === undefined) {
-      const groups = await hub().families();
+      const groups = await hub.families();
       if (args.json) console.log(JSON.stringify(groups));
       else for (const group of groups) console.log(`${group.head_coordinate}  (${group.basis})`);
     } else {
-      const group = await hub().family(args.value);
+      const group = await hub.family(args.value);
       if (args.json) console.log(JSON.stringify(group));
       else if (!group) console.log("No versions registered.");
       else
@@ -85,7 +123,7 @@ try {
         }
     }
   } else if (args.command === "compare") {
-    const diff = await hub().compare(args.value, args.right);
+    const diff = await hub.compare(args.value, args.right);
     if (args.json) console.log(JSON.stringify(diff));
     else {
       console.log(`${diff.left} -> ${diff.right}`);
@@ -96,7 +134,7 @@ try {
       }
     }
   } else if (args.command === "search") {
-    const entries = await hub().search({
+    const entries = await hub.search({
       ...(args.value ? { query: args.value } : {}),
       ...(args.kind ? { kind: args.kind } : {}),
     });
@@ -107,7 +145,7 @@ try {
       process.stdout.write(`${entry.coordinate.padEnd(width)}  ${entry.title}${license}\n`);
     }
   } else if (args.command === "info") {
-    const entry = await hub().resolve(requiredValue(args));
+    const entry = await hub.resolve(requiredValue(args));
     process.stdout.write(`${entry.coordinate}\n`);
     field("title", entry.title);
     field("about", entry.description);
@@ -127,16 +165,31 @@ try {
     }
   } else {
     const coordinate = requiredValue(args);
-    const entry = await hub().resolve(coordinate);
-    const files = await hub().fetch(coordinate);
+    const entry = await hub.resolve(coordinate);
+    const files = await hub.fetch(coordinate);
     for (const [role, source] of Object.entries(files)) {
       let destination = source;
       if (args.into) {
         await mkdir(args.into, { recursive: true });
         const artifact = entry.artifacts.find((candidate) => candidate.role === role);
         if (!artifact) throw new Error(`${entry.coordinate} does not declare role ${role}.`);
-        destination = path.join(args.into, artifact.filename);
-        await copyFile(source, destination);
+        const filename = artifact.filename;
+        if (
+          !filename ||
+          [".", ".."].includes(filename) ||
+          filename.includes("/") ||
+          filename.includes("\\") ||
+          filename.includes("\0")
+        )
+          throw new SnapshotError("invalid_registry", "Unsafe filename");
+        destination = path.join(args.into, filename);
+        const temp = path.join(args.into, crypto.randomUUID());
+        try {
+          await copyFile(source, temp);
+          await rename(temp, destination);
+        } finally {
+          await rm(temp, { force: true });
+        }
       }
       process.stdout.write(`${role}\t${destination}\n`);
     }
@@ -149,8 +202,11 @@ try {
       error instanceof FamilyMismatch)
   ) {
     console.error(JSON.stringify({ error: error.code }));
-  } else
+  } else {
+    if (error instanceof AllLocatorsFailed) process.stderr.write("all_locators_failed: ");
+    if (error instanceof InvalidCoordinate) process.stderr.write("invalid_coordinate: ");
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n\n${USAGE}\n`);
+  }
   process.exitCode = 1;
 }
 
@@ -165,9 +221,16 @@ function requiredValue(args: Arguments): string {
   return args.value;
 }
 
-function parseArguments(argv: readonly string[]): Arguments {
+function parseArguments(input: readonly string[]): Arguments {
+  const offline = input.includes("--offline");
+  const argv = input.filter((token) => token !== "--offline");
   const command = argv[0];
+  const action = command === "registry" ? argv[1] : undefined;
+  let revision: string | undefined;
+  let home: string | undefined;
+  let check = false;
   if (
+    command !== "registry" &&
     command !== "search" &&
     command !== "info" &&
     command !== "fetch" &&
@@ -187,7 +250,7 @@ function parseArguments(argv: readonly string[]): Arguments {
   let json = false;
   let files = false;
   const roles: string[] = [];
-  for (let index = 1; index < argv.length; index += 1) {
+  for (let index = action ? 2 : 1; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === undefined) continue;
     if (command === "init") throw new Error(USAGE);
@@ -208,11 +271,17 @@ function parseArguments(argv: readonly string[]): Arguments {
       files = true;
       continue;
     }
+    if (token === "--check" && action === "status") {
+      check = true;
+      continue;
+    }
     const next = argv[index + 1];
     if (next === undefined || next.startsWith("--") || (next === "" && token !== "--role"))
       throw new Error(`${token} requires a value.`);
     index += 1;
-    if (token === "--registry") registry = next;
+    if (token === "--revision" && action === "update") revision = next;
+    else if (token === "--home") home = next;
+    else if (token === "--registry") registry = next;
     else if (token === "--role" && command === "add") roles.push(next);
     else if (token === "--kind" && command === "search") {
       if (next !== "dataset" && next !== "model" && next !== "plugin") {
@@ -222,7 +291,19 @@ function parseArguments(argv: readonly string[]): Arguments {
     } else if (token === "--into" && command === "fetch") into = next;
     else throw new Error(`Unknown option ${token} for ${command}.`);
   }
-  const options = { json, registry, kind, into, files, roles };
+  const options = {
+    action,
+    revision,
+    home,
+    check,
+    offline,
+    json,
+    registry,
+    kind,
+    into,
+    files,
+    roles,
+  };
   if (command === "compare") {
     if (value === undefined || right === undefined)
       throw new Error("compare requires two coordinates.");

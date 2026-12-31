@@ -175,6 +175,18 @@ class TestRegistrySearch:
         assert list(registry) == registry.search()
 
 
+def test_duplicate_overlay_names_both_paths(tmp_path):
+    from molhub import SnapshotError
+
+    paths = [tmp_path / "first.yaml", tmp_path / "second.yaml"]
+    for path in paths:
+        path.write_text(manifest_yaml())
+    with pytest.raises(SnapshotError, match="duplicate_coordinate") as failure:
+        Registry.load(tmp_path)
+    for path in paths:
+        assert str(path) in str(failure.value)
+
+
 class TestRegistryFamilies:
     def test_empty_registry(self, monkeypatch):
         registry = Registry()

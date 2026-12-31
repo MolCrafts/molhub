@@ -360,12 +360,27 @@ class TestManifestSearchMatching:
     def manifest(self):
         return Manifest.from_yaml(manifest_yaml())
 
-    @pytest.mark.parametrize("query", ["qm9", "QM9", "molecules", "U0", "molcrafts", "sdata"])
+    @pytest.mark.parametrize(
+        "query", ["qm9", "  QM9 ", "molecules", "U0", "molcrafts", "sdata", "QM9", "CC0-1.0"]
+    )
     def test_matches_across_the_searchable_fields(self, manifest, query):
         assert manifest.matches(query)
 
     def test_does_not_match_unrelated_text(self, manifest):
         assert not manifest.matches("revmd17")
+
+
+@pytest.mark.parametrize(
+    "locator",
+    [
+        "hf://team/qm9@main/file",
+        "figshare://12/file",
+        "https://github.com/team/qm9/blob/master/file",
+    ],
+)
+def test_authored_locator_requires_a_pin(locator):
+    with pytest.raises(InvalidManifest, match="Pin"):
+        Manifest.from_yaml(manifest_yaml().replace("fake://main", locator))
 
 
 class TestAuthoredTypes:

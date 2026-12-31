@@ -53,3 +53,11 @@ cases:
     kind: model
     expect:
       coordinates: [model:acme/mace@1]
+  - name: role only
+    action: search
+    query: weights
+    expect: {coordinates: [model:acme/mace@1]}
+  - name: filename only
+    action: search
+    query: qm9.xyz
+    expect: {coordinates: [dataset:molcrafts/qm9@v2]}
