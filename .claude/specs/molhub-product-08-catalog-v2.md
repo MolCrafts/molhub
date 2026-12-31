@@ -80,13 +80,17 @@ Manifest 与 aggregate entry 都可省略 `profile`，显式 null 无效。对�
   `inputs`、`outputs` 为非空声明数组，每项含 `name`、`type` 和可选 `units`。
   `hyperparameters` 为可含零项的映射，键为非空字符串，值仅为字符串、布尔或有限数字，
   整数绝对值 ≤ 9007199254740991。拒绝 null 和嵌套值。YAML 中 yes/on 为字符串，
-  1e-3 为数字，数字或布尔外观的文本须加引号。
+  1e-3 为数字，数字或布尔外观的文本须加引号。YAML 使用 core 标量，支持合并键。
+  十进制前导零不代表八进制（`!!int 012` 等于 12），显式标记必须与值相符。
+  键必须为字符串，`"001"` 保留原文；禁止把数字或布尔键转换成文本。
+  TypeScript 参数对象只接受由可枚举字符串数据属性组成的普通记录。
   `training_datasets` 为完整、规范、固定版本的 dataset 坐标数组，只作本地语法和
-  kind 校验。`checkpoint_roles` 非空、无重复且逐一引用本 manifest 的 artifact role。
-  `evaluations` 数组每项含 `metric`、有限数值 `value`、发表出处 `reference`，
+  kind 校验。`checkpoint_roles` 非空、无重复且逐一引用本 manifest 唯一的非空字符串 artifact role。
+  `evaluations` 数组每项含 `metric`、有限 binary64 数值 `value`、发表出处 `reference`，
   可选 `unit`、`split` 和同样受约束的 `dataset` 坐标。
 - plugin：`host`、`host_version`（版本范围）、`package` 为字符串，
   `entry_points` 为非空字符串数组，`capabilities`、`permissions` 为字符串数组。
+- Python snapshot 与 builder 共用只含 `entries` 的聚合对象。
 - 两端 info 以 JSON 展示 profile，无需加载数据、模型或插件。模型与插件必须指定版本。
 
 ## Artifact family and versions

@@ -125,5 +125,5 @@ def artifacts(name: str | None = None) -> dict[str, Artifact] | dict[str, dict[s
 
 
 def snapshot() -> dict[str, object]:
-    """Aggregate registry document for the Web build and other non-Python clients."""
+    """Return the built-in catalog as the shared entries-only registry document."""
     return Registry.builtin().snapshot()

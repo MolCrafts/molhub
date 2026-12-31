@@ -101,10 +101,7 @@ class Registry:
         Built from :meth:`Manifest.to_entry`. The Web build calls this through
         the Python package — it does not walk a directory of YAML.
         """
-        return {
-            "schema_version": 1,
-            "entries": [manifest.to_entry() for manifest in self.search()],
-        }
+        return {"entries": [manifest.to_entry() for manifest in self.search()]}
 
     @classmethod
     def load(cls, source: Registry | RegistrySource | str | Path | None = None) -> "Registry":

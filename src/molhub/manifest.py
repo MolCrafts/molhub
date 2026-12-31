@@ -44,6 +44,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 import yaml
@@ -107,6 +108,10 @@ class Artifact:
     digest: Digest | None = None
     size: int | None = None
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.role, str) or not self.role:
+            raise InvalidManifest("Artifact role must be a nonempty string.")
+
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any], *, where: str) -> "Artifact":
         """Build an artifact from one entry of a manifest's ``artifacts`` list.
@@ -114,7 +119,7 @@ class Artifact:
         Raises:
             InvalidManifest: If a required field is missing or malformed.
         """
-        role = str(_require(data, "role", where))
+        role = _require(data, "role", where)
         scope = f"{where} artifact {role!r}"
 
         raw_digest = data.get("digest")
@@ -214,6 +219,13 @@ class Manifest:
     profile: Profile | None = None
 
     def __post_init__(self) -> None:
+        artifacts = dict(self.artifacts)
+        for key, artifact in artifacts.items():
+            if not isinstance(key, str) or key != artifact.role:
+                raise InvalidManifest(
+                    f"{self.coordinate} artifact key {key!r} disagrees with role {artifact.role!r}."
+                )
+        object.__setattr__(self, "artifacts", MappingProxyType(artifacts))
         if self.profile is None:
             return
         if not isinstance(self.profile, Profile) or self.profile.kind != self.coordinate.kind:

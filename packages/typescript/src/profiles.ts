@@ -58,6 +58,21 @@ export type Profile = DatasetProfile | ModelProfile | PluginProfile;
 /** Cross-field checks after structural validation, including external snapshots. */
 export function profileIssues(profile: ModelProfile, roles: ReadonlySet<string>): ManifestIssue[] {
   const issues: ManifestIssue[] = [];
+  // Ajv checks the values of enumerable properties. JSON drops symbols, hidden
+  // fields and the contents of Maps and Sets, so check the record itself too.
+  const parameters = profile.hyperparameters;
+  const prototype = Object.getPrototypeOf(parameters);
+  if ((prototype !== Object.prototype && prototype !== null) ||
+      Reflect.ownKeys(parameters).some((key) => {
+        const descriptor = Object.getOwnPropertyDescriptor(parameters, key);
+        return typeof key !== "string" || !descriptor?.enumerable || !("value" in descriptor);
+      })) {
+    issues.push({
+      code: "invalid_profile",
+      path: "/profile/hyperparameters",
+      message: "Expected a plain record of enumerable string keys and scalar values.",
+    });
+  }
   for (const [index, role] of profile.checkpoint_roles.entries()) {
     if (!roles.has(role)) {
       issues.push({

@@ -132,8 +132,17 @@ class Evaluation(_Record):
                 self._strings(key)
         if self.dataset is not None:
             self._pin(self.dataset, "dataset")
-        if type(self.value) not in (int, float) or not math.isfinite(self.value):
+        if type(self.value) not in (int, float):
             raise ValueError("value must be a finite number")
+        # Evidence uses the same binary64 representation as the JavaScript reader.
+        try:
+            number = float(self.value)
+        except OverflowError as error:
+            raise ValueError("value must be a finite number") from error
+        if not math.isfinite(number):
+            raise ValueError("value must be a finite number")
+        if abs(number) > _SAFE_INTEGER:
+            object.__setattr__(self, "value", number)
 
 
 @dataclass(frozen=True)

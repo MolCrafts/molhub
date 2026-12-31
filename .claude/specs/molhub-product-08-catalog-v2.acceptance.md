@@ -36,8 +36,7 @@ criteria:
     summary: "Kind profile 经过受控 schema evolution"
     type: contract
     pass_when: "dataset/model/plugin profile 是 discriminated contract，可省略且两端 SDK、validator、builder、info 与共享 vectors 一致；Web 展示与生产推广另验"
-    status: passed
-    last_checked: 2026-12-31
+    status: pending
   - id: ac-008
     summary: "Catalog 视觉和键盘矩阵完成"
     type: visual

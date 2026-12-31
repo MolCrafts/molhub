@@ -87,7 +87,20 @@ export class RegistrySource {
   private read(relativePath: string): LoadedManifest {
     try {
       const text = readFileSync(join(this.rootDir, relativePath), "utf8");
-      return { relativePath, data: yaml.load(text, { schema: MANIFEST_YAML }), error: null };
+      const data = yaml.load(text, {
+        schema: MANIFEST_YAML,
+        listener(event, state) {
+          // The close event precedes js-yaml's conversion of mapping keys to
+          // JS property names. It also sees aliases and explicit scalar tags.
+          if (event !== "close" || typeof state.result === "string") return;
+          const separator = /(?:\s|#[^\r\n]*[\r\n])*:/y;
+          separator.lastIndex = state.position;
+          if (separator.test(state.input)) {
+            throw new Error(`Expected a string key on line ${state.line + 1}. Quote numeric and boolean names.`);
+          }
+        },
+      });
+      return { relativePath, data, error: null };
     } catch (cause) {
       const detail = cause instanceof Error ? cause.message : String(cause);
       return { relativePath, data: null, error: detail };

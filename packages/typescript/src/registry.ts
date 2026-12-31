@@ -23,7 +23,7 @@ export class Registry {
       const profile = VALIDATE_REGISTRY.errors?.find((error) =>
         error.instancePath.includes("/profile"),
       );
-      if (profile) throw new InvalidManifest(`${profile.instancePath}: ${profile.message}`);
+      if (profile) throw new InvalidManifest(`[invalid_profile] ${profile.instancePath}: ${profile.message}`);
       throw new InvalidManifest("Registry does not match spec/registry.schema.yaml.");
     }
     Registry.checkCoordinates(document.entries);
@@ -49,10 +49,16 @@ export class Registry {
       if (previous !== undefined && compare(previous, entry.coordinate) > 0) {
         throw new InvalidManifest("Registry entries are not ordered by coordinate.");
       }
+      const roles = new Set<string>();
+      for (const { role } of entry.artifacts) {
+        if (roles.has(role)) {
+          throw new InvalidManifest(`${entry.coordinate} declares role ${JSON.stringify(role)} twice.`);
+        }
+        roles.add(role);
+      }
       if (entry.profile?.kind === "model") {
-        const roles = new Set(entry.artifacts.map(({ role }) => role));
         const [issue] = profileIssues(entry.profile, roles);
-        if (issue) throw new InvalidManifest(`${entry.coordinate}${issue.path}: ${issue.message}`);
+        if (issue) throw new InvalidManifest(`[${issue.code}] ${entry.coordinate}${issue.path}: ${issue.message}`);
       }
       seen.add(entry.coordinate);
       previous = entry.coordinate;

@@ -1,0 +1,18 @@
+[
+  {"yaml": "{seed: !!int 012, exponent: !!float 1e-3, flag: !!bool false, label: !!str 001}", "expect": {"seed": 12, "exponent": 0.001, "flag": false, "label": "001"}},
+  {"yaml": "{\"001\": 64, '002': 32, \"false\": 0.2}", "expect": {"001": 64, "002": 32, "false": 0.2}},
+  {"yaml": "\n    \"001\": 12\n    mode: on\n    answer: yes\n    day: 2026-01-01\n    rate: 1e-3", "expect": {"001": 12, "mode": "on", "answer": "yes", "day": "2026-01-01", "rate": 0.001}},
+  {"yaml": "{<<: {seed: 012, x: 0o10}, seed: 3}", "expect": {"seed": 3, "x": 8}},
+  {"yaml": "{001: 64, 002: 32}", "error": "string key"},
+  {"yaml": "{1: -0.5, 8: -75.0}", "error": "string key"},
+  {"yaml": "{false: 3}", "error": "string key"},
+  {"yaml": "\n    001: 32", "error": "string key"},
+  {"yaml": "\n    true: 32", "error": "string key"},
+  {"yaml": "{!!int '001': 64}", "error": "string key"},
+  {"yaml": "{<<: {1: 2}}", "error": "string key"},
+  {"yaml": "{enabled: !!bool 0}", "error": "bool"},
+  {"yaml": "{enabled: !!bool yes}", "error": "bool"},
+  {"yaml": "{seed: !!int 1:20}", "error": "int"},
+  {"yaml": "{rate: !!float invalid}", "error": "float"},
+  {"yaml": "{x: !!null nope}", "error": "null"}
+]
