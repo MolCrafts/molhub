@@ -21,8 +21,67 @@ molhub info dataset:molcrafts/polymer-tg@v7
 molhub fetch polymer-tg@v7 --into ./data
 ```
 
-In Python, call `hub.fetch(coordinate, roles=["main"])`. In Node, pass an explicit registry snapshot
-to `Molhub` and call its asynchronous `fetch` method.
+In Python, call `hub.fetch(coordinate, roles=["main"])`. In Node, call
+`await hub.fetch(coordinate, {roles: ["main"]})`.
+
+## Registry snapshots
+
+Python and Node share `$MOLHUB_HOME/registry` on a POSIX filesystem with hard
+links, symbolic links and atomic rename. The default home is `~/.cache/molhub`.
+Both CLIs print registry status as JSON. These commands need no server.
+
+```bash
+molhub registry status
+molhub-js registry status --offline
+molhub info qm9@v2 --files --offline
+```
+
+The clients select the first configured input in this order.
+
+1. SDK registry argument or `--registry` (aggregate JSON path or URL, SDK
+   document, or a Python YAML directory).
+2. `MOLHUB_REGISTRY`, then `MOLHUB_REGISTRY_JSON`, then `MOLHUB_REGISTRY_URL`.
+3. The active official snapshot, then the bundled catalog if none is active.
+
+An explicit URL loads on first lookup. Ordinary status never requests it.
+A missing JSON file or broken snapshot fails explicitly. Python treats an
+absent YAML directory as empty. Set `MOLHUB_OFFLINE=1` or pass `--offline` to
+forbid requests. Cached files still work. A miss gives `offline_artifact`,
+a remote registry gives `offline_registry`, and an absent coordinate gives
+`unknown_artifact`. Use a pinned coordinate with `info --files` for a manifest
+report without downloading the dataset.
+
+Configure `MOLHUB_REGISTRY_ORIGIN` with the base URL of your trusted
+distribution. There is no production default. With that variable set, either
+CLI can check or update. Save the known good revision before changing it.
+
+```bash
+molhub registry update
+good=$(molhub registry status | python -c 'import json,sys; print(json.load(sys.stdin)["revision"])')
+molhub-js registry status --check
+molhub-js registry update --revision "$good"
+molhub registry rollback "$good" --offline
+```
+
+`--check` reads only `/v1/SOURCE_REVISION`. A pin skips that alias. Updates
+match the full lowercase 40-hex commit against `/snapshots/<commit>/SOURCE_REVISION`
+and validate the neighboring `registry.json`. This trusts the origin's declaration.
+Only HTTPS with same-origin redirects is accepted, except loopback HTTP for tests.
+Reads have timeouts, a 128-byte revision limit and a 32 MiB decoded JSON limit.
+Entries and roles must be ordered and unique. Roles are cache segments using
+ASCII letters, digits and `._@-`, excluding `.`, `..` and `__proto__`.
+
+Status reports source, revision, entry count, schema identifier, fetch time,
+JSON ETag and, on check, current revision and whether it differs. Unknowns are
+null. Updates and rollbacks return the selected status. Explicit inputs still
+win. A client keeps its first selection until it updates or rolls back.
+Construct another client to see another process's changes.
+
+If the alias is wrong, roll back locally to a retained revision or pin a known
+good commit. Restore the server alias only after checking both immutable files.
+All committed revisions are retained. Interrupted staging files are ignored.
+For a damaged cache, roll back before updating or use a fresh home to start
+from the bundle. Artifact files remain separate under `files/`.
 
 ## What is in there, before you read it
 

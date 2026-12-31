@@ -20,3 +20,9 @@ The shared cases cover coordinate normalization, digest parsing and hashing,
 the complete cache-relative path, manifest validation, registry resolution and
 search ordering, and ordered source fallback. Driver discovery and browser/Node
 module boundaries remain language-specific and are covered by their own tests.
+
+Registry lifecycle failures use the stable codes under `failures` in
+`registry-snapshots.yaml`. The key names the triggering condition and the
+value is the SDK error code printed on CLI stderr. Aggregate mutations in
+`cases` use the same codes and reuse `duplicate_role`. The regression checks
+the shared states, HTTP transcript and retained revision across both clients.

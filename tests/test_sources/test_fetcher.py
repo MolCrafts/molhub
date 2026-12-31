@@ -173,3 +173,18 @@ class TestFetcherExtensibility:
             blobs=BlobStore(root=molhub_home),
         )
         assert fetcher.fetch(["dataverse://doi/10.1/x"], KEY).read_bytes() == _GOOD
+
+
+@pytest.mark.parametrize("env", [False, True])
+def test_offline_precedes_even_metadata_resolution(molhub_home, monkeypatch, env):
+    from molhub.snapshot_errors import SnapshotError
+
+    fake = FakeSource(bodies={"a": _GOOD})
+    fetcher = _fetcher(fake, molhub_home)
+    hit = fetcher.fetch(["fake://a"], KEY)
+    if env:
+        monkeypatch.setenv("MOLHUB_OFFLINE", "1")
+    assert fetcher.fetch([], KEY, offline=not env) == hit
+    with pytest.raises(SnapshotError, match="offline_artifact"):
+        fetcher.fetch(["bad"], "missing", offline=not env)
+    assert fake.network_calls == 1

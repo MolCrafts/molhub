@@ -1,0 +1,62 @@
+description: Apply these cases to registry.yaml. Append added for the second revision.
+first: &a aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+second: &b bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+added:
+  coordinate: model:acme/new@2
+  kind: model
+  namespace: acme
+  name: new
+  version: "2"
+  title: New potential
+  description: null
+  license: null
+  doi: 10.0000/new
+  targets: {graph_level: [], atom_level: []}
+  artifacts:
+    - {role: weights, filename: new.bin, format: null, media_type: null, size: 5, digest: null, locators: ["molhub://new.bin"]}
+states:
+  first: {source: cached, revision: *a, entry_count: 2}
+  second: {source: cached, revision: *b, entry_count: 3}
+  explicit: {source: explicit, revision: null, entry_count: 2}
+  remote: {source: explicit, revision: null, entry_count: null}
+  fallback: {source: bundled, revision: null}
+precedence: [explicit, MOLHUB_REGISTRY, MOLHUB_REGISTRY_JSON, MOLHUB_REGISTRY_URL, cached, bundled]
+roles:
+  dataset:molcrafts/qm9@v2: [main]
+  model:acme/mace@1: [weights]
+  model:acme/new@2: [weights]
+requests:
+  - /v1/SOURCE_REVISION
+  - /snapshots/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/SOURCE_REVISION
+  - /snapshots/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/registry.json
+conditional: {If-None-Match: '"first"', status: 304, result: *a}
+offline_hit: bytes
+failures:
+  missing_origin: registry_origin_missing
+  missing_file: registry_source_missing
+  status: registry_http_error
+  timeout: registry_timeout
+  declared: registry_too_large
+  streamed: registry_too_large
+  short: registry_truncated
+  malformed: invalid_registry
+  duplicate: duplicate_coordinate
+  traversal: invalid_revision
+  mismatch: revision_mismatch
+  empty: empty_registry
+  interrupted: registry_store_error
+  absent: revision_not_found
+  unknown: unknown_artifact
+  remote: offline_registry
+  miss: offline_artifact
+cases:
+  - {name: baseline, source: explicit}
+  - {name: inconsistent, error: invalid_registry}
+  - {name: duplicate, error: duplicate_coordinate}
+  - {name: unordered, error: invalid_registry}
+  - {name: duplicate_role, error: duplicate_role}
+  - {name: unordered_roles, error: invalid_registry}
+  - {name: unsafe_role, error: invalid_registry}
+  - {name: bad_locator, error: invalid_registry}
+  - {name: bad_digest, error: invalid_registry}
+  - {name: extra_field, error: invalid_registry}

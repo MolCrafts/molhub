@@ -7,7 +7,7 @@ layer exists.
 Parsing is typed and strict rather than schema-driven at runtime: the shipped
 ``schema/manifest.schema.yaml`` is the language-neutral contract for the registry
 CI and for non-Python clients, while this module produces precise, actionable
-errors without dragging a validator into every install.
+errors. Aggregate registry input is separately schema-validated.
 
 A manifest names **one version** of an artifact, and the thing that makes that
 precise is the **locator**, which must pin a version upstream understands:

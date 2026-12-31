@@ -206,3 +206,50 @@ async function countFiles(root: string): Promise<number> {
     return 0;
   }
 }
+
+describe("snapshot aggregate conformance", () => {
+  for (const item of cases("registry-snapshots.yaml")) {
+    it(item.name, () => {
+      const document = vector("registry.yaml").registry;
+      const entries = document.entries;
+      const artifacts = entries[0].artifacts;
+      switch (item.name) {
+        case "baseline":
+          expect(new Registry(document).entries.map((e) => e.coordinate)).toEqual(
+            Object.keys(vector("registry-snapshots.yaml").roles).slice(0, 2),
+          );
+          return;
+        case "inconsistent":
+          entries[0].version = "3";
+          break;
+        case "unordered":
+          entries.reverse();
+          break;
+        case "duplicate":
+          entries.push(entries[0]);
+          break;
+        case "duplicate_role":
+          artifacts.push(artifacts[0]);
+          break;
+        case "unordered_roles":
+          artifacts.push({ ...artifacts[0], role: "a" });
+          break;
+        case "unsafe_role":
+          artifacts[0].role = "../escape";
+          break;
+        case "bad_locator":
+          artifacts[0].locators = ["mock:// "];
+          break;
+        case "bad_digest":
+          artifacts[0].digest = "md5:1";
+          break;
+        case "extra_field":
+          document.unknown = true;
+          break;
+        default:
+          throw new Error(item.name);
+      }
+      expect(() => new Registry(document)).toThrow(item.error);
+    });
+  }
+});

@@ -11,6 +11,7 @@ import yaml
 from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.manifest import InvalidManifest, Manifest
 from molhub.registry import Registry
+from molhub.snapshot_errors import SnapshotError
 from molhub.sources import (
     AllLocatorsFailed,
     BadStatus,
@@ -95,13 +96,7 @@ def test_manifest_vectors(case: dict[str, Any]) -> None:
 @pytest.mark.parametrize("case", _cases("registry.yaml"))
 def test_registry_vectors(case: dict[str, Any]) -> None:
     source = _document("registry.yaml")
-    manifests = {
-        entry["coordinate"]: Manifest.from_mapping(
-            {key: value for key, value in entry.items() if key != "coordinate"}
-        )
-        for entry in source["registry"]["entries"]
-    }
-    registry = Registry(manifests)
+    registry = Registry.from_document(source["registry"])
     if case["action"] == "resolve":
         assert registry.get(case["coordinate"]).coordinate.canonical == case["expect"]["coordinate"]
     else:
@@ -164,6 +159,7 @@ def test_every_vector_case_is_collected() -> None:
             "cache_layout.yaml",
             "manifest.yaml",
             "registry.yaml",
+            "registry-snapshots.yaml",
             "fallback.yaml",
         )
     )
@@ -174,3 +170,39 @@ def test_runner_rejects_an_intentionally_wrong_expectation() -> None:
     coordinate = Coordinate.parse("qm9@v2")
     with pytest.raises(AssertionError):
         assert coordinate.canonical == "dataset:molcrafts/qm9@wrong"
+
+
+@pytest.mark.parametrize("case", _cases("registry-snapshots.yaml"))
+def test_snapshot_vectors(case):
+    document = _document("registry.yaml")["registry"]
+    entries = document["entries"]
+    artifacts = entries[0]["artifacts"]
+    match case["name"]:
+        case "baseline":
+            assert [m.coordinate.canonical for m in Registry.from_document(document)] == list(
+                _document("registry-snapshots.yaml")["roles"]
+            )[:2]
+            return
+        case "inconsistent":
+            entries[0]["version"] = "3"
+        case "unordered":
+            entries.reverse()
+        case "duplicate":
+            entries.append(entries[0])
+        case "duplicate_role":
+            artifacts.append(artifacts[0])
+        case "unordered_roles":
+            artifacts.append(dict(artifacts[0], role="a"))
+        case "unsafe_role":
+            artifacts[0]["role"] = "../escape"
+        case "bad_locator":
+            artifacts[0]["locators"] = ["mock:// "]
+        case "bad_digest":
+            artifacts[0]["digest"] = "md5:1"
+        case "extra_field":
+            document["unknown"] = True
+        case _:
+            pytest.fail(case)
+    with pytest.raises(SnapshotError) as failure:
+        Registry.from_document(document)
+    assert failure.value.code == case["error"]

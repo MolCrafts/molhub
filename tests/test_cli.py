@@ -910,3 +910,18 @@ class TestInfoOnAWholeViewDataset:
         the beginning; describing a dataset that now downloads is not the place
         to start printing stack frames at users."""
         assert "Traceback" not in runner.invoke(app, ["info", "qm9@v2", *idx]).output
+
+
+class TestRegistryCommands:
+    def test_remote_status_and_offline_lookup(self):
+        url = "https://fixture.test/registry"
+        result = runner.invoke(app, ["registry", "status", "--registry", url])
+        assert result.exit_code == 0
+        assert '"entry_count": null' in result.stdout
+        for args in (["--offline", "search"], ["search", "--offline"]):
+            result = runner.invoke(app, [*args, "--registry", url])
+            assert result.exit_code == 1 and "offline_registry" in result.output
+
+    def test_invalid_pin(self):
+        result = runner.invoke(app, ["registry", "update", "--revision", "../bad"])
+        assert result.exit_code == 1 and "invalid_revision" in result.output

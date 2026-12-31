@@ -1,0 +1,138 @@
+import { homedir } from "node:os";
+import { SnapshotError } from "./errors.js";
+import { BUNDLE } from "./generated-bundle.js";
+import { REGISTRY_SCHEMA } from "./generated-registry-schema.js";
+import { Registry } from "./registry.js";
+import { type Resource, SnapshotHTTP } from "./snapshot-http.js";
+import { type Metadata, type Snapshot, SnapshotStore } from "./snapshot-store.js";
+import type { MolhubRegistry } from "./types.js";
+
+interface Selection {
+  registry: Registry;
+  metadata: Metadata | null;
+}
+
+/** Keep one consistent selection until this client updates or rolls back. */
+export class Snapshots {
+  private readonly input: MolhubRegistry | string | undefined;
+  private readonly remote: boolean;
+  private readonly origin: string;
+  private selection?: Promise<Selection>;
+
+  constructor(
+    private readonly store: SnapshotStore,
+    private readonly http: SnapshotHTTP,
+    input?: MolhubRegistry | string,
+    origin = process.env.MOLHUB_REGISTRY_ORIGIN ?? "",
+    private readonly clock = () => new Date(),
+  ) {
+    this.origin = origin.replace(/\/+$/, "");
+    this.input =
+      input ??
+      (process.env.MOLHUB_REGISTRY ||
+        process.env.MOLHUB_REGISTRY_JSON ||
+        process.env.MOLHUB_REGISTRY_URL ||
+        undefined);
+    this.remote = typeof this.input === "string" && this.input.includes("://");
+  }
+
+  private async load(): Promise<Selection> {
+    if (this.input === undefined) {
+      return (
+        (await this.store.current()) ?? {
+          registry: new Registry(JSON.parse(BUNDLE)),
+          metadata: null,
+        }
+      );
+    }
+    if (typeof this.input !== "string")
+      return { registry: new Registry(this.input), metadata: null };
+    if (this.remote) {
+      const data = await this.http.read(this.input);
+      return { registry: SnapshotStore.parse(data.body ?? new Uint8Array()), metadata: null };
+    }
+    try {
+      const path = this.input.replace(/^~(?=\/|$)/, homedir());
+      return { registry: SnapshotStore.parse(await SnapshotStore.bytes(path)), metadata: null };
+    } catch (error) {
+      if (error instanceof SnapshotError) throw error;
+      throw new SnapshotError("registry_source_missing", this.input);
+    }
+  }
+
+  get selected() {
+    this.selection ??= this.load();
+    return this.selection;
+  }
+
+  private async alias(meta: Metadata | null) {
+    if (!this.origin) throw new SnapshotError("registry_origin_missing");
+    const url = `${this.origin}/v1/SOURCE_REVISION`;
+    const local = meta?.alias === url ? meta : null;
+    const reply = await this.http.read(url, 128, local?.alias_etag, local?.alias_modified);
+    const revision = reply.body === null && local ? local.revision : SnapshotHTTP.commit(reply);
+    return { revision, reply };
+  }
+
+  /** Ordinary status never loads a remote input. Only check reads the alias. */
+  async status({ check = false } = {}) {
+    const selected = await (this.remote ? this.selection : this.selected);
+    const meta = selected?.metadata ?? null;
+    const current = check ? (await this.alias(meta)).revision : null;
+    return {
+      source: this.input !== undefined ? "explicit" : meta ? "cached" : "bundled",
+      revision: meta?.revision ?? null,
+      entry_count: selected?.registry.entries.length ?? null,
+      schema: selected ? REGISTRY_SCHEMA.$id : null,
+      fetched_at: meta?.fetched_at ?? null,
+      etag: meta?.etag ?? null,
+      current_revision: current,
+      update_available: meta && check ? meta.revision !== current : null,
+    };
+  }
+
+  private select(snapshot: Snapshot) {
+    if (this.input === undefined) this.selection = Promise.resolve(snapshot);
+    return this.status();
+  }
+
+  /** Pin a full revision or revalidate the official current alias. */
+  async update(pin?: string) {
+    let revision = pin;
+    if (revision !== undefined) SnapshotHTTP.revision(revision);
+    if (!this.origin) throw new SnapshotError("registry_origin_missing");
+    if (this.input !== undefined) await this.status();
+    let alias: Resource | undefined;
+    const url = `${this.origin}/v1/SOURCE_REVISION`;
+    if (revision === undefined) {
+      const current = await this.store.current();
+      const result = await this.alias(current?.metadata ?? null);
+      revision = result.revision;
+      alias = result.reply;
+      if (current?.metadata.revision === revision && current.metadata.alias === url)
+        return this.select(current);
+    }
+    const base = `${this.origin}/snapshots/${revision}/`;
+    if (SnapshotHTTP.commit(await this.http.read(`${base}SOURCE_REVISION`, 128)) !== revision)
+      throw new SnapshotError("revision_mismatch");
+    const json = `${base}registry.json`;
+    const data = await this.http.read(json);
+    return this.select(
+      await this.store.publish(data.body ?? new Uint8Array(), {
+        revision,
+        url: json,
+        fetched_at: this.clock().toISOString(),
+        etag: data.etag,
+        alias: alias ? url : null,
+        alias_etag: alias?.etag ?? null,
+        alias_modified: alias?.modified ?? null,
+      }),
+    );
+  }
+
+  /** Restore a previously committed local generation without a request. */
+  async rollback(revision: string) {
+    if (this.input !== undefined) await this.status();
+    return this.select(await this.store.rollback(revision));
+  }
+}

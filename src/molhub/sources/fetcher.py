@@ -15,9 +15,11 @@ no check.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from pathlib import Path
 
+from molhub.snapshot_errors import SnapshotError
 from molhub.sources.blobs import BlobStore
 from molhub.sources.digest import Digest
 from molhub.sources.drivers import Drivers
@@ -57,6 +59,7 @@ class Fetcher:
         key: str,
         *,
         digest: Digest | str | None = None,
+        offline: bool = False,
     ) -> Path:
         """Return a local path holding the artifact's bytes.
 
@@ -65,6 +68,7 @@ class Fetcher:
         access.
 
         Args:
+            offline: Refuse misses before resolving any source. MOLHUB_OFFLINE=1 also applies.
             locators: Candidate sources, most-preferred first.
             key: Cache key identifying this file — in practice a coordinate
                 plus a role, so re-fetching the same manifest entry is free.
@@ -82,6 +86,8 @@ class Fetcher:
         cached = self._blobs.path_for(key)
         if self._blobs.has(key):
             return cached
+        if offline or os.getenv("MOLHUB_OFFLINE") == "1":
+            raise SnapshotError("offline_artifact", key)
 
         expected = Digest.parse(digest) if isinstance(digest, str) else digest
         reasons: list[tuple[str, BaseException]] = []

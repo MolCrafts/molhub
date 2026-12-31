@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 
-import { type ArtifactKind, Molhub } from "./node.js";
+import { type ArtifactKind, FileStore, Molhub, SnapshotError } from "./node.js";
 
 interface Arguments {
-  readonly command: "search" | "info" | "fetch";
+  readonly command: "search" | "info" | "fetch" | "registry";
+  readonly action: string | undefined;
+  readonly revision: string | undefined;
+  readonly home: string | undefined;
+  readonly check: boolean;
+  readonly offline: boolean;
   readonly value: string | undefined;
   readonly registry: string | undefined;
   readonly kind: ArtifactKind | undefined;
@@ -15,7 +20,10 @@ interface Arguments {
 }
 
 const USAGE = [
-  "Usage:",
+  "Usage (all commands accept --offline and --home path):",
+  "  molhub-js registry status [--check]",
+  "  molhub-js registry update [--revision commit]  (requires MOLHUB_REGISTRY_ORIGIN)",
+  "  molhub-js registry rollback <commit>",
   "  molhub-js search [query] [--kind dataset|model|plugin] [--registry snapshot.json]",
   "  molhub-js info <coordinate> [--files] [--registry snapshot.json]",
   "  molhub-js fetch <coordinate> [--into path] [--registry snapshot.json]",
@@ -23,8 +31,22 @@ const USAGE = [
 
 try {
   const args = parseArguments(process.argv.slice(2));
-  const hub = new Molhub(args.registry ? { registry: args.registry } : {});
-  if (args.command === "search") {
+  const hub = new Molhub({
+    store: new FileStore(args.home),
+    offline: args.offline,
+    ...(args.registry !== undefined ? { registry: args.registry } : {}),
+  });
+  if (args.command === "registry") {
+    let status: Awaited<ReturnType<typeof hub.snapshots.status>>;
+    if (args.action === "status" && !args.value)
+      status = await hub.snapshots.status({ check: args.check });
+    else if (args.action === "update" && !args.value)
+      status = await hub.snapshots.update(args.revision);
+    else if (args.action === "rollback" && args.value)
+      status = await hub.snapshots.rollback(args.value);
+    else throw new Error(USAGE);
+    process.stdout.write(`${JSON.stringify(status)}\n`);
+  } else if (args.command === "search") {
     const entries = await hub.search({
       ...(args.value ? { query: args.value } : {}),
       ...(args.kind ? { kind: args.kind } : {}),
@@ -64,8 +86,23 @@ try {
         await mkdir(args.into, { recursive: true });
         const artifact = entry.artifacts.find((candidate) => candidate.role === role);
         if (!artifact) throw new Error(`${entry.coordinate} does not declare role ${role}.`);
-        destination = path.join(args.into, artifact.filename);
-        await copyFile(source, destination);
+        const filename = artifact.filename;
+        if (
+          !filename ||
+          [".", ".."].includes(filename) ||
+          filename.includes("/") ||
+          filename.includes("\\") ||
+          filename.includes("\0")
+        )
+          throw new SnapshotError("invalid_registry", "Unsafe filename");
+        destination = path.join(args.into, filename);
+        const temp = path.join(args.into, crypto.randomUUID());
+        try {
+          await copyFile(source, temp);
+          await rename(temp, destination);
+        } finally {
+          await rm(temp, { force: true });
+        }
       }
       process.stdout.write(`${role}\t${destination}\n`);
     }
@@ -84,9 +121,15 @@ function requiredValue(args: Arguments): string {
   return args.value;
 }
 
-function parseArguments(argv: readonly string[]): Arguments {
+function parseArguments(input: readonly string[]): Arguments {
+  const offline = input.includes("--offline");
+  const argv = input.filter((token) => token !== "--offline");
   const command = argv[0];
-  if (command !== "search" && command !== "info" && command !== "fetch") {
+  const action = command === "registry" ? argv[1] : undefined;
+  let revision: string | undefined;
+  let home: string | undefined;
+  let check = false;
+  if (command !== "search" && command !== "info" && command !== "fetch" && command !== "registry") {
     throw new Error(USAGE);
   }
   let value: string | undefined;
@@ -94,7 +137,7 @@ function parseArguments(argv: readonly string[]): Arguments {
   let kind: ArtifactKind | undefined;
   let into: string | undefined;
   let files = false;
-  for (let index = 1; index < argv.length; index += 1) {
+  for (let index = action ? 2 : 1; index < argv.length; index += 1) {
     const token = argv[index];
     if (!token) continue;
     if (!token.startsWith("--")) {
@@ -106,10 +149,16 @@ function parseArguments(argv: readonly string[]): Arguments {
       files = true;
       continue;
     }
+    if (token === "--check" && action === "status") {
+      check = true;
+      continue;
+    }
     const next = argv[index + 1];
     if (!next || next.startsWith("--")) throw new Error(`${token} requires a value.`);
     index += 1;
-    if (token === "--registry") registry = next;
+    if (token === "--revision" && action === "update") revision = next;
+    else if (token === "--home") home = next;
+    else if (token === "--registry") registry = next;
     else if (token === "--kind" && command === "search") {
       if (next !== "dataset" && next !== "model" && next !== "plugin") {
         throw new Error(`Unknown artifact kind ${JSON.stringify(next)}.`);
@@ -118,5 +167,5 @@ function parseArguments(argv: readonly string[]): Arguments {
     } else if (token === "--into" && command === "fetch") into = next;
     else throw new Error(`Unknown option ${token} for ${command}.`);
   }
-  return { command, value, registry, kind, into, files };
+  return { command, value, registry, kind, into, files, action, revision, home, check, offline };
 }

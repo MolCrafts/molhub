@@ -2,8 +2,10 @@ import type { ValidateFunction } from "ajv";
 
 import { Coordinate } from "./coordinate.js";
 import type { ArtifactKind } from "./coordinate.js";
-import { InvalidManifest, UnknownArtifact } from "./errors.js";
+import { Digest } from "./digest.js";
+import { SnapshotError, UnknownArtifact } from "./errors.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
+import { Locator } from "./locator.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
 export interface SearchQuery {
@@ -19,7 +21,10 @@ export class Registry {
 
   constructor(document: MolhubRegistry) {
     if (!VALIDATE_REGISTRY(document))
-      throw new InvalidManifest("Registry does not match spec/registry.schema.yaml.");
+      throw new SnapshotError(
+        "invalid_registry",
+        "Registry does not match spec/registry.schema.yaml.",
+      );
     Registry.checkCoordinates(document.entries);
     this.entries = document.entries;
     this.#byCoordinate = new Map(document.entries.map((entry) => [entry.coordinate, entry]));
@@ -36,12 +41,41 @@ export class Registry {
         parsed.name !== entry.name ||
         parsed.version !== entry.version
       ) {
-        throw new InvalidManifest(`Registry entry fields disagree with ${entry.coordinate}.`);
+        throw new SnapshotError(
+          "invalid_registry",
+          `Registry entry fields disagree with ${entry.coordinate}.`,
+        );
       }
       if (seen.has(entry.coordinate))
-        throw new InvalidManifest(`Registry contains ${entry.coordinate} twice.`);
+        throw new SnapshotError(
+          "duplicate_coordinate",
+          `Registry contains ${entry.coordinate} twice.`,
+        );
       if (previous !== undefined && compare(previous, entry.coordinate) > 0) {
-        throw new InvalidManifest("Registry entries are not ordered by coordinate.");
+        throw new SnapshotError(
+          "invalid_registry",
+          "Registry entries are not ordered by coordinate.",
+        );
+      }
+      const roles = new Set<string>();
+      let last = "";
+      for (const artifact of entry.artifacts) {
+        const role = artifact.role;
+        if (roles.has(role)) throw new SnapshotError("duplicate_role");
+        if (
+          role < last ||
+          !/^[A-Za-z0-9._@-]+$/.test(role) ||
+          [".", "..", "__proto__"].includes(role)
+        )
+          throw new SnapshotError("invalid_registry", "Unsafe or unordered role");
+        try {
+          for (const text of artifact.locators) Locator.parse(text);
+          if (artifact.digest) Digest.parse(artifact.digest);
+        } catch {
+          throw new SnapshotError("invalid_registry", "Invalid artifact");
+        }
+        roles.add(role);
+        last = role;
       }
       seen.add(entry.coordinate);
       previous = entry.coordinate;

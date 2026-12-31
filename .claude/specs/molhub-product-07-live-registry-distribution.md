@@ -1,6 +1,6 @@
 ---
 slug: molhub-product-07-live-registry-distribution
-status: proposed
+status: in-progress
 created: 2026-08-09
 chain: molhub-product
 position: 7
@@ -73,7 +73,7 @@ $MOLHUB_HOME/registry/
 
 它不属于 `$MOLHUB_HOME/files/` 的 artifact cache contract。更新顺序固定为：
 
-1. conditional GET 到临时文件；
+1. conditional GET 到有界缓冲区，验证后在 cache 文件系统暂存；
 2. 限制 response size 并要求成功 HTTP status；
 3. 解析 JSON、验证 registry schema 与 coordinate consistency；
 4. 验证声明 revision 对应请求的 immutable/current response；
@@ -174,3 +174,18 @@ alias，以保持预渲染页面与搜索结果一致。
 - 默认在每次 SDK construction 时联网；
 - 把 artifact bytes 放进 registry snapshot；
 - 自动修改或批准 manifest。
+
+## 本地实现决策
+
+- SDK origin 优先于 `MOLHUB_REGISTRY_ORIGIN`。生产地址未定，update 与 status --check 必须配置。
+  显式输入和三个环境变量按上述顺序优先，更新官方缓存不取消选择。URL 只在首次查询加载。
+  status 的 source 为 explicit、cached 或 bundled。未知字段返回 null，schema 仅标识合同。
+- GET /v1/SOURCE_REVISION 只使用同一 URL 的 ETag 或 Last-Modified。304 需要有效本地副本。
+  pin 跳过 alias。以 40 位小写十六进制 commit 请求 immutable SOURCE_REVISION 和 JSON，
+  核对声明后才接受。这只证明 origin 声明的身份。限制解码后 JSON 32 MiB、revision 128 B，
+  HTTPS 同源跳转（本地回环测试允许 HTTP），有界超时，最多一次临时失败重试。
+- 要求 POSIX 同一文件系统的硬链接、符号链接与原子 rename。active 指向完整 generation，
+  根目录三个固定链接经 active 读取。读者只捕获一次指针。历史仅记录曾激活的 generation，
+  保留全部已提交 revision，不扫描暂存目录。无法原子发布时显式失败。损坏时可离线回滚。
+- 错误码与本地验收数据见 spec/conformance/vectors/registry-snapshots.yaml。
+  发布、真实旧版安装与 Web dispatch 待验收。

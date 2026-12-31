@@ -1,0 +1,135 @@
+"""POSIX publication protocol shared with the Node SDK."""
+
+import json
+import os
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from uuid import uuid4
+
+from molhub.registry import JSON_LIMIT, Registry
+from molhub.snapshot_errors import SnapshotError
+from molhub.snapshot_http import Resource
+
+
+@dataclass(frozen=True)
+class Metadata:
+    revision: str
+    url: str
+    fetched_at: str
+    etag: str | None
+    alias: str | None
+    alias_etag: str | None
+    alias_modified: str | None
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    registry: Registry
+    metadata: Metadata
+
+
+class SnapshotStore:
+    """Only active and history links confer eligibility. Staging is never scanned."""
+
+    def __init__(self, root: Path):
+        self.root = root
+
+    def _pointer(self, name: str) -> str | None:
+        try:
+            target = os.readlink(self.root / name)
+        except FileNotFoundError:
+            return None
+        if not re.fullmatch(r"g-[0-9a-f]{40}-[0-9a-f]{32}", target):
+            raise SnapshotError("registry_store_error", "Invalid generation pointer")
+        return target
+
+    def _read(self, generation: str) -> Snapshot:
+        directory = self.root / generation
+        revision = generation[2:42]
+        meta = Metadata(**json.loads((directory / "metadata.json").read_text("utf-8")))
+        if (
+            meta.revision != revision
+            or (directory / "SOURCE_REVISION").read_bytes() != f"{revision}\n".encode()
+        ):
+            raise SnapshotError("revision_mismatch")
+        with (directory / "current.json").open("rb") as stream:
+            registry = Registry.from_bytes(stream.read(JSON_LIMIT + 1), official=True)
+        return Snapshot(registry, meta)
+
+    def current(self) -> Snapshot | None:
+        try:
+            generation = self._pointer("active")
+            return self._read(generation) if generation else None
+        except (OSError, ValueError, TypeError) as exc:
+            raise SnapshotError("registry_store_error") from exc
+
+    def _remember(self, generation: str) -> None:
+        # Both links live at root so their relative targets are identical.
+        name = self.root / ("committed-" + generation[2:42])
+        try:
+            name.symlink_to(generation)
+        except FileExistsError:
+            pass
+
+    def _activate(self, generation: str) -> None:
+        for filename in ("current.json", "metadata.json", "SOURCE_REVISION"):
+            link = self.root / filename
+            try:
+                link.symlink_to("active/" + filename)
+            except FileExistsError:
+                if os.readlink(link) != "active/" + filename:
+                    raise SnapshotError("registry_store_error", "Invalid alias")
+        previous = self._pointer("active")
+        if previous:
+            self._remember(previous)
+        temp = self.root / ("pending-" + uuid4().hex)
+        temp.symlink_to(generation)
+        os.replace(temp, self.root / "active")
+        # A crash here still leaves active as evidence for the next writer.
+        self._remember(generation)
+
+    def publish(self, raw: bytes, meta: Metadata) -> Snapshot:
+        revision = Resource.revision(meta.revision)
+        registry = Registry.from_bytes(raw, official=True)
+        try:
+            retained = self.root / "snapshots" / f"{revision}.json"
+            retained.parent.mkdir(parents=True, exist_ok=True)
+            directory = self.root / f"g-{revision}-{uuid4().hex}"
+            directory.mkdir()
+            staged = directory / "current.json"
+            for path, data in (
+                (staged, raw),
+                (directory / "metadata.json", json.dumps(vars(meta)).encode()),
+                (directory / "SOURCE_REVISION", f"{revision}\n".encode()),
+            ):
+                with path.open("xb") as stream:
+                    stream.write(data)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            try:
+                os.link(staged, retained)
+            except FileExistsError:
+                with retained.open("rb") as stream:
+                    if stream.read(len(raw) + 1) != raw:
+                        raise SnapshotError("revision_mismatch", "Conflicting immutable bytes")
+                staged.unlink()
+                os.link(retained, staged)
+            self._activate(directory.name)
+            return Snapshot(registry, meta)
+        except OSError as exc:
+            raise SnapshotError(
+                "registry_store_error", "POSIX links and atomic rename required"
+            ) from exc
+
+    def rollback(self, revision: str) -> Snapshot:
+        Resource.revision(revision)
+        try:
+            target = self._pointer("committed-" + revision) or self._pointer("active")
+            if not target or target[2:42] != revision:
+                raise SnapshotError("revision_not_found")
+            snapshot = self._read(target)
+            self._activate(target)
+            return snapshot
+        except (OSError, ValueError, TypeError) as exc:
+            raise SnapshotError("registry_store_error") from exc

@@ -83,6 +83,7 @@ function typescriptValidator(source: string, sourceName: string): string {
 
 const outputs = [
   { path: pythonPath, contents: manifestSource },
+  { path: path.join(path.dirname(pythonPath), "registry.schema.yaml"), contents: registrySource },
   {
     path: typescriptManifestPath,
     contents: typescriptBundle(manifestSource, "manifest.schema.yaml", "MANIFEST_SCHEMA"),

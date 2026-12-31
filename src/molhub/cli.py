@@ -47,7 +47,11 @@ one spelling of one fact.
 
 from __future__ import annotations
 
+import json
+import os
+import shutil
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Annotated, Optional
 
 import typer
@@ -58,12 +62,38 @@ from molhub.coordinate import InvalidCoordinate
 from molhub.loader import AmbiguousRevision, SplitTableUnavailable
 from molhub.loader.builder import DatasetBuilder
 from molhub.loader.info import ByteSize, DatasetInfo
+from molhub.loader.naming import DatasetName
 from molhub.manifest import InvalidManifest, Manifest
 from molhub.molhub import Molhub
 from molhub.registry import UnknownArtifact
+from molhub.snapshot_errors import SnapshotError
 from molhub.sources import BlobStore, Digest, Fetcher, SourceError
 
+
+class _Commands(typer.core.TyperGroup):
+    """Normalize lifecycle failures at the CLI boundary."""
+
+    def invoke(self, ctx):
+        try:
+            return super().invoke(ctx)
+        except (
+            SnapshotError,
+            InvalidManifest,
+            UnknownArtifact,
+            InvalidCoordinate,
+            AmbiguousRevision,
+        ) as exc:
+            typer.echo(
+                f"{getattr(exc, 'code', 'invalid_manifest')}: {exc}"
+                if not isinstance(exc, SnapshotError)
+                else str(exc),
+                err=True,
+            )
+            raise typer.Exit(1) from exc
+
+
 app = typer.Typer(
+    cls=_Commands,
     name="molhub",
     help="Fetch molecular datasets, models, and plugins by coordinate.",
     no_args_is_help=True,
@@ -73,8 +103,8 @@ cache_app = typer.Typer(name="cache", help="Inspect the local cache, keyed by co
 app.add_typer(cache_app)
 
 _RegistryOption = Annotated[
-    Optional[Path],
-    typer.Option("--registry", help="Registry directory to read. Defaults to $MOLHUB_REGISTRY."),
+    Optional[str],
+    typer.Option("--registry", help="YAML directory, JSON path or explicit aggregate URL."),
 ]
 _HomeOption = Annotated[
     Optional[Path],
@@ -100,14 +130,59 @@ def _apply_home(home: Path | None) -> Path | None:
     return path
 
 
-def _hub(registry: Path | None, *, blobs: BlobStore | None = None) -> Molhub:
-    """Build a hub, turning a broken registry into a clean error rather than a traceback."""
-    try:
-        if blobs is None:
-            return Molhub(registry)
-        return Molhub(registry, fetcher=Fetcher(blobs=blobs))
-    except InvalidManifest as error:
-        raise typer.BadParameter(str(error)) from error
+_Offline = Annotated[bool, typer.Option("--offline", help="Forbid registry and artifact requests.")]
+registry_app = typer.Typer(name="registry", help="Manage the shared official registry snapshot.")
+app.add_typer(registry_app)
+
+
+@app.callback()
+def main(ctx: typer.Context, offline: _Offline = False):
+    """Resolve and fetch artifacts or explicitly update the local registry."""
+    ctx.obj = offline
+
+
+def _hub(registry: str | None, *, blobs: BlobStore | None = None, offline: bool = False) -> Molhub:
+    """Combine global and per-command offline flags."""
+    return Molhub(registry, offline=offline, fetcher=Fetcher(blobs=blobs) if blobs else None)
+
+
+@registry_app.command("status")
+def registry_status(
+    ctx: typer.Context,
+    check: bool = False,
+    registry: _RegistryOption = None,
+    home: _HomeOption = None,
+    offline: _Offline = False,
+):
+    """Show local selection as JSON. --check queries the official current revision."""
+    _apply_home(home)
+    typer.echo(json.dumps(_hub(registry, offline=offline or ctx.obj).snapshots.status(check=check)))
+
+
+@registry_app.command("update")
+def registry_update(
+    ctx: typer.Context,
+    revision: Optional[str] = None,
+    registry: _RegistryOption = None,
+    home: _HomeOption = None,
+    offline: _Offline = False,
+):
+    """Update from MOLHUB_REGISTRY_ORIGIN or pin a full commit with --revision."""
+    _apply_home(home)
+    typer.echo(json.dumps(_hub(registry, offline=offline or ctx.obj).snapshots.update(revision)))
+
+
+@registry_app.command("rollback")
+def registry_rollback(
+    ctx: typer.Context,
+    revision: str,
+    registry: _RegistryOption = None,
+    home: _HomeOption = None,
+    offline: _Offline = False,
+):
+    """Restore a committed revision locally, even offline."""
+    _apply_home(home)
+    typer.echo(json.dumps(_hub(registry, offline=offline or ctx.obj).snapshots.rollback(revision)))
 
 
 def _resolve(hub: Molhub, coordinate: str) -> Manifest:
@@ -174,14 +249,18 @@ def _describe(hub: Molhub, name: str, home: Path | None) -> DatasetInfo:
 
 @app.command()
 def search(
+    ctx: typer.Context,
     query: Annotated[Optional[str], typer.Argument(help="Substring to look for.")] = None,
     kind: Annotated[
         Optional[str], typer.Option("--kind", help="dataset, model, or plugin.")
     ] = None,
     registry: _RegistryOption = None,
+    offline: _Offline = False,
+    home: _HomeOption = None,
 ) -> None:
     """List artifacts matching QUERY."""
-    matches = _hub(registry).search(kind=kind, query=query)
+    _apply_home(home)
+    matches = _hub(registry, offline=offline or ctx.obj).search(kind=kind, query=query)
     if not matches:
         typer.secho("No artifacts matched.", fg=typer.colors.YELLOW, err=True)
         raise typer.Exit(code=1)
@@ -195,6 +274,7 @@ def search(
 
 @app.command()
 def info(
+    ctx: typer.Context,
     name: Annotated[
         str,
         typer.Argument(
@@ -206,6 +286,7 @@ def info(
         typer.Option("--files", help="Also list the artifact's roles, digests and locators."),
     ] = False,
     registry: _RegistryOption = None,
+    offline: _Offline = False,
     home: _HomeOption = None,
 ) -> None:
     """Show what NAME contains — and, with --files, which files carry it.
@@ -215,30 +296,51 @@ def info(
     have them. The byte total is printed to stderr before that happens.
     """
     home = _apply_home(home)
-    hub = _hub(registry)
-    described = _describe(hub, name, home)
-    manifest = _resolve(hub, described.coordinate.canonical)
+    hub = _hub(registry, offline=offline or ctx.obj)
+    if hub.offline or name.startswith(("model:", "plugin:")) or (files and "@" in name):
+        key = name if "@" in name else DatasetName(name).resolve(hub.registry).canonical
+        manifest = _resolve(hub, key)
+        typer.echo(manifest.coordinate.canonical)
+        typer.echo(f"  title      {manifest.title}")
+        for label, value in (
+            ("about", manifest.description),
+            ("license", manifest.license),
+            ("doi", manifest.doi),
+        ):
+            if value:
+                typer.echo(f"  {label:<10} {value}")
+        for level, features in (
+            ("graph", manifest.targets.graph_level),
+            ("atom", manifest.targets.atom_level),
+        ):
+            for feature in features:
+                typer.echo(f"  feature    {feature}  [{level}]")
+    else:
+        described = _describe(hub, name, home)
+        manifest = _resolve(hub, described.coordinate.canonical)
 
-    typer.echo(described.coordinate.canonical)
-    typer.echo(f"  title      {manifest.title}")
-    if described.description:
-        typer.echo(f"  about      {described.description}")
-    if described.license:
-        typer.echo(f"  license    {described.license}")
-    if described.citation:
-        typer.echo(f"  doi        {described.citation}")
-    typer.echo(f"  record     {described.record_type}")
-    typer.echo(f"  download   {ByteSize(described.download_size)} ({described.download_size} B)")
-    for feature in described.features:
-        units = f"  {feature.units}" if feature.units else ""
-        typer.echo(f"  feature    {feature.name}  [{feature.level}]{units}")
-    for split in described.splits:
+        typer.echo(described.coordinate.canonical)
+        typer.echo(f"  title      {manifest.title}")
+        if described.description:
+            typer.echo(f"  about      {described.description}")
+        if described.license:
+            typer.echo(f"  license    {described.license}")
+        if described.citation:
+            typer.echo(f"  doi        {described.citation}")
+        typer.echo(f"  record     {described.record_type}")
         typer.echo(
-            f"  split      {split.name}  {split.num_examples} "
-            f"{_plural(split.num_examples, 'record', 'records')}"
+            f"  download   {ByteSize(described.download_size)} ({described.download_size} B)"
         )
-    if described.splits:
-        typer.echo(f"  splits from {described.splits[0].provenance}")
+        for feature in described.features:
+            units = f"  {feature.units}" if feature.units else ""
+            typer.echo(f"  feature    {feature.name}  [{feature.level}]{units}")
+        for split in described.splits:
+            typer.echo(
+                f"  split      {split.name}  {split.num_examples} "
+                f"{_plural(split.num_examples, 'record', 'records')}"
+            )
+        if described.splits:
+            typer.echo(f"  splits from {described.splits[0].provenance}")
     if not files:
         return
     for role, artifact in manifest.artifacts.items():
@@ -252,16 +354,20 @@ def info(
 
 @app.command()
 def fetch(
+    ctx: typer.Context,
     coordinate: Annotated[str, typer.Argument(help="Full or shorthand coordinate.")],
     into: Annotated[
         Optional[Path], typer.Option("--into", help="Also copy the files into this directory.")
     ] = None,
     registry: _RegistryOption = None,
+    offline: _Offline = False,
     home: _HomeOption = None,
 ) -> None:
     """Download COORDINATE's files, checking any digest the manifest records."""
     home = _apply_home(home)
-    hub = _hub(registry, blobs=BlobStore(home) if home is not None else None)
+    hub = _hub(
+        registry, offline=offline or ctx.obj, blobs=BlobStore(home) if home is not None else None
+    )
     manifest = _resolve(hub, coordinate)
     try:
         paths = hub.fetch(manifest.coordinate)
@@ -273,14 +379,31 @@ def fetch(
         destination = path
         if into is not None:
             into.mkdir(parents=True, exist_ok=True)
-            destination = into / manifest.artifact(role).filename
-            destination.write_bytes(path.read_bytes())
+            filename = manifest.artifact(role).filename
+            if (
+                filename in {"", ".", ".."}
+                or "/" in filename
+                or "\\" in filename
+                or "\0" in filename
+            ):
+                raise SnapshotError("invalid_registry", "Unsafe filename")
+            destination = into / filename
+            with NamedTemporaryFile(dir=into, delete=False) as tmp:
+                try:
+                    with path.open("rb") as source:
+                        shutil.copyfileobj(source, tmp)
+                    tmp.flush()
+                    os.replace(tmp.name, destination)
+                finally:
+                    Path(tmp.name).unlink(missing_ok=True)
         typer.echo(f"{role}\t{destination}")
 
 
 @cache_app.command("verify")
 def cache_verify(
+    ctx: typer.Context,
     registry: _RegistryOption = None,
+    offline: _Offline = False,
     home: _HomeOption = None,
 ) -> None:
     """Re-check cached files against the digests their manifests name.
@@ -290,7 +413,7 @@ def cache_verify(
     """
     home = _apply_home(home)
     store = BlobStore(home)
-    hub = _hub(registry)
+    hub = _hub(registry, offline=offline or ctx.obj)
 
     checked = skipped = stale = 0
     for manifest in hub.search():
@@ -376,7 +499,9 @@ def cache_status(
 
 @cache_app.command("coverage")
 def cache_coverage(
+    ctx: typer.Context,
     registry: _RegistryOption = None,
+    offline: _Offline = False,
     home: _HomeOption = None,
 ) -> None:
     """Report what this run has seen, against the corpus the registry declares.
@@ -391,7 +516,7 @@ def cache_coverage(
     from molhub.conveyor import ConveyorError, CoverageReport, Ledger, ReadyBlocks, TierStore
 
     home = _apply_home(home)
-    hub = _hub(registry)
+    hub = _hub(registry, offline=offline or ctx.obj)
     root = BlobStore(home).root
     try:
         total = _corpus_blocks(hub)

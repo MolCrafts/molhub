@@ -45,6 +45,7 @@ from molhub.loader import (
 from molhub.manifest import Artifact, Manifest
 from molhub.molhub import Molhub
 from molhub.registry import Registry, UnknownArtifact
+from molhub.snapshot_errors import SnapshotError
 
 __all__ = [
     "__version__",
@@ -68,6 +69,7 @@ __all__ = [
     "UnsupportedRecordError",
     "InvalidCoordinate",
     "UnknownArtifact",
+    "SnapshotError",
     "Artifact",
     "Manifest",
     "Registry",

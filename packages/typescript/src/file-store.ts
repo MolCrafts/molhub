@@ -7,8 +7,10 @@ const UNSAFE = /[^A-Za-z0-9._@-]+/g;
 export class FileStore {
   readonly root: string;
 
-  constructor(root = process.env.MOLHUB_HOME ?? path.join(os.homedir(), ".cache", "molhub")) {
-    this.root = path.resolve(root);
+  constructor(
+    root = process.env.MOLHUB_HOME?.trim() || path.join(os.homedir(), ".cache", "molhub"),
+  ) {
+    this.root = path.resolve(root.replace(/^~(?=\/|$)/, os.homedir()));
   }
 
   pathFor(key: string): string {

@@ -298,3 +298,21 @@ else:
 ::: molhub.sources.Source
 
 ::: molhub.sources.Fetcher
+
+## Registry snapshots
+
+```python
+from molhub import Molhub
+
+hub = Molhub(offline=True)
+print(hub.snapshots.status())
+```
+
+`Molhub(registry=None, *, origin=None, offline=False)` selects the
+[shared registry](../guides/finding-and-fetching.md#registry-snapshots).
+With a configured origin, use `hub.snapshots.status(check=True)` or
+`hub.snapshots.update()` on an online client. Pass a full commit to
+`update(revision)` to pin it or `rollback(revision)` to restore a local copy.
+An SDK origin overrides the environment. Catch `molhub.SnapshotError` and
+inspect `.code` for lifecycle and offline failures. `Registry.from_document`
+accepts the entries-only aggregate defined by the registry schema.
