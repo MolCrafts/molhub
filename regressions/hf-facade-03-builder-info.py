@@ -1,9 +1,7 @@
 #!/usr/bin/env python
 r"""Regression: describe a dataset by content, then read one split of it.
 
-``hf-facade-03-builder-info`` gave molhub the HuggingFace spelling —
-``load_dataset_builder("themol/mbis").info`` and
-``load_dataset("themol/mbis", split="train")`` — and this script drives it
+This script drives ``DatasetBuilder.info``, ``load`` and ``SubsetDataset``
 through the public surface only, offline, over a synthetic two-shard artifact
 written into a temporary directory:
 
@@ -14,14 +12,11 @@ written into a temporary directory:
   features with their level and units (the 14 per-atom columns plus the
   ``mbis_shells`` block), split counts, record type, download size — and the
   substring ``shard-`` appears in no rendered field.
-* **ac-003.** ``split`` is a required keyword; omitting it is a ``TypeError``,
-  not a container of splits.
-* **ac-004 / ac-005.** ``len(ds)`` is the split table's count with zero fetches
-  recorded by the injected hub; reading a row fetches exactly the shard that
-  owns it, and a second row of the same shard fetches nothing new.
+* **ac-003.** Open the whole artifact and select a split with a subset.
+* **ac-004 / ac-005.** Index both shards once and read rows without refetching.
 
 Determinism: no network, no clock-dependent assertion, no torch and no molnex
-(asserted below, right after the imports). ``$MOLHUB_HOME`` is *set* to the
+(asserted below, right after the imports). ``config.home_dir`` is *set* to the
 temporary directory for the duration — the loader files its shard-key memo and
 reads its split derivation under that root — and restored afterwards, so the
 developer's own cache is neither read nor written.
@@ -64,7 +59,6 @@ import dataclasses
 import gzip
 import hashlib
 import json
-import os
 import sys
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
@@ -74,6 +68,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 import molhub  # noqa: E402
+from molhub.config import config  # noqa: E402
 from molhub.loader.builder import DatasetBuilder  # noqa: E402
 from molhub.loader.naming import AmbiguousRevision  # noqa: E402
 from molhub.registry import Registry  # noqa: E402
@@ -343,7 +338,7 @@ def check_split_is_not_on_load_dataset(registry: Registry, hub: CountingHub) -> 
 
 
 def check_rows_are_the_split_in_shard_order(registry: Registry, hub: CountingHub) -> None:
-    """ac-004 + ac-005: length is free, rows fetch the shard that owns them."""
+    """ac-004 + ac-005: rows reuse the shards fetched during indexing."""
     ds = molhub.load("themol/mbis", registry=registry, hub=hub)
     train = molhub.SubsetDataset(ds, molhub.assignment(ds)["train"])
 
@@ -403,18 +398,15 @@ def main() -> None:
         }
         registry = write_registry(root / "registry")
 
-        previous = os.environ.get("MOLHUB_HOME")
-        os.environ["MOLHUB_HOME"] = str(home)
+        previous = config.home_dir
+        config.home_dir = home
         try:
             check_info_describes_content(registry, CountingHub(shards))
             check_split_is_not_on_load_dataset(registry, CountingHub(shards))
             check_rows_are_the_split_in_shard_order(registry, CountingHub(shards))
             check_unorderable_versions_are_refused(root / "versions", CountingHub(shards))
         finally:
-            if previous is None:
-                os.environ.pop("MOLHUB_HOME", None)
-            else:
-                os.environ["MOLHUB_HOME"] = previous
+            config.home_dir = previous
 
     print("hf-facade-03-builder-info: OK")
 

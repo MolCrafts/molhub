@@ -1,18 +1,18 @@
 #!/usr/bin/env python
-r"""Regression: one split walked a file at a time, and one split materialized.
+r"""Regression: stream a dataset and materialize its splits.
 
 ``hf-facade-04-streaming-prepare`` gave molhub the two remaining HuggingFace
-verbs — ``load_dataset(name, split=..., streaming=True)`` for a bounded-disk walk
-and ``prepare(name, split=..., output_dir=...)`` for a sealed-block export — and
+verbs — ``load(name, streaming=True)`` for a bounded-disk walk
+and ``prepare(name, output_dir=...)`` for a sealed-block export — and
 this script drives both through the public surface only, offline, over synthetic
 shards written into a temporary directory:
 
-* **Streaming (ac-001 / ac-002).** The train split of ``dataset:themol/mbis@1``
+* **Streaming (ac-001 / ac-002).** The whole dataset ``dataset:themol/mbis@1``
   is walked under a budget that can hold exactly one published file. The record
   ids, the ``take(n)`` bound, the raw-shard lifecycle the ledger records and the
   empty residency the walk leaves behind are all literals below.
-* **Prepare (ac-004).** The train split of ``dataset:themol/torsion-scan@1`` is
-  materialized through an **injected fake writer**, and its one sealed root, its
+* **Prepare (ac-004).** The whole dataset ``dataset:themol/torsion-scan@1`` is
+  materialized through an **injected fake writer**, and each sealed root, its
   unit count and its frame count are literals below.
 * **Fail closed (ac-004's other half).** ``prepare("themol/mbis", ...)`` is
   refused — ``molix.block/1`` routes none of its atom-level electrostatics
@@ -21,7 +21,7 @@ shards written into a temporary directory:
 Determinism: no network, no clock-dependent assertion, no torch and no molnex
 (asserted right after the imports and again at the end — ac-008 says *reproduces
 offline with no molnex import*, and the block writer being injectable is what
-makes that true rather than aspirational). ``$MOLHUB_HOME`` is *set* to the
+makes that true rather than aspirational). ``config.home_dir`` is *set* to the
 temporary directory for the duration — the walk lands its bytes, files its
 ledger and reads its split derivation under that root — and restored afterwards,
 so the developer's own cache is neither read nor written.
@@ -45,10 +45,8 @@ Provenance of the goldens (hard-coded literals; nothing is recomputed here):
   molecule to satisfy the same identity, and the probe is quoted, not repeated.
   Nothing is asserted about the shells on the *read* side — they are supervision
   the walk carries, not vocabulary it uses, and their only job there is to be
-  loadable. Only the water records are read back at all (hooh and hf sit in the
-  splits this walk must skip), so :func:`checked_shells` validates the
-  derivation on the *write* side, where every species is seen.
-* The streamed ids ``mbis-a, mbis-c, mbis-d`` and the take(1) id ``mbis-a`` are
+  loadable. All three species are read.
+* The train ids ``mbis-a, mbis-c, mbis-d`` and the take(1) id ``mbis-a`` are
   hand-derived from the six-row split table this script writes: three train rows,
   two of them in the first shard and one in the second, so "walked on to the next
   file" is distinguishable from "re-read the file it already had".
@@ -75,27 +73,23 @@ import csv
 import gzip
 import hashlib
 import json
-import os
 import sys
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 import molhub  # noqa: E402
+from molhub.config import config  # noqa: E402
 from molhub.conveyor.encoder import RawUnit  # noqa: E402
 from molhub.conveyor.errors import UnsupportedRecordError  # noqa: E402
 from molhub.conveyor.prepare import PreparedBlocks  # noqa: E402
 from molhub.coordinate import Coordinate  # noqa: E402
-from collections.abc import Sequence  # noqa: E402
-
-from molpy import Frame  # noqa: E402
-
 from molhub.dataset.protocol import IterableDataset  # noqa: E402
+from molhub.loader.streaming import StreamingSplitDataset  # noqa: E402
 from molhub.registry import Registry  # noqa: E402
 from molhub.sources.blobs import BlobStore  # noqa: E402
 
@@ -122,12 +116,12 @@ TORSION_COORDINATE = "dataset:themol/torsion-scan@1"
 #: second.
 STREAMED_IDS: tuple[str, ...] = ("mbis-a", "mbis-c", "mbis-d")
 
-#: What ``.take(n)`` is worth: three records for the whole split, and one that
+#: What ``.take(n)`` is worth: three records for the first shard, and one that
 #: stops *inside* the first file, before the second is ever asked for.
 TAKE_3_COUNT = 3
 TAKE_1_IDS: tuple[str, ...] = ("mbis-a",)
 
-#: The other splits' records sit in the same two files and must never appear.
+#: The other splits' records sit in the same two files and must never appear in train.
 OTHER_SPLIT_IDS: frozenset[str] = frozenset({"mbis-b", "mbis-e", "mbis-f"})
 
 #: The raw-shard lifecycle, in the order the ledger records it and spelled as a
@@ -343,10 +337,7 @@ def torsion_coords(shift: float) -> np.ndarray:
 def checked_shells(name: str, numbers: Sequence[int], charges: np.ndarray) -> np.ndarray:
     """The hand-derived shell table of species *name*, checked before it is written.
 
-    Only the water records of this fixture are ever read back — hooh and hf sit
-    in the ``val`` and ``test`` splits the train walk must skip — so a wrong
-    literal for those two would be written, never loaded, and never noticed.
-    The derivation is therefore checked here, for every record written: the
+    Check the derivation for every record before streaming. This covers the
     three properties :func:`~molhub.dataset.themol._read_mbis` enforces (an
     ``(S, 3)`` table, integral in-range atom indices, no atom without a shell)
     plus the two identities those literals were derived from, which the reader
@@ -716,7 +707,7 @@ def _lifecycle(text: str) -> dict[str, tuple[str, ...]]:
 
 
 # ---------------------------------------------------------------------------
-# Leg 1 — the whole train split, walked one published file at a time
+# Leg 1 — the whole dataset, walked one published file at a time
 # ---------------------------------------------------------------------------
 
 
@@ -725,7 +716,6 @@ def check_streaming_walk(registry: Registry, hub: LandingHub, ledger: Path, budg
     before = _ledger_text(ledger)
     stream = molhub.load(
         "themol/mbis",
-        split="train",
         streaming=True,
         disk_budget=budget,
         registry=registry,
@@ -737,8 +727,11 @@ def check_streaming_walk(registry: Registry, hub: LandingHub, ledger: Path, budg
     assert all(isinstance(record[0], Frame) for record in records), [type(r) for r in records]
 
     walked = _ids(records)
-    assert walked == STREAMED_IDS, walked
-    assert set(walked).isdisjoint(OTHER_SPLIT_IDS), walked
+    assert walked == ("mbis-a", "mbis-b", "mbis-c", "mbis-d", "mbis-e", "mbis-f"), walked
+    assignments = {key: split for key, _, split in SPLIT_ROWS}
+    train = tuple(key for key in walked if assignments[key] == "train")
+    assert train == STREAMED_IDS, train
+    assert set(train).isdisjoint(OTHER_SPLIT_IDS), train
 
     # One meta literal: a record still names the published file it came from.
     assert records[0][0].meta["source_id"] == FIRST_SOURCE_ID, records[0][0].meta["source_id"]
@@ -766,23 +759,19 @@ def check_take_bounds_the_walk(
 ) -> None:
     """ac-001 + ac-002: ``take`` yields that many records and stops where it says."""
 
-    def stream() -> IterableDataset[Frame]:
-        return cast(
-            "IterableDataset[Frame]",
-            molhub.load(
-                "themol/mbis",
-                split="train",
-                streaming=True,
-                disk_budget=budget,
-                registry=registry,
-                hub=hub,
-            ),
+    def stream() -> StreamingSplitDataset:
+        return molhub.load(
+            "themol/mbis", streaming=True, disk_budget=budget, registry=registry, hub=hub
         )
 
     before = _ledger_text(ledger)
     whole = list(stream().take(TAKE_3_COUNT))
     assert len(whole) == TAKE_3_COUNT == 3, len(whole)
-    assert _ids(whole) == STREAMED_IDS, _ids(whole)
+    assert _ids(whole) == ("mbis-a", "mbis-b", "mbis-c"), _ids(whole)
+    assert _lifecycle(_ledger_text(ledger)[len(before) :]) == {"shard-000": LIFECYCLE}
+
+    before = _ledger_text(ledger)
+    assert _ids(stream().take(4)) == ("mbis-a", "mbis-b", "mbis-c", "mbis-d")
     bounded = _lifecycle(_ledger_text(ledger)[len(before) :])
     assert bounded == {"shard-000": LIFECYCLE, "shard-001": LIFECYCLE}, bounded
 
@@ -806,18 +795,17 @@ def check_take_bounds_the_walk(
 
 
 # ---------------------------------------------------------------------------
-# Leg 3 — one split materialized as sealed blocks, through an injected writer
+# Leg 3 — all splits materialized as sealed blocks, through an injected writer
 # ---------------------------------------------------------------------------
 
 
-def check_prepare_seals_one_split(
+def check_prepare_seals_each_split(
     registry: Registry, hub: LandingHub, output_dir: Path
 ) -> PreparedBlocks:
     """ac-004: three whole scans, seven constrained geometries, one sealed root."""
     factory = RecordingWriterFactory()
     prepared = molhub.prepare(
         "themol/torsion-scan",
-        split="train",
         output_dir=output_dir,
         registry=registry,
         hub=hub,
@@ -826,8 +814,12 @@ def check_prepare_seals_one_split(
     )
     assert isinstance(prepared, PreparedBlocks), type(prepared)
 
-    assert len(prepared.blocks) == 1, prepared.blocks
-    block = prepared.blocks[0]
+    assert len(prepared.blocks) == 3, prepared.blocks
+    blocks = {item.split: item for item in prepared.blocks}
+    assert set(blocks) == {"train", "val", "test"}
+    assert (blocks["val"].unit_count, blocks["val"].frame_count) == (2, 4)
+    assert (blocks["test"].unit_count, blocks["test"].frame_count) == (1, 1)
+    block = blocks["train"]
     assert block.split == BLOCK_SPLIT, block.split
     assert block.unit_count == TRAIN_UNITS == 3, block.unit_count
     assert block.frame_count == TRAIN_FRAMES == 7, block.frame_count
@@ -835,19 +827,23 @@ def check_prepare_seals_one_split(
     assert block.root.is_dir(), block.root
     assert block.root.parent == output_dir, block.root
     assert block.root.name == BLOCK_ROOT_NAME, block.root.name
-    assert [path.name for path in output_dir.iterdir()] == [BLOCK_ROOT_NAME], sorted(
-        path.name for path in output_dir.iterdir()
-    )
+    assert set(output_dir.iterdir()) == {
+        output_dir / BLOCK_ROOT_NAME,
+        output_dir / "themol-torsion-scan@1-val-000",
+        output_dir / "themol-torsion-scan@1-test-000",
+    }
+    assert all(item.root.is_dir() for item in prepared.blocks)
 
-    # Only the requested split's writer was ever opened, and every unit that
-    # reached it is a whole scan of the train molecule.
-    writer = factory.writers[0]
-    assert factory.splits == (BLOCK_SPLIT,), factory.splits
+    assert sorted(factory.splits) == ["test", "train", "val"]
+    writers = {item.split: item for item in factory.writers}
+    assert writers["val"].keys == ("scan-b", "scan-f")
+    assert writers["test"].keys == ("scan-e",)
+    writer = writers["train"]
     assert writer.keys == TORSION_TRAIN_KEYS, writer.keys
     assert writer.identities == (HSSH_IDENTITY,) * TRAIN_UNITS, writer.identities
 
     print(
-        f"  prepare: one sealed root {BLOCK_ROOT_NAME!r} under {output_dir.name}/, "
+        f"  prepare: three sealed roots including {BLOCK_ROOT_NAME!r} under {output_dir.name}/, "
         f"unit_count {block.unit_count} (whole scans) and frame_count {block.frame_count} "
         f"(2 + 3 + 2 constrained geometries), split {block.split!r}"
     )
@@ -868,7 +864,6 @@ def check_prepare_refuses_unroutable_targets(
     try:
         molhub.prepare(
             "themol/mbis",
-            split="train",
             output_dir=output_dir,
             registry=registry,
             hub=hub,
@@ -935,8 +930,8 @@ def main() -> None:
         # A budget that admits one published file and can never admit two.
         budget = max(path.stat().st_size for path in pristine.values()) + 1
 
-        previous = os.environ.get("MOLHUB_HOME")
-        os.environ["MOLHUB_HOME"] = str(home)
+        previous = config.home_dir
+        config.home_dir = home
         try:
             check_streaming_walk(
                 registry, LandingHub(pristine, home=home, coordinate=COORDINATE), ledger, budget
@@ -944,7 +939,7 @@ def main() -> None:
             check_take_bounds_the_walk(
                 registry, LandingHub(pristine, home=home, coordinate=COORDINATE), ledger, budget
             )
-            check_prepare_seals_one_split(
+            check_prepare_seals_each_split(
                 torsion_registry,
                 LandingHub(pristine_torsion, home=home, coordinate=TORSION_COORDINATE),
                 root / "blocks",
@@ -956,10 +951,7 @@ def main() -> None:
             )
             check_nothing_imported_molnex()
         finally:
-            if previous is None:
-                os.environ.pop("MOLHUB_HOME", None)
-            else:
-                os.environ["MOLHUB_HOME"] = previous
+            config.home_dir = previous
 
     print("hf-facade-04-streaming-prepare: OK")
 
