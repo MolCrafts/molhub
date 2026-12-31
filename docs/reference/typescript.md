@@ -15,6 +15,11 @@ The [generated TypeScript API](../../typescript-api/) lists every exported class
 function, and type from the browser, Node, and runtime-neutral entry points. It is generated from
 the same source files used to build the npm package.
 
+`Registry.search` and asynchronous Browser and Node `Molhub.search` take a
+`SearchQuery`. Use the [search filters](../guides/finding-and-fetching.md#filtering-pinned-versions)
+as object keys without leading dashes. The optional text field is `query`.
+`compare` returns detached evidence including typed profile changes.
+
 ## Inspecting profiles
 
 All three entry points export the readonly `Profile` union. Narrow `entry.profile`
@@ -53,6 +58,8 @@ const hub = new Molhub({ registry: { entries: [toRegistryEntry(result.value)] } 
 const { profile } = await hub.resolve("plugin:lab/demo@v1");
 if (profile?.kind !== "plugin") throw new Error("Missing plugin profile");
 console.log(profile.entry_points);
+const hits = await hub.search({ query: "missing:run", versions: "head", source: "zenodo" });
+if (hits[0]?.coordinate !== "plugin:lab/demo@v1") throw new Error("Missing search result");
 ```
 
 ## Node registry snapshots

@@ -57,6 +57,25 @@ for (const client of [new Browser(options), node]) {
   assert.deepEqual(file.locators, ["zenodo://1/a.bin", "zenodo://2/a.bin"]);
 }
 await assert.rejects(node.fetch(id), { code: "invalid_coordinate" });
+const discovery = {
+  ...options,
+  registry: JSON.parse(readFileSync(process.argv[4], "utf8")),
+};
+for (const client of [new Browser(discovery), new Node(discovery)]) {
+  for (const test of JSON.parse(process.argv[5])) {
+    if (test.action === "search") {
+      const pins = await client.search(test.filters);
+      assert.deepEqual(
+        pins.map((entry) => entry.coordinate),
+        test.expect,
+        test.name,
+      );
+    } else {
+      const comparison = await client.compare(test.left, test.right);
+      assert.deepEqual({ ...comparison }, test.expect, test.name);
+    }
+  }
+}
 assert.equal(calls, 0);
 const registry = new Registry(document);
 assert.deepEqual(registry.compare(Coordinate.parse("a@2"), "a@2").changes, []);

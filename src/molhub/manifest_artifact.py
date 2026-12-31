@@ -48,6 +48,43 @@ class Artifact:
     digest: Digest | None = None
     size: int | None = None
 
+    def inspectability(self) -> str:
+        """Classify declared bytes using the Web Inspector's bounded direct path."""
+        media = (self.media_type or "").lower()
+        declared = (self.format or "").lower()
+        if declared in {
+            "chgcar",
+            "cif",
+            "cube",
+            "dcd",
+            "extxyz",
+            "gro",
+            "lammps",
+            "lammps-dump",
+            "mol2",
+            "pdb",
+            "poscar",
+            "sdf",
+            "trr",
+            "xtc",
+            "xyz",
+        } or media in {
+            "chemical/x-cif",
+            "chemical/x-mdl-sdfile",
+            "chemical/x-pdb",
+            "chemical/x-xyz",
+        }:
+            if not any(locator.scheme in {"http", "https"} for locator in self.locators):
+                return "unsupported"
+            return "derived" if self.size is not None and self.size > 16 * 1024 * 1024 else "direct"
+        if declared in {"mrec", "psmiles-csv"} or media in {
+            "application/gzip",
+            "application/x-tar",
+            "application/zip",
+        }:
+            return "derived"
+        return "unsupported"
+
     def __post_init__(self) -> None:
         if not isinstance(self.role, str) or not self.role:
             raise InvalidManifest("Artifact role must be a nonempty string.")

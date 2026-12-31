@@ -71,7 +71,8 @@ const pinnedCounts: Record<string, number> = {
   "coordinate.yaml": 6,
   "digest.yaml": 4,
   "fallback.yaml": 16,
-  "family_versions.yaml": 31,
+  "discovery.yaml": 41,
+  "family_versions.yaml": 32,
   "manifest.yaml": 49,
   "registry.yaml": 10,
   "registry-snapshots.yaml": 25,
@@ -230,44 +231,46 @@ describe("registry conformance", () => {
 });
 
 describe("family conformance", () => {
-  const document = vector("family_versions.yaml");
-  const registry = new Registry(document.registry as MolhubRegistry);
-  for (const c of cases("family_versions.yaml")) {
-    register("family_versions.yaml", c.name, () => {
-      let actual: unknown;
-      try {
-        switch (c.action) {
-          case "families":
-            actual = registry.families();
-            break;
-          case "family":
-            actual = registry.family(c.family, c.head);
-            break;
-          case "versions":
-            actual = registry.versions(c.family);
-            break;
-          case "compare":
-            actual = registry.compare(c.left, c.right);
-            break;
-          case "search":
-            actual = registry.search().map((entry) => entry.coordinate);
-            break;
-          default:
-            throw new Error(c.action);
-        }
-      } catch (error) {
-        if (
-          !(
-            error instanceof InvalidCoordinate ||
-            error instanceof UnknownArtifact ||
-            error instanceof FamilyMismatch
+  for (const file of ["family_versions.yaml", "discovery.yaml"]) {
+    const document = vector(file);
+    const registry = new Registry(document.registry as MolhubRegistry);
+    for (const c of cases(file)) {
+      register(file, c.name, () => {
+        let actual: unknown;
+        try {
+          switch (c.action) {
+            case "families":
+              actual = registry.families();
+              break;
+            case "family":
+              actual = registry.family(c.family, c.head);
+              break;
+            case "versions":
+              actual = registry.versions(c.family);
+              break;
+            case "compare":
+              actual = registry.compare(c.left, c.right);
+              break;
+            case "search":
+              actual = registry.search(c.filters).map((entry) => entry.coordinate);
+              break;
+            default:
+              throw new Error(c.action);
+          }
+        } catch (error) {
+          if (
+            !(
+              error instanceof InvalidCoordinate ||
+              error instanceof UnknownArtifact ||
+              error instanceof FamilyMismatch
+            )
           )
-        )
-          throw error;
-        actual = { error: error.code };
-      }
-      expect(actual).toEqual(c.expect);
-    });
+            throw error;
+          actual = { error: error.code };
+        }
+        expect(actual).toEqual(c.expect);
+      });
+    }
   }
 });
 

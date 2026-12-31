@@ -2,7 +2,8 @@
 
 Resolution and search are offline with a local catalog. Search includes roles
 and filenames as well as coordinates, titles, descriptions, license, DOI and
-targets. For example, `molhub search uncharacterized.txt` finds the bundled QM9
+targets. It also matches string values anywhere in a profile, including task names,
+frameworks and plugin capabilities. For example, `molhub search uncharacterized.txt` finds the bundled QM9
 dataset by filename.
 
 <!-- test: exec -->
@@ -15,6 +16,41 @@ assert entry.coordinate.canonical == "dataset:molcrafts/polymer-tg@v1"
 assert hub.resolve("polymer-tg@v7").doi == "10.5281/zenodo.15789599"
 assert hub.search(query="polymer")[0].coordinate.name == "polymer-tg"
 ```
+
+## Filtering pinned versions
+
+Both CLIs print a JSON array of full pins with `--json`, including `[]` for no
+matches. Without it, an empty search exits with status 1. Try the bundled catalog
+with an empty cache.
+
+```bash
+molhub search polymer --namespace molcrafts --versions head --offline --json
+molhub-js search polymer --namespace molcrafts --versions head --offline --json
+```
+
+Search returns all matching pins in coordinate order by default. Use
+`--versions head` to select each family's default head **before** filtering.
+An older match cannot replace a filtered-out head. Text uses case-insensitive
+substring matching within a single string. A multiline query can match a
+multiline value but cannot cross fields or array elements. Exact, case-sensitive
+filters combine with AND. Use
+`--kind`, `--namespace`, `--license` and `--target energy`. Add `--scope graph`
+or `--scope atom` to restrict the target level. Passing `--license ''` or
+`--target ''` matches only an explicitly empty string. Omit the option to
+include entries without that metadata. Keep each option next to its value,
+as in `molhub search --target energy --offline --json`. Both CLIs reject a flag such
+as `--offline` between `--target` and `energy`.
+
+One file role must satisfy all supplied file filters. For example,
+`--source https --format extxyz --inspectable direct` requires an HTTPS
+locator on that ExtXYZ role. The format is the file declaration. Direct
+inspection requires a supported format or media type and HTTP(S), with a
+declared size of at most 16 MiB or unknown size. Larger supported files,
+packaged media and MRec or PSMILES CSV can require a `derived` record.
+A direct format without HTTP(S) and unrecognized declarations are
+`unsupported`. Search never guesses from filenames or fetches files.
+
+## Fetching files
 
 Fetching contacts the ordered locators only on a cold cache:
 
@@ -288,7 +324,7 @@ molhub compare polymer-tg@v1 polymer-tg@v7 --json
 ```
 
 The same commands work with `molhub-js` and `--registry registry.json` for a local
-aggregate. Python's `--registry` takes a YAML directory. Neither command reads
+aggregate. Python's `--registry` also takes a YAML directory. Neither command reads
 artifact bytes. A registry URL still requires network access.
 
 Opaque labels come first in Unicode code-point order. Decimal labels with an
@@ -297,6 +333,11 @@ Shorter equal prefixes come first, then original spelling breaks numeric ties.
 For example, `beta`, `1.2`, `1.10`, `2`, `10`, `v10` have head `v10`. Only
 strictly smaller numeric versions are superseded. An opaque-only family uses
 its last label as a display fallback. A head never changes a pin or loader policy.
+
+Comparison lists profile changes after core fields and files. Adding or removing
+a profile reports the whole object. Otherwise, each object key adds a path
+segment in Unicode code point order, e.g. `["profile","hyperparameters","lr"]`.
+Arrays compare as ordered units. Boolean, string and numeric values stay distinct.
 
 Both commands accept `--json`. A comparison contains canonical `left` and
 `right` pins and ordered `changes`. Each change has a string-array `path`,

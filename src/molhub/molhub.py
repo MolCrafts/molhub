@@ -117,15 +117,46 @@ class Molhub:
             )
         return fetched
 
-    def search(self, *, kind: str | None = None, query: str | None = None) -> list[Manifest]:
-        """Return matching manifests, ordered by coordinate.
+    def search(
+        self,
+        *,
+        kind: str | None = None,
+        query: str | None = None,
+        namespace: str | None = None,
+        license: str | None = None,
+        source: str | None = None,
+        format: str | None = None,
+        inspectable: str | None = None,
+        target: str | None = None,
+        scope: str | None = None,
+        versions: str = "all",
+    ) -> list[Manifest]:
+        """Search pins in coordinate order. Head selection precedes filtering.
 
         Args:
-            kind: Restrict to ``dataset``, ``model``, or ``plugin``.
-            query: Case-insensitive substring over coordinate, title,
-                description, license, DOI, targets, roles and filenames.
+            kind: Exact artifact kind.
+            query: Case-insensitive substring over core metadata and profile strings.
+            namespace: Exact namespace.
+            license: Exact license label.
+            source: Locator scheme on a matching role.
+            format: Declared byte format on the same role.
+            inspectable: Role state (direct, derived or unsupported).
+            target: Exact target name.
+            scope: Restrict target to graph or atom.
+            versions: All pins ("all") or only family heads ("head").
         """
-        return self.registry.search(kind=kind, query=query)
+        return self.registry.search(
+            kind=kind,
+            query=query,
+            namespace=namespace,
+            license=license,
+            source=source,
+            format=format,
+            inspectable=inspectable,
+            target=target,
+            scope=scope,
+            versions=versions,
+        )
 
     def __len__(self) -> int:
         return len(self.registry)

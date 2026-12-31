@@ -415,6 +415,10 @@ cases:
   - v2
   - '10'
   - v10
+- name: explicit empty license
+  action: search
+  filters: {license: ''}
+  expect: [dataset:molcrafts/a@v2]
 - name: search stays canonical
   action: search
   expect:
