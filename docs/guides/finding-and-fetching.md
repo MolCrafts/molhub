@@ -2,7 +2,8 @@
 
 Resolution and search are offline with a local catalog. Search includes roles
 and filenames as well as coordinates, titles, descriptions, license, DOI and
-targets. For example, `molhub search weights` finds models declaring that role.
+targets. For example, `molhub search uncharacterized.txt` finds the bundled QM9
+dataset by filename.
 
 <!-- test: exec -->
 ```python
@@ -50,7 +51,12 @@ A missing JSON file or broken snapshot fails explicitly. Python treats an
 absent YAML directory as empty. Set `MOLHUB_OFFLINE=1` or pass `--offline` to
 forbid requests. Cached files still work. A miss gives `offline_artifact`,
 a remote registry gives `offline_registry`, and an absent coordinate gives
-`unknown_artifact`. Use a pinned coordinate with `info --files` for a manifest
+`unknown_artifact`. Human-readable errors include the selected source and
+revision. After a rollback, `add` or `remove` can report a missing pin that
+would remain in the project. The failed edit leaves `molhub.toml` unchanged.
+`compare --json` reports only the error code on stderr.
+
+Use a pinned coordinate with `info --files` for a manifest
 report without downloading the dataset.
 
 Configure `MOLHUB_REGISTRY_ORIGIN` with the base URL of your trusted

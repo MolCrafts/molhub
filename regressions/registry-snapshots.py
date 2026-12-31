@@ -25,7 +25,7 @@ BASE = yaml.safe_load((VECTORS / "registry.yaml").read_text())["registry"]
 A, B = PIN["first"], PIN["second"]
 NEW = PIN["added"]["coordinate"]
 SECOND = {"entries": [*BASE["entries"], PIN["added"]]}
-NODE = ["node", "packages/typescript/dist/cli.js"]
+NODE = ["node", str(ROOT / "packages/typescript/dist/cli.js")]
 PY = ["molhub"]
 ERROR = PIN["failures"]
 
@@ -120,10 +120,14 @@ class Origin(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def run(command, *args, error=None, **env):
+def run(command, *args, error=None, cwd=ROOT, missing=None, **env):
+    if missing:
+        before = (cwd / "molhub.toml").read_bytes()
+        requests = len(Origin.requests)
+        error = "unknown"
     result = subprocess.run(
         [*command, *args],
-        cwd=ROOT,
+        cwd=cwd,
         env={**os.environ, **env},
         capture_output=True,
         text=True,
@@ -133,6 +137,15 @@ def run(command, *args, error=None, **env):
         assert result.returncode and ERROR[error] in result.stderr, (args, result)
     else:
         assert result.returncode == 0, (args, result)
+    if missing:
+        assert result.returncode == 1 and not result.stdout, result
+        assert (cwd / "molhub.toml").read_bytes() == before
+        assert len(Origin.requests) == requests
+        if "--json" in args:
+            assert json.loads(result.stderr) == {"error": ERROR["unknown"]}
+        else:
+            for token in (ERROR["unknown"], missing, "source=cached", f"revision={A}"):
+                assert result.stderr.count(token) == 1, result
     return result.stdout
 
 
@@ -214,6 +227,22 @@ for(const hub of [new Molhub({registry}),new Browser({registry}),new Molhub()]){
     assert PIN["states"]["first"].items() <= first.items()
     assert Origin.requests == [(path, None) for path in PIN["requests"]]
     denied("first")
+    project = home / "project"
+    project.mkdir()
+    run(PY, "init", cwd=project)
+    for client in (PY, NODE):
+        run(client, "add", NEW, "--offline", cwd=project, missing=NEW)
+        for flags in ([], ["--json"]):
+            run(
+                client,
+                "compare",
+                "polymer-tg@v1",
+                "polymer-tg@v7",
+                *flags,
+                cwd=project,
+                missing="dataset:molcrafts/polymer-tg@v1",
+                MOLHUB_OFFLINE="1",
+            )
     assert json.loads(run(NODE, "registry", "update")) == first
     assert Origin.requests[3:] == [(PIN["requests"][0], PIN["conditional"]["If-None-Match"])]
     Origin.revision = B
@@ -371,7 +400,11 @@ for(const hub of [new Molhub({registry}),new Browser({registry}),new Molhub()]){
         assert PIN["states"]["explicit"].items() <= selected.items()
         assert Molhub().snapshots.status() == second
     count = len(Origin.requests)
+    run(PY, "add", NEW, "--offline", cwd=project)
+    run(NODE, "add", "qm9@v2", "--offline", cwd=project)
     assert json.loads(run(PY, "registry", "rollback", A, "--offline")) == first
+    for client in (PY, NODE):
+        run(client, "remove", "qm9@v2", cwd=project, missing=NEW, MOLHUB_OFFLINE="1")
     assert json.loads(run(NODE, "registry", "status")) == first
     assert json.loads(run(NODE, "registry", "rollback", B, MOLHUB_OFFLINE="1")) == second
     assert Molhub().snapshots.status() == second

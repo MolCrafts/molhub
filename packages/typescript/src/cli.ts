@@ -101,7 +101,7 @@ try {
       try {
         return (await hub.resolve(pin)).artifacts.map((artifact) => artifact.role);
       } catch (error) {
-        if (error instanceof UnknownArtifact) return undefined;
+        if (error instanceof UnknownArtifact) throw error;
         throw new ProjectError("project_io_error", String(error));
       }
     });

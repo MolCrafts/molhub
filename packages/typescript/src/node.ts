@@ -5,6 +5,7 @@ import { SnapshotStore } from "./snapshot-store.js";
 import { Snapshots } from "./snapshots.js";
 
 import { Catalog } from "./catalog.js";
+import type { VersionComparison } from "./comparison.js";
 import { type ArtifactKind, Coordinate } from "./coordinate.js";
 import { Fetcher, type FetcherOptions } from "./fetcher.js";
 
@@ -31,8 +32,16 @@ export class Molhub extends Catalog {
   }
 
   override async resolve(coordinate: string): Promise<RegistryEntry> {
+    return this.#withSnapshotContext(super.resolve(coordinate));
+  }
+
+  override async compare(left: string, right: string): Promise<VersionComparison> {
+    return this.#withSnapshotContext(super.compare(left, right));
+  }
+
+  async #withSnapshotContext<T>(lookup: Promise<T>): Promise<T> {
     try {
-      return await super.resolve(coordinate);
+      return await lookup;
     } catch (error) {
       if (!(error instanceof UnknownArtifact)) throw error;
       const status = await this.snapshots.status();

@@ -172,16 +172,13 @@ def _edit_project(
         original = project.read()
         intent = ProjectManifest.parse(original)
         edited = intent.remove(coordinate) if remove_pin else intent.add(coordinate, roles)
-        catalog = None
+        hub = None
 
         def lookup(pin: str):
-            nonlocal catalog
-            if catalog is None:
-                catalog = Molhub(registry, offline=offline).registry
-            try:
-                return catalog.get(pin).artifacts.keys()
-            except UnknownArtifact:
-                return None
+            nonlocal hub
+            if hub is None:
+                hub = Molhub(registry, offline=offline)
+            return hub.resolve(pin).artifacts.keys()
 
         project.write(edited.resolve(lookup), original)
     except ProjectError as error:
@@ -338,9 +335,16 @@ _JsonOption = Annotated[bool, typer.Option("--json", help="Emit structured JSON.
 
 
 def _catalog_error(
-    error: InvalidCoordinate | UnknownArtifact | FamilyMismatch, structured: bool
+    error: InvalidCoordinate | UnknownArtifact | FamilyMismatch, structured: bool, hub: Molhub
 ) -> typer.Exit:
-    typer.echo(json.dumps({"error": error.code}) if structured else str(error), err=True)
+    if structured:
+        message = json.dumps({"error": error.code})
+    elif isinstance(error, UnknownArtifact):
+        status = hub.snapshots.status()
+        message = f"{error.code}: {error} source={status['source']} revision={status['revision']}"
+    else:
+        message = str(error)
+    typer.echo(message, err=True)
     return typer.Exit(code=1)
 
 
@@ -353,7 +357,8 @@ def versions(
     structured: _JsonOption = False,
 ) -> None:
     """List family heads or all pins for KIND:NAMESPACE/NAME without downloading."""
-    catalog = _hub(ctx, registry, offline=offline).registry
+    hub = _hub(ctx, registry, offline=offline)
+    catalog = hub.registry
     try:
         if family is None:
             groups = catalog.families()
@@ -365,7 +370,7 @@ def versions(
             return
         result = catalog.family(family)
     except (InvalidCoordinate, UnknownArtifact) as error:
-        raise _catalog_error(error, structured) from error
+        raise _catalog_error(error, structured, hub) from error
     if structured:
         typer.echo(json.dumps(asdict(result) if result else None))
     elif result is None:
@@ -392,10 +397,11 @@ def compare(
     structured: _JsonOption = False,
 ) -> None:
     """Compare two pinned coordinates in one family without downloading files."""
+    hub = _hub(ctx, registry, offline=offline)
     try:
-        diff = _hub(ctx, registry, offline=offline).registry.compare(left, right)
+        diff = hub.registry.compare(left, right)
     except (InvalidCoordinate, UnknownArtifact, FamilyMismatch) as error:
-        raise _catalog_error(error, structured) from error
+        raise _catalog_error(error, structured, hub) from error
     if structured:
         typer.echo(json.dumps(asdict(diff)))
         return
@@ -442,10 +448,7 @@ def info(
             key = described.coordinate
         manifest = hub.registry.get(key)
     except UnknownArtifact as exc:
-        status = hub.snapshots.status()
-        raise SnapshotError(
-            "unknown_artifact", f"{exc} source={status['source']} revision={status['revision']}"
-        ) from exc
+        raise _catalog_error(exc, False, hub) from exc
     if described is None:
         typer.echo(manifest.coordinate.canonical)
         typer.echo(f"  title      {manifest.title}")
