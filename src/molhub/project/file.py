@@ -1,4 +1,4 @@
-"""Atomic publication of a project's molhub.toml."""
+"""Atomic publication of project files and intent editing."""
 
 import os
 from pathlib import Path

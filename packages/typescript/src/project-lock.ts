@@ -19,10 +19,10 @@ export interface LockDocument {
 }
 const valid = validate as ValidateFunction<LockDocument>;
 const secret =
-  /^(?:(?:access|auth|api|refresh|bearer|hf|github|private|session)?token|(?:api|private|access|secret|ssh)key|(?:client|aws|api)?secret|password|passwd|credentials?|authorization|cookie|signature|signedurl|(?:pre|post)?(?:install|load|run|download|fetch|exec|sync)?(?:hook|script|command)s?|exec(?:ute|utable)?|shell|entrypoint|postinstall|preinstall|trustremotecode)$/;
+  /^(?:[a-z0-9]*(?:accesstoken|authtoken|apikey|password|credentials?|secretaccesskey|clientsecret)|(?:access|auth|api|refresh|bearer|hf|github|private|session|download|registry)?token|(?:api|private|access|secret|ssh)key|(?:client|aws|api)?secret|password|passwd|credentials?|authorization|cookie|signature|signedurl|(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell)?(?:hook|script|command)s?|exec(?:ute|utable)?|shell|entrypoint|(?:pre|post)(?:install|load|download|fetch|sync)|trustremotecode|remotecode)$/;
 const localPath = /^(?:[/\\]|[a-zA-Z]:[/\\]|~[/\\])|(?:^|[/\\])\.\.(?:[/\\]|$)/;
 const auth =
-  /:\/\/[^/\s?#]*@|(?:^|\s)bearer\s+\S|(?:^|[?&;#\s])(?:[^=&\s]*(?:token|signature|credential|secret|password|api[_-]?key)|sig|key|auth|awsaccesskeyid)=/i;
+  /:\/\/[^/\s?#]*@|(?:^|\s)bearer\s+\S|(?:^|[?&;#\s])(?:[^=&\s]*(?:token|signature|credential|secret|password|api[_-]?key)|sig|key|auth|awsaccesskeyid|policy|key-pair-id)=/i;
 const badName = /[/\\:*?"<>|\p{Cc}]|[. ]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu;
 
 export function canonicalJson(value: unknown): string {
@@ -44,6 +44,9 @@ function check(value: unknown): void {
   if (Array.isArray(value)) {
     for (const item of value) check(item);
   } else if (value && typeof value === "object") {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null)
+      throw new ProjectError("invalid_lock");
     for (const key of Reflect.ownKeys(value)) {
       const field = Object.getOwnPropertyDescriptor(value, key);
       if (typeof key !== "string" || !field?.enumerable || !("value" in field))
@@ -123,6 +126,8 @@ export class ProjectLock {
   }
 
   static project(entry: RegistryEntry): Evidence {
+    if (entry.artifacts.some((file) => !Object.hasOwn(file, "digest")))
+      throw new ProjectError("invalid_lock");
     return {
       ...entry,
       artifacts: entry.artifacts.map(({ digest, ...file }) =>
@@ -141,7 +146,8 @@ export class ProjectLock {
     const resolved = await intent.resolve((pin) => {
       const entry = lookup(pin);
       if (!entry) return;
-      evidence.set(pin, ProjectLock.project(entry));
+      check(entry);
+      evidence.set(pin, ProjectLock.project(structuredClone(entry)));
       return entry.artifacts.map((a) => a.role);
     });
     return new ProjectLock({

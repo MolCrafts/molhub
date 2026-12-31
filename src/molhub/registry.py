@@ -121,11 +121,11 @@ class Registry:
     def snapshot(self) -> dict[str, object]:
         """Canonical entries-only aggregate for all clients.
 
-        Built from :meth:`Manifest.to_entry`. The Web build calls this through
-        the Python package — it does not walk a directory of YAML.
+        Preserve published evidence or project authored manifests through
+        :meth:`Manifest.to_entry`.
         """
         return {
-            "entries": [manifest.to_entry() for manifest in self.search()],
+            "entries": [self.evidence(m.coordinate.canonical) for m in self.search()],
         }
 
     @staticmethod

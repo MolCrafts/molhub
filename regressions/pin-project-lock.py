@@ -162,7 +162,7 @@ def check(case, doc):
         case "transition":
             changed = json.loads(text)
             LOCK.validate(changed)
-            before, after = doc["artifacts"], changed["artifacts"]
+            before, after = json.loads(golden)["artifacts"], changed["artifacts"]
             if any(
                 json.dumps(a["manifest"]) != json.dumps(b["manifest"])
                 for a, b in zip(before, after, strict=True)

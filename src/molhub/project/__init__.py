@@ -1,4 +1,4 @@
-"""Project intent primitives."""
+"""Project intent and lock primitives."""
 
 from molhub.project.file import ProjectFile
 from molhub.project.locker import ProjectLocker

@@ -72,7 +72,7 @@ class ProjectStatus:
         }
 
     def _inspect(self, pin: str, file: dict[str, Any]) -> dict[str, str]:
-        key = Coordinate.parse(pin).cache_path + "/" + file["role"]
+        key = Coordinate.parse(pin).cache_path() + "/" + file["role"]
         path = self.store.path_for(key)
         state = "missing"
         try:

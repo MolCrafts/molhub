@@ -95,7 +95,7 @@ export class Snapshots {
     return {
       source: this.input !== undefined ? "explicit" : meta ? "cached" : "bundled",
       revision: meta?.revision ?? null,
-      entry_count: selected?.registry.entries.length ?? null,
+      entry_count: selected?.registry.size ?? null,
       schema: selected ? REGISTRY_SCHEMA.$id : null,
       fetched_at: meta?.fetched_at ?? null,
       etag: meta?.etag ?? null,

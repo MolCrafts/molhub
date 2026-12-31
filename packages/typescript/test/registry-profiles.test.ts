@@ -106,6 +106,8 @@ it("detaches every nested piece of lock evidence", () => {
   const registry = new Registry({ entries: [input] });
   for (const entry of [
     input,
+    registry.entries[0],
+    registry.search()[0],
     registry.resolve(model.coordinate),
     registry.evidence(model.coordinate),
   ]) {
@@ -116,4 +118,6 @@ it("detaches every nested piece of lock evidence", () => {
     view.artifacts[0]?.locators.splice(0);
   }
   expect(registry.evidence(model.coordinate)).toEqual(expected);
+  expect(registry.entries).toEqual([expected]);
+  expect(registry.search()).toEqual([expected]);
 });

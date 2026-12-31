@@ -23,7 +23,16 @@ class InvalidRegistry extends InvalidManifest {
 }
 
 export class Registry {
-  readonly entries: readonly RegistryEntry[];
+  readonly #entries: readonly RegistryEntry[];
+
+  get entries(): readonly RegistryEntry[] {
+    return structuredClone(this.#entries);
+  }
+
+  get size(): number {
+    return this.#entries.length;
+  }
+
   readonly #byCoordinate: ReadonlyMap<string, RegistryEntry>;
 
   constructor(document: MolhubRegistry) {
@@ -48,10 +57,8 @@ export class Registry {
       );
     }
     Registry.checkCoordinates(document.entries);
-    this.entries = document.entries;
-    this.#byCoordinate = new Map(
-      structuredClone(document.entries).map((entry) => [entry.coordinate, entry]),
-    );
+    this.#entries = structuredClone(document.entries);
+    this.#byCoordinate = new Map(this.#entries.map((entry) => [entry.coordinate, entry]));
   }
 
   private static checkCoordinates(entries: readonly RegistryEntry[]): void {
@@ -138,7 +145,7 @@ export class Registry {
   /** Derive every family without reordering the aggregate. */
   families(): ArtifactFamily[] {
     const groups = new Map<string, string[]>();
-    for (const entry of this.entries) {
+    for (const entry of this.#entries) {
       const id = entry.coordinate.slice(0, entry.coordinate.lastIndexOf("@"));
       const labels = groups.get(id);
       if (labels) labels.push(entry.version);
@@ -154,7 +161,7 @@ export class Registry {
     if (typeof id !== "string" || Coordinate.parse(`${id}@0`).unversioned !== id)
       throw new InvalidCoordinate("Expected kind:namespace/name.");
     const prefix = `${id}@`;
-    const labels = this.entries
+    const labels = this.#entries
       .filter((entry) => entry.coordinate.startsWith(prefix))
       .map((entry) => entry.version);
     return labels.length || head !== undefined ? new ArtifactFamily(id, labels, head) : null;
@@ -170,9 +177,11 @@ export class Registry {
 
   search(filters: SearchQuery = {}): RegistryEntry[] {
     const query = filters.query?.trim().toLowerCase();
-    return this.entries
-      .filter((entry) => filters.kind === undefined || entry.kind === filters.kind)
-      .filter((entry) => !query || searchable(entry).includes(query));
+    return structuredClone(
+      this.#entries
+        .filter((entry) => filters.kind === undefined || entry.kind === filters.kind)
+        .filter((entry) => !query || searchable(entry).includes(query)),
+    );
   }
 }
 

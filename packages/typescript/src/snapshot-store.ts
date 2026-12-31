@@ -47,7 +47,7 @@ export class SnapshotStore {
     try {
       const document = RegistryJson.parse(bytes);
       const registry = new Registry(document);
-      if (official && !registry.entries.length) throw new SnapshotError("empty_registry");
+      if (official && !registry.size) throw new SnapshotError("empty_registry");
       return registry;
     } catch (error) {
       if (error instanceof SnapshotError) throw error;

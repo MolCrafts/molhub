@@ -14,6 +14,7 @@ from urllib.parse import unquote
 
 import yaml
 from jsonschema import Draft202012Validator
+from jsonschema.protocols import Validator
 
 from molhub.coordinate import Coordinate
 from molhub.project.manifest import ProjectError, ProjectManifest
@@ -21,11 +22,11 @@ from molhub.registry import Registry
 from molhub.snapshot_errors import SnapshotError
 
 _SECRET = re.compile(
-    r"(?:access|auth|api|refresh|bearer|hf|github|private|session)?token|(?:api|private|access|secret|ssh)key|(?:client|aws|api)?secret|password|passwd|credentials?|authorization|cookie|signature|signedurl|(?:pre|post)?(?:install|load|run|download|fetch|exec|sync)?(?:hook|script|command)s?|exec(?:ute|utable)?|shell|entrypoint|postinstall|preinstall|trustremotecode"
+    r"[a-z0-9]*(?:accesstoken|authtoken|apikey|password|credentials?|secretaccesskey|clientsecret)|(?:access|auth|api|refresh|bearer|hf|github|private|session|download|registry)?token|(?:api|private|access|secret|ssh)key|(?:client|aws|api)?secret|password|passwd|credentials?|authorization|cookie|signature|signedurl|(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell)?(?:hook|script|command)s?|exec(?:ute|utable)?|shell|entrypoint|(?:pre|post)(?:install|load|download|fetch|sync)|trustremotecode|remotecode"
 )
 _PATH = re.compile(r"^(?:[/\\]|[a-zA-Z]:[/\\]|~[/\\])|(?:^|[/\\])\.\.(?:[/\\]|$)")
 _AUTH = re.compile(
-    r"://[^/\s?#]*@|(?:^|\s)bearer\s+\S|(?:^|[?&;#\s])(?:[^=&\s]*(?:token|signature|credential|secret|password|api[_-]?key)|sig|key|auth|awsaccesskeyid)=",
+    r"://[^/\s?#]*@|(?:^|\s)bearer\s+\S|(?:^|[?&;#\s])(?:[^=&\s]*(?:token|signature|credential|secret|password|api[_-]?key)|sig|key|auth|awsaccesskeyid|policy|key-pair-id)=",
     re.I,
 )
 _BAD_NAME = re.compile(
@@ -72,6 +73,8 @@ class LockJson:
     def check(cls, value: Any) -> None:
         if isinstance(value, dict):
             for key, item in value.items():
+                if not isinstance(key, str):
+                    raise ProjectError("invalid_lock")
                 cls.check(key)
                 if _SECRET.fullmatch(re.sub("[^a-z0-9]", "", key.lower())):
                     raise ProjectError("unsafe_lock")
@@ -81,7 +84,7 @@ class LockJson:
                 cls.check(item)
         elif isinstance(value, str):
             value.encode("utf-8")
-            text = unquote(value)
+            text = unquote(value, errors="strict")
             if (
                 _PATH.search(text)
                 or _AUTH.search(text)
@@ -100,7 +103,7 @@ class ProjectLock:
 
     @staticmethod
     @cache
-    def _schema() -> Draft202012Validator:
+    def _schema() -> Validator:
         path = Path(__file__).with_name("schema") / "project-lock.schema.yaml"
         return Draft202012Validator(yaml.safe_load(path.read_text(encoding="utf-8")))
 
@@ -125,7 +128,7 @@ class ProjectLock:
                     or not set(selected) <= roles
                 ):
                     raise ProjectError("invalid_lock")
-                prefix = Coordinate.parse(pin).cache_path
+                prefix = Coordinate.parse(pin).cache_path()
                 for file in manifest["artifacts"]:
                     file.setdefault("digest", None)
                     key = prefix + "/" + file["role"]
@@ -175,7 +178,10 @@ class ProjectLock:
     @staticmethod
     def project(entry: dict[str, Any]) -> dict[str, Any]:
         """Omit only unpublished digests in a detached registry entry."""
+        entry = deepcopy(entry)
         for file in entry["artifacts"]:
+            if "digest" not in file:
+                raise ProjectError("invalid_lock")
             if file["digest"] is None:
                 del file["digest"]
         return entry
@@ -194,7 +200,7 @@ class ProjectLock:
             entry = lookup(pin)
             if entry is None:
                 return None
-            evidence[pin] = cls.project(deepcopy(entry))
+            evidence[pin] = cls.project(entry)
             return [a["role"] for a in entry["artifacts"]]
 
         selections = intent.resolve(roles).selections

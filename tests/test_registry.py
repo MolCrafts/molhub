@@ -61,6 +61,7 @@ class TestRegistryAdmission:
             entry["profile"]["hyperparameters"].clear()
             entry["artifacts"][0]["locators"].clear()
         assert registry.evidence(pin) == json.loads(raw)["entries"][1]
+        assert registry.snapshot() == json.loads(raw)
 
     def test_nested_profile_error_reports_instance_path(self):
         vectors = Path(__file__).parents[1] / "spec/conformance/vectors/registry.yaml"
