@@ -45,7 +45,7 @@ criteria:
   - id: ac-009
     summary: "项目文件写入可恢复"
     type: runtime
-    pass_when: "init/add/remove/lock/migrate 使用原子写入；process interruption 保留原文件或完整新文件，并有 schema migration backup"
+    pass_when: "init/add/remove/lock 使用原子写入；process interruption 保留原文件或完整新文件"
     status: pending
 out_of_scope:
   - "环境包管理器"

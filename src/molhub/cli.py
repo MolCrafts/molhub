@@ -60,7 +60,8 @@ from molhub.loader.builder import DatasetBuilder
 from molhub.loader.info import ByteSize, DatasetInfo
 from molhub.manifest import InvalidManifest, Manifest
 from molhub.molhub import Molhub
-from molhub.registry import UnknownArtifact
+from molhub.project import ProjectError, ProjectFile, ProjectManifest
+from molhub.registry import Registry, UnknownArtifact
 from molhub.sources import BlobStore, Digest, Fetcher, SourceError
 
 app = typer.Typer(
@@ -89,6 +90,67 @@ _HomeOption = Annotated[
 # desynchronize the claims `cache coverage` replays.
 _RAW_SUBDIR = "conveyor/raw"
 _BLOCKS_SUBDIR = "conveyor/blocks"
+
+
+@app.command()
+def init() -> None:
+    """Create molhub.toml in this directory without downloading artifacts."""
+    try:
+        ProjectFile().init()
+    except ProjectError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+
+@app.command()
+def add(
+    coordinate: str,
+    role: Annotated[
+        Optional[list[str]],
+        typer.Option("--role", help="Repeat for each role. Defaults to all current roles."),
+    ] = None,
+    registry: _RegistryOption = None,
+) -> None:
+    """Add a pinned coordinate to molhub.toml without fetching files."""
+    _edit_project(coordinate, registry, roles=role or None)
+
+
+@app.command()
+def remove(coordinate: str, registry: _RegistryOption = None) -> None:
+    """Remove one pinned coordinate from molhub.toml."""
+    _edit_project(coordinate, registry, remove_pin=True)
+
+
+def _edit_project(
+    coordinate: str,
+    registry: Path | None,
+    *,
+    roles: list[str] | None = None,
+    remove_pin: bool = False,
+) -> None:
+    project = ProjectFile()
+    try:
+        original = project.read()
+        intent = ProjectManifest.parse(original)
+        edited = intent.remove(coordinate) if remove_pin else intent.add(coordinate, roles)
+        catalog = None
+
+        def lookup(pin: str):
+            nonlocal catalog
+            if catalog is None:
+                catalog = Registry.load(registry)
+            try:
+                return catalog.get(pin).artifacts.keys()
+            except UnknownArtifact:
+                return None
+
+        project.write(edited.resolve(lookup), original)
+    except ProjectError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    except (InvalidManifest, OSError) as error:
+        typer.echo(f"project_io_error: {error}", err=True)
+        raise typer.Exit(1) from error
 
 
 def _apply_home(home: Path | None) -> Path | None:

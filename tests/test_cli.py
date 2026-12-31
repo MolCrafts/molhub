@@ -910,3 +910,17 @@ class TestInfoOnAWholeViewDataset:
         the beginning; describing a dataset that now downloads is not the place
         to start printing stack frames at users."""
         assert "Traceback" not in runner.invoke(app, ["info", "qm9@v2", *idx]).output
+
+
+@pytest.mark.parametrize("verb", ["add", "remove"])
+def test_project_edit_errors(verb, monkeypatch):
+    class Missing:
+        def read(self):
+            from molhub.project import ProjectError
+
+            raise ProjectError("project_missing")
+
+    monkeypatch.setattr("molhub.cli.ProjectFile", Missing)
+    result = runner.invoke(app, [verb, "qm9@v2"])
+    assert result.exit_code == 1
+    assert result.stderr.strip() == "project_missing"

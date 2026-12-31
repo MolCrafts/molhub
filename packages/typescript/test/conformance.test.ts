@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "@rstest/core";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import yaml from "js-yaml";
 
 import {
@@ -15,6 +16,8 @@ import {
   InvalidDigest,
   ManifestValidator,
   type MolhubRegistry,
+  ProjectError,
+  ProjectManifest,
   Registry,
   type Source,
   Sources,
@@ -42,8 +45,12 @@ function requireText(file: string): string {
   return fs.readFileSync(file, "utf8");
 }
 
+const registered = new Map<string, number>();
+
 function cases(name: string): VectorCase[] {
-  return vector(name).cases;
+  const rows = vector(name).cases;
+  registered.set(name, rows.length);
+  return rows;
 }
 
 describe("coordinate conformance", () => {
@@ -122,7 +129,7 @@ describe("manifest conformance", () => {
 describe("registry conformance", () => {
   const document = vector("registry.yaml");
   const registry = new Registry(document.registry as MolhubRegistry);
-  for (const testCase of document.cases) {
+  for (const testCase of cases("registry.yaml")) {
     it(testCase.name, () => {
       if (testCase.action === "resolve") {
         expect(registry.resolve(testCase.coordinate).coordinate).toBe(testCase.expect.coordinate);
@@ -180,8 +187,8 @@ describe("fallback conformance", () => {
 
 it("collects every language-neutral vector case", async () => {
   const names = (await readdir(vectorRoot)).filter((name) => name.endsWith(".yaml"));
-  const expected = names.reduce((total, name) => total + cases(name).length, 0);
-  expect(expected).toBe(24);
+  expect([...registered.keys()].sort()).toEqual(names.sort());
+  for (const name of names) expect(registered.get(name)).toBe(vector(name).cases.length);
 });
 
 it("the runner rejects an intentionally wrong expectation", () => {
@@ -206,3 +213,36 @@ async function countFiles(root: string): Promise<number> {
     return 0;
   }
 }
+
+describe("project intent", () => {
+  const { roles, schema_cases } = vector("project_intent.yaml");
+  const lookup = (pin: string) => roles[pin];
+  const schema = yaml.load(
+    requireText(path.join(vectorRoot, "../../project-intent.schema.yaml")),
+  ) as object;
+  const validate = new Ajv2020().compile(schema);
+  it("checks decoded intent against the schema", () => {
+    for (const row of schema_cases) expect(validate(row.document)).toBe(row.valid);
+  });
+  for (const row of cases("project_intent.yaml")) {
+    it(row.name, async () => {
+      let resolved: ProjectManifest;
+      try {
+        let project = ProjectManifest.parse(row.input);
+        if ("add" in row) project = project.add(row.add, row.roles);
+        if ("remove" in row) project = project.remove(row.remove);
+        resolved = await project.resolve(lookup);
+      } catch (error) {
+        if (!(error instanceof ProjectError)) throw error;
+        expect(error.code).toBe(row.expect.error);
+        return;
+      }
+      expect(resolved.entries).toEqual(row.expect.entries);
+      expect(resolved.toToml()).toBe(row.expect.toml);
+      expect((await ProjectManifest.parse(resolved.toToml()).resolve(lookup)).entries).toEqual(
+        resolved.entries,
+      );
+      expect(validate({ schema_version: 1, artifacts: resolved.entries })).toBe(true);
+    });
+  }
+});

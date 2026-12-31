@@ -20,3 +20,10 @@ The shared cases cover coordinate normalization, digest parsing and hashing,
 the complete cache-relative path, manifest validation, registry resolution and
 search ordering, and ordered source fallback. Driver discovery and browser/Node
 module boundaries remain language-specific and are covered by their own tests.
+
+Project intent uses `invalid_project` for syntax and shape, then
+`invalid_coordinate`, `duplicate_coordinate`, `duplicate_role` and
+`entry_missing` for pin and edit errors. Registry validation reports
+`unknown_artifact` or `unknown_role`. Filesystem errors use `project_exists`,
+`project_missing` and `project_io_error`. Compare normalized entries and
+canonical TOML bytes, including the final LF.

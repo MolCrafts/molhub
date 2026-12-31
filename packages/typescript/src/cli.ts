@@ -3,10 +3,18 @@
 import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 
-import { type ArtifactKind, Molhub } from "./node.js";
+import {
+  type ArtifactKind,
+  Molhub,
+  ProjectError,
+  ProjectFile,
+  ProjectManifest,
+  UnknownArtifact,
+} from "./node.js";
 
 interface Arguments {
-  readonly command: "search" | "info" | "fetch";
+  readonly command: "search" | "info" | "fetch" | "init" | "add" | "remove";
+  readonly roles: string[];
   readonly value: string | undefined;
   readonly registry: string | undefined;
   readonly kind: ArtifactKind | undefined;
@@ -16,6 +24,9 @@ interface Arguments {
 
 const USAGE = [
   "Usage:",
+  "  molhub-js init",
+  "  molhub-js add <coordinate> [--role name ...] [--registry snapshot.json]",
+  "  molhub-js remove <coordinate> [--registry snapshot.json]",
   "  molhub-js search [query] [--kind dataset|model|plugin] [--registry snapshot.json]",
   "  molhub-js info <coordinate> [--files] [--registry snapshot.json]",
   "  molhub-js fetch <coordinate> [--into path] [--registry snapshot.json]",
@@ -23,9 +34,33 @@ const USAGE = [
 
 try {
   const args = parseArguments(process.argv.slice(2));
-  const hub = new Molhub(args.registry ? { registry: args.registry } : {});
-  if (args.command === "search") {
-    const entries = await hub.search({
+  let client: Molhub | undefined;
+  const hub = () => {
+    client ??= new Molhub(args.registry ? { registry: args.registry } : {});
+    return client;
+  };
+  if (args.command === "init") {
+    await new ProjectFile().init();
+  } else if (args.command === "add" || args.command === "remove") {
+    const coordinate = requiredValue(args);
+    const project = new ProjectFile();
+    const original = await project.read();
+    const intent = ProjectManifest.parse(original);
+    const edited =
+      args.command === "add"
+        ? intent.add(coordinate, args.roles.length ? args.roles : undefined)
+        : intent.remove(coordinate);
+    const resolved = await edited.resolve(async (pin) => {
+      try {
+        return (await hub().resolve(pin)).artifacts.map((artifact) => artifact.role);
+      } catch (error) {
+        if (error instanceof UnknownArtifact) return undefined;
+        throw new ProjectError("project_io_error", String(error));
+      }
+    });
+    await project.write(resolved, original);
+  } else if (args.command === "search") {
+    const entries = await hub().search({
       ...(args.value ? { query: args.value } : {}),
       ...(args.kind ? { kind: args.kind } : {}),
     });
@@ -36,7 +71,7 @@ try {
       process.stdout.write(`${entry.coordinate.padEnd(width)}  ${entry.title}${license}\n`);
     }
   } else if (args.command === "info") {
-    const entry = await hub.resolve(requiredValue(args));
+    const entry = await hub().resolve(requiredValue(args));
     process.stdout.write(`${entry.coordinate}\n`);
     field("title", entry.title);
     field("about", entry.description);
@@ -56,8 +91,8 @@ try {
     }
   } else {
     const coordinate = requiredValue(args);
-    const entry = await hub.resolve(coordinate);
-    const files = await hub.fetch(coordinate);
+    const entry = await hub().resolve(coordinate);
+    const files = await hub().fetch(coordinate);
     for (const [role, source] of Object.entries(files)) {
       let destination = source;
       if (args.into) {
@@ -86,7 +121,14 @@ function requiredValue(args: Arguments): string {
 
 function parseArguments(argv: readonly string[]): Arguments {
   const command = argv[0];
-  if (command !== "search" && command !== "info" && command !== "fetch") {
+  if (
+    command !== "search" &&
+    command !== "info" &&
+    command !== "fetch" &&
+    command !== "init" &&
+    command !== "add" &&
+    command !== "remove"
+  ) {
     throw new Error(USAGE);
   }
   let value: string | undefined;
@@ -94,9 +136,11 @@ function parseArguments(argv: readonly string[]): Arguments {
   let kind: ArtifactKind | undefined;
   let into: string | undefined;
   let files = false;
+  const roles: string[] = [];
   for (let index = 1; index < argv.length; index += 1) {
     const token = argv[index];
-    if (!token) continue;
+    if (token === undefined) continue;
+    if (command === "init") throw new Error(USAGE);
     if (!token.startsWith("--")) {
       if (value) throw new Error(`Unexpected argument ${JSON.stringify(token)}.`);
       value = token;
@@ -107,9 +151,12 @@ function parseArguments(argv: readonly string[]): Arguments {
       continue;
     }
     const next = argv[index + 1];
+    if (token === "--role" && command === "add" && next === "")
+      throw new ProjectError("invalid_project");
     if (!next || next.startsWith("--")) throw new Error(`${token} requires a value.`);
     index += 1;
     if (token === "--registry") registry = next;
+    else if (token === "--role" && command === "add") roles.push(next);
     else if (token === "--kind" && command === "search") {
       if (next !== "dataset" && next !== "model" && next !== "plugin") {
         throw new Error(`Unknown artifact kind ${JSON.stringify(next)}.`);
@@ -118,5 +165,5 @@ function parseArguments(argv: readonly string[]): Arguments {
     } else if (token === "--into" && command === "fetch") into = next;
     else throw new Error(`Unknown option ${token} for ${command}.`);
   }
-  return { command, value, registry, kind, into, files };
+  return { command, value, registry, kind, into, files, roles };
 }

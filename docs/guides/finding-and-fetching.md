@@ -129,3 +129,51 @@ atom-level electrostatics an export could only drop — so those are read with
 `load` rather than materialized. The writer's format string is left as
 recorded: molhub checks that the sealed manifest names the split, the unit
 count and a block digest.
+
+## Project intent
+
+In a fresh directory with the Python catalog, run
+
+```sh
+molhub init
+molhub add qm9@v2 --role main
+molhub add qm9@v2 --role exclude
+molhub remove qm9@v2
+```
+
+For Node, use a local registry snapshot containing QM9 in another fresh directory.
+
+```sh
+molhub-js init
+molhub-js add qm9@v2 --role main --role exclude --registry ../registry.json
+molhub-js remove qm9@v2 --registry ../registry.json
+```
+
+Python accepts a YAML registry directory via `--registry` or `MOLHUB_REGISTRY`.
+Node also reads `MOLHUB_REGISTRY_JSON` (path) or `MOLHUB_REGISTRY_URL` (metadata URL).
+Initialization refuses to overwrite `molhub.toml`. Edits validate retained entries
+against metadata, then atomically replace changed intent. They leave `molhub.lock`
+and the artifact cache alone. Remove can drop a stale pin. Serialize concurrent edits
+yourself to avoid losing an update.
+
+The two additions above leave this document before removal.
+
+```toml
+schema_version = 1
+
+[[artifacts]]
+coordinate = "dataset:molcrafts/qm9@v2"
+roles = ["exclude", "main"]
+```
+
+Use full pinned coordinates in the file. Editing commands also accept pinned
+shorthand. Ranges, wildcards and `latest` are invalid. Omit roles to select
+all currently declared roles once. An empty list, duplicate tables, duplicate
+roles in one list or invocation, and unknown fields or roles are errors.
+Separate additions merge selections. Different versions remain distinct.
+
+Use UTF-8, bare keys as shown, single-line literal or basic strings and arrays
+of strings. Arrays may span lines and have a trailing comma. Basic strings support
+`\b`, `\t`, `\n`, `\f`, `\r`, `\"`, `\\`, `\uHHHH` and `\UHHHHHHHH`.
+Edits rewrite the file with explicit roles sorted by Unicode scalar value,
+sorted coordinates and LF endings. Comments and custom formatting are lost.

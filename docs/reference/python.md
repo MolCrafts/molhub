@@ -298,3 +298,23 @@ else:
 ::: molhub.sources.Source
 
 ::: molhub.sources.Fetcher
+
+## Project intent
+
+<!-- test: exec -->
+```python
+from molhub import ProjectManifest, Registry
+
+catalog = Registry.builtin()
+draft = ProjectManifest().add("qm9@v2", ["main"])
+intent = draft.resolve(lambda pin: catalog.get(pin).artifacts.keys())
+assert intent.entries == [{"coordinate": "dataset:molcrafts/qm9@v2", "roles": ["main"]}]
+print(intent.to_toml())
+```
+
+`ProjectFile(directory)` accepts a `Path` and defaults to the working directory.
+Use `init()` once, then `original = file.read()` and `ProjectManifest.parse(original)`.
+`add` and `remove` return new drafts. Resolve against role names before calling
+`file.write(intent, original)`. A lookup returning `None` signals an unknown
+artifact. For stable `ProjectError.code` values, translate `UnknownArtifact` to
+`None` in the lookup. See [project intent](../guides/finding-and-fetching.md#project-intent).
