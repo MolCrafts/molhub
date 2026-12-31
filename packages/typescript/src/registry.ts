@@ -7,13 +7,22 @@ import { Digest } from "./digest.js";
 import { InvalidCoordinate, InvalidManifest, SnapshotError, UnknownArtifact } from "./errors.js";
 import { ArtifactFamily } from "./family.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
+import { Locator } from "./locator.js";
 import { ManifestValidator, artifactsByRole, compareCodePoints } from "./manifest.js";
 import { parameterIssue, profileIssues } from "./profiles.js";
-import type { MolhubRegistry, RegistryEntry } from "./types.js";
+import type { MolhubRegistry, RegistryArtifact, RegistryEntry } from "./types.js";
 
 export interface SearchQuery {
   readonly kind?: ArtifactKind;
   readonly query?: string;
+  readonly namespace?: string;
+  readonly license?: string;
+  readonly source?: string;
+  readonly format?: string;
+  readonly inspectable?: "direct" | "derived" | "unsupported";
+  readonly target?: string;
+  readonly scope?: "graph" | "atom";
+  readonly versions?: "all" | "head";
 }
 
 const VALIDATE_REGISTRY = validateRegistryDocument as ValidateFunction;
@@ -190,17 +199,104 @@ export class Registry {
     return new VersionComparison(this.resolve(left), this.resolve(right));
   }
 
+  /** Search canonical pins. Select family heads before applying exact filters. */
   search(filters: SearchQuery = {}): RegistryEntry[] {
+    const {
+      kind,
+      namespace,
+      license,
+      source,
+      format,
+      inspectable,
+      target,
+      scope,
+      versions = "all",
+    } = filters;
+    if (versions !== "all" && versions !== "head") throw new Error("versions must be all or head");
+    if (scope !== undefined && (target === undefined || !["graph", "atom"].includes(scope)))
+      throw new Error("scope requires a target and must be graph or atom");
+    if (inspectable !== undefined && !["direct", "derived", "unsupported"].includes(inspectable))
+      throw new Error("inspectable must be direct, derived or unsupported");
+    const heads =
+      versions === "head"
+        ? new Set(this.families().map((group) => group.head_coordinate))
+        : undefined;
     const query = filters.query?.trim().toLowerCase();
-    return structuredClone(
-      this.#entries
-        .filter((entry) => filters.kind === undefined || entry.kind === filters.kind)
-        .filter((entry) => !query || searchable(entry).includes(query)),
-    );
+    return this.entries.filter((entry) => {
+      if (heads && !heads.has(entry.coordinate)) return false;
+      if (kind !== undefined && entry.kind !== kind) return false;
+      if (namespace !== undefined && entry.namespace !== namespace) return false;
+      if (license !== undefined && entry.license !== license) return false;
+      if (query && !searchable(entry).some((field) => field.toLowerCase().includes(query)))
+        return false;
+      if (
+        target !== undefined &&
+        !(
+          (scope !== "atom" && entry.targets.graph_level.includes(target)) ||
+          (scope !== "graph" && entry.targets.atom_level.includes(target))
+        )
+      )
+        return false;
+      if (source === undefined && format === undefined && inspectable === undefined) return true;
+      return entry.artifacts.some(
+        (role) =>
+          (format === undefined || role.format === format) &&
+          (source === undefined ||
+            role.locators.some((text) => Locator.parse(text).scheme === source)) &&
+          (inspectable === undefined || inspectability(role) === inspectable),
+      );
+    });
   }
 }
 
-function searchable(entry: RegistryEntry): string {
+const directFormats = new Set([
+  "chgcar",
+  "cif",
+  "cube",
+  "dcd",
+  "extxyz",
+  "gro",
+  "lammps",
+  "lammps-dump",
+  "mol2",
+  "pdb",
+  "poscar",
+  "sdf",
+  "trr",
+  "xtc",
+  "xyz",
+]);
+const directMedia = new Set([
+  "chemical/x-cif",
+  "chemical/x-mdl-sdfile",
+  "chemical/x-pdb",
+  "chemical/x-xyz",
+]);
+
+// Same declared-byte decisions as apps/web/app/src/lib/inspectability.ts.
+function inspectability(role: RegistryArtifact): NonNullable<SearchQuery["inspectable"]> {
+  const media = role.media_type?.toLowerCase() ?? "";
+  const format = role.format?.toLowerCase() ?? "";
+  if (directFormats.has(format) || directMedia.has(media)) {
+    if (!role.locators.some((text) => ["http", "https"].includes(Locator.parse(text).scheme)))
+      return "unsupported";
+    return role.size !== null && role.size > 16 * 1024 * 1024 ? "derived" : "direct";
+  }
+  if (
+    format === "mrec" ||
+    format === "psmiles-csv" ||
+    ["application/gzip", "application/x-tar", "application/zip"].includes(media)
+  )
+    return "derived";
+  return "unsupported";
+}
+
+function tags(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  return value && typeof value === "object" ? Object.values(value).flatMap(tags) : [];
+}
+
+function searchable(entry: RegistryEntry): string[] {
   return [
     entry.coordinate,
     entry.title,
@@ -210,7 +306,6 @@ function searchable(entry: RegistryEntry): string {
     ...entry.targets.graph_level,
     ...entry.targets.atom_level,
     ...entry.artifacts.flatMap((artifact) => [artifact.role, artifact.filename]),
-  ]
-    .join("\n")
-    .toLowerCase();
+    ...tags(entry.profile),
+  ];
 }

@@ -1,8 +1,18 @@
 import { FamilyMismatch } from "./errors.js";
 import { artifactsByRole, compareCodePoints } from "./manifest.js";
-import type { RegistryArtifact, RegistryEntry } from "./types.js";
+import type { ModelProfile, Profile, RegistryArtifact, RegistryEntry } from "./types.js";
 
-type Evidence = string | number | null | string[] | RegistryArtifact;
+type Evidence =
+  | string
+  | number
+  | boolean
+  | null
+  | RegistryArtifact
+  | Profile
+  | ModelProfile["hyperparameters"]
+  | ModelProfile["inputs"]
+  | ModelProfile["evaluations"]
+  | readonly string[];
 
 export interface MetadataChange {
   readonly path: string[];
@@ -52,17 +62,43 @@ export class VersionComparison {
         this.record(["artifacts", role, key], before[key], after[key]);
       }
     }
+    this.record(["profile"], a.profile ?? null, b.profile ?? null);
+  }
+
+  private static equal(a: unknown, b: unknown): boolean {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    return (
+      Object.keys(a).length === Object.keys(b).length &&
+      Object.entries(a).every(
+        ([key, value]) =>
+          Object.hasOwn(b, key) && VersionComparison.equal(value, Reflect.get(b, key)),
+      )
+    );
   }
 
   private record(path: string[], before: Evidence, after: Evidence): void {
     if (before === after) return;
     if (
-      Array.isArray(before) &&
-      Array.isArray(after) &&
-      before.length === after.length &&
-      before.every((value, i) => value === after[i])
-    )
+      before &&
+      after &&
+      typeof before === "object" &&
+      typeof after === "object" &&
+      !Array.isArray(before) &&
+      !Array.isArray(after)
+    ) {
+      const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+      for (const key of [...keys].sort(compareCodePoints)) {
+        this.record(
+          [...path, key],
+          Object.hasOwn(before, key) ? Reflect.get(before, key) : null,
+          Object.hasOwn(after, key) ? Reflect.get(after, key) : null,
+        );
+      }
       return;
+    }
+    if (Array.isArray(before) && VersionComparison.equal(before, after)) return;
     this.changes.push({
       path,
       operation: before === null ? "added" : after === null ? "removed" : "changed",

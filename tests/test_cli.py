@@ -120,6 +120,15 @@ def _reports(output: str, *, name: str, count: int) -> bool:
 
 
 class TestSearch:
+    @pytest.mark.parametrize(
+        "option", ["--license", "--target", "--namespace", "--source", "--format"]
+    )
+    def test_next_option_is_not_a_filter_value(self, option):
+        result = runner.invoke(app, ["search", "--json", option, "--offline"])
+        assert result.exit_code == 2
+        assert "requires a value" in result.stderr
+        assert not result.stdout
+
     def test_lists_matching_artifacts(self, idx):
         result = runner.invoke(app, ["search", "qm9", *idx])
         assert result.exit_code == 0

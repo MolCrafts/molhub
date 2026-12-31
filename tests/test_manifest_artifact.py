@@ -28,6 +28,19 @@ class TestArtifactCrossCheck:
         entry = {"role": "main", "filename": "qm9.tar.bz2", "locators": ["fake://main"]}
         return Artifact.from_mapping({**entry, **extra}, where="manifest")
 
+    @pytest.mark.parametrize(
+        ("format", "media", "state"),
+        [
+            ("xyz", None, "unsupported"),
+            ("psmiles-csv", None, "derived"),
+            ("npz", None, "unsupported"),
+            ("bin", "Application/GZip", "derived"),
+        ],
+    )
+    def test_inspection_without_http(self, format, media, state):
+        fields = {"media_type": media} if media else {}
+        assert self._artifact(format=format, size=1, **fields).inspectability() == state
+
     @pytest.mark.parametrize("role", [2, True, ["main"], "\ud800"])
     def test_invalid_role(self, role):
         with pytest.raises(InvalidManifest, match="role"):

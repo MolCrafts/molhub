@@ -348,17 +348,26 @@ class Manifest:
     def matches(self, query: str) -> bool:
         """Whether *query* occurs in the fields a person would search on."""
         needle = query.strip().lower()
-        haystack = "\n".join(
-            [
-                self.coordinate.canonical,
-                self.title,
-                self.description,
-                self.license or "",
-                self.doi or "",
-                *self.targets.graph_level,
-                *self.targets.atom_level,
-                *self.artifacts,
-                *(artifact.filename for artifact in self.artifacts.values()),
-            ]
-        ).lower()
-        return needle in haystack
+
+        def tags(value: object) -> list[str]:
+            if isinstance(value, str):
+                return [value]
+            if isinstance(value, dict):
+                return tags(list(value.values()))
+            if isinstance(value, list):
+                return [tag for item in value for tag in tags(item)]
+            return []
+
+        fields = [
+            self.coordinate.canonical,
+            self.title,
+            self.description,
+            self.license or "",
+            self.doi or "",
+            *self.targets.graph_level,
+            *self.targets.atom_level,
+            *self.artifacts,
+            *(artifact.filename for artifact in self.artifacts.values()),
+            *tags(self.profile.to_mapping() if self.profile else None),
+        ]
+        return any(needle in field.lower() for field in fields)

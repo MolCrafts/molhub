@@ -307,6 +307,9 @@ def _describe(hub: Molhub, name: str, home: Path | None) -> DatasetInfo:
         raise typer.Exit(code=1) from error
 
 
+_JsonOption = Annotated[bool, typer.Option("--json", help="Emit structured JSON.")]
+
+
 @app.command()
 def search(
     ctx: typer.Context,
@@ -314,13 +317,50 @@ def search(
     kind: Annotated[
         Optional[str], typer.Option("--kind", help="dataset, model, or plugin.")
     ] = None,
+    namespace: Annotated[
+        Optional[str], typer.Option("--namespace", help="Exact namespace.")
+    ] = None,
+    license: Annotated[Optional[str], typer.Option("--license", help="Exact license.")] = None,
+    source: Annotated[Optional[str], typer.Option("--source", help="Locator scheme.")] = None,
+    format: Annotated[Optional[str], typer.Option("--format", help="Declared file format.")] = None,
+    inspectable: Annotated[
+        Optional[str], typer.Option("--inspectable", help="direct, derived or unsupported.")
+    ] = None,
+    target: Annotated[Optional[str], typer.Option("--target", help="Exact target name.")] = None,
+    scope: Annotated[
+        Optional[str], typer.Option("--scope", help="graph or atom (requires --target).")
+    ] = None,
+    versions: Annotated[str, typer.Option("--versions", help="all or head.")] = "all",
+    as_json: _JsonOption = False,
     registry: _RegistryOption = None,
     offline: _Offline = False,
     home: _HomeOption = None,
 ) -> None:
-    """List artifacts matching QUERY."""
+    """List pinned artifacts matching QUERY, including profile strings. --json emits pins."""
+    # Typer can consume the following option as a missing filter value.
+    for name, value in ctx.params.items():
+        if name not in {"query", "registry"} and isinstance(value, str) and value.startswith("--"):
+            raise typer.BadParameter(f"--{name} requires a value.")
     _apply_home(home)
-    matches = _hub(ctx, registry, offline=offline).search(kind=kind, query=query)
+    hub = _hub(ctx, registry, offline=offline)
+    try:
+        matches = hub.search(
+            kind=kind,
+            query=query,
+            namespace=namespace,
+            license=license,
+            source=source,
+            format=format,
+            inspectable=inspectable,
+            target=target,
+            scope=scope,
+            versions=versions,
+        )
+    except ValueError as error:
+        raise typer.BadParameter(str(error)) from error
+    if as_json:
+        typer.echo(json.dumps([m.coordinate.canonical for m in matches]))
+        return
     if not matches:
         typer.secho("No artifacts matched.", fg=typer.colors.YELLOW, err=True)
         raise typer.Exit(code=1)
@@ -330,9 +370,6 @@ def search(
             f"{manifest.coordinate.canonical:<{width}}  {manifest.title}"
             f"{'  ' + manifest.license if manifest.license else ''}"
         )
-
-
-_JsonOption = Annotated[bool, typer.Option("--json", help="Emit structured JSON.")]
 
 
 def _project_failure(exc: ProjectError | SnapshotError | InvalidManifest, structured: bool):

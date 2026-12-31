@@ -61,6 +61,11 @@ ac-003 部分验证：Python 和 TypeScript SDK 已通过
 固定版本比较和错误码用例。`regressions/family-versions.py` 验证两个 CLI 的本地
 `versions` 和 `compare` JSON 输出。Explore、detail、URL、复制与 snippets 仍待验收。
 
+ac-003/004 的本地 SDK 与 CLI 部分通过 `spec/conformance/vectors/discovery.yaml`
+和 `regressions/family-versions.py` 验证三类 profile 差异、参数类型、标签、同一 role
+筛选、target scope、head/all 及空结果。浏览器 SDK 读取内存快照。Web 筛选、分享、
+视图和排序状态仍待验证。
+
 内容门不能用自动生成的 fixtures 或同一 dataset 的 20 个版本满足；这里的 family 指不同
 `kind:namespace/name`。质量抽检至少覆盖 title/description、DOI/license、pinned sources、
 format、targets/profile 和真实 detail/usage。

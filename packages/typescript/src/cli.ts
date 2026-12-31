@@ -5,7 +5,6 @@ import path from "node:path";
 
 import {
   AllLocatorsFailed,
-  type ArtifactKind,
   FamilyMismatch,
   FileStore,
   InvalidCoordinate,
@@ -15,6 +14,7 @@ import {
   ProjectFile,
   ProjectLocker,
   ProjectManifest,
+  type SearchQuery,
   SnapshotError,
   UnknownArtifact,
 } from "./node.js";
@@ -49,7 +49,7 @@ type Arguments = (
   readonly check: boolean;
   readonly offline: boolean;
   readonly registry: string | undefined;
-  readonly kind: ArtifactKind | undefined;
+  readonly filters: SearchQuery;
   readonly into: string | undefined;
   readonly files: boolean;
 };
@@ -66,7 +66,10 @@ const USAGE = [
   "  molhub-js remove <coordinate> [--registry snapshot.json]",
   "  molhub-js versions [kind:namespace/name] [--json] [--registry snapshot.json]",
   "  molhub-js compare <left@version> <right@version> [--json] [--registry snapshot.json]",
-  "  molhub-js search [query] [--kind dataset|model|plugin] [--registry snapshot.json]",
+  "  molhub-js search [query] [--kind dataset|model|plugin] [--registry snapshot.json] [--json]",
+  "    Search text includes profile strings. --json emits pinned coordinates.",
+  "    [--namespace name] [--license label] [--source scheme] [--format format]",
+  "    [--inspectable direct|derived|unsupported] [--target name [--scope graph|atom]] [--versions all|head]",
   "  molhub-js info <coordinate> [--files] [--registry snapshot.json]",
   "    Use @version. Profiles print as JSON without fetching files.",
   "  molhub-js fetch <coordinate> [--into path] [--registry snapshot.json]",
@@ -150,13 +153,17 @@ try {
   } else if (args.command === "search") {
     const entries = await hub.search({
       ...(args.value ? { query: args.value } : {}),
-      ...(args.kind ? { kind: args.kind } : {}),
+      ...args.filters,
     });
-    if (entries.length === 0) throw new Error("No artifacts matched.");
-    const width = Math.max(...entries.map((entry) => entry.coordinate.length));
-    for (const entry of entries) {
-      const license = entry.license ? `  ${entry.license}` : "";
-      process.stdout.write(`${entry.coordinate.padEnd(width)}  ${entry.title}${license}\n`);
+    if (args.json) {
+      console.log(JSON.stringify(entries.map((entry) => entry.coordinate)));
+    } else {
+      if (entries.length === 0) throw new Error("No artifacts matched.");
+      const width = Math.max(...entries.map((entry) => entry.coordinate.length));
+      for (const entry of entries) {
+        const license = entry.license ? `  ${entry.license}` : "";
+        process.stdout.write(`${entry.coordinate.padEnd(width)}  ${entry.title}${license}\n`);
+      }
     }
   } else if (args.command === "info") {
     const entry = await hub.resolve(requiredValue(args));
@@ -252,11 +259,12 @@ function requiredValue(args: Arguments): string {
   return args.value;
 }
 
-function parseArguments(input: readonly string[]): Arguments {
-  const offline = input.includes("--offline");
-  const argv = input.filter((token) => token !== "--offline");
-  const command = argv[0];
-  const action = command === "registry" ? argv[1] : undefined;
+function parseArguments(argv: readonly string[]): Arguments {
+  let index = 0;
+  while (argv[index] === "--offline") index += 1;
+  let offline = index > 0;
+  const command = argv[index++];
+  let action: string | undefined;
   let revision: string | undefined;
   let home: string | undefined;
   let refresh = false;
@@ -278,15 +286,24 @@ function parseArguments(input: readonly string[]): Arguments {
   }
   let value: string | undefined;
   let registry: string | undefined;
-  let kind: ArtifactKind | undefined;
+  const filters: { -readonly [K in keyof SearchQuery]: SearchQuery[K] } = {};
   let into: string | undefined;
   let right: string | undefined;
   let json = false;
   let files = false;
   const roles: string[] = [];
-  for (let index = action ? 2 : 1; index < argv.length; index += 1) {
+  for (; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === undefined) continue;
+    // Keep flags in place so a value-taking option sees its immediate neighbour.
+    if (token === "--offline") {
+      offline = true;
+      continue;
+    }
+    if (command === "registry" && action === undefined) {
+      action = token;
+      continue;
+    }
     if (command === "init") throw new Error(USAGE);
     if (command === "lock" && token === "--refresh") {
       refresh = true;
@@ -296,6 +313,7 @@ function parseArguments(input: readonly string[]): Arguments {
       token === "--json" &&
       (command === "lock" ||
         command === "status" ||
+        command === "search" ||
         command === "versions" ||
         command === "compare")
     ) {
@@ -321,18 +339,38 @@ function parseArguments(input: readonly string[]): Arguments {
       continue;
     }
     const next = argv[index + 1];
-    if (next === undefined || next.startsWith("--") || (next === "" && token !== "--role"))
-      throw new Error(`${token} requires a value.`);
+    if (next === undefined || next.startsWith("--")) throw new Error(`${token} requires a value.`);
     index += 1;
+    const key = token.slice(2);
+    if (
+      command === "search" &&
+      (key === "namespace" ||
+        key === "license" ||
+        key === "format" ||
+        key === "target" ||
+        key === "source")
+    ) {
+      filters[key] = next;
+      continue;
+    }
+    if (next === "" && token !== "--role") throw new Error(`${token} requires a value.`);
     if (token === "--revision" && action === "update") revision = next;
     else if (token === "--home") home = next;
     else if (token === "--registry") registry = next;
     else if (token === "--role" && command === "add") roles.push(next);
-    else if (token === "--kind" && command === "search") {
-      if (next !== "dataset" && next !== "model" && next !== "plugin") {
-        throw new Error(`Unknown artifact kind ${JSON.stringify(next)}.`);
-      }
-      kind = next;
+    else if (command === "search") {
+      if (key === "kind") {
+        if (next !== "dataset" && next !== "model" && next !== "plugin")
+          throw new Error(`Unknown artifact kind ${JSON.stringify(next)}.`);
+        filters.kind = next;
+      } else if (key === "versions" && (next === "all" || next === "head")) filters.versions = next;
+      else if (key === "scope" && (next === "atom" || next === "graph")) filters.scope = next;
+      else if (
+        key === "inspectable" &&
+        (next === "direct" || next === "derived" || next === "unsupported")
+      )
+        filters.inspectable = next;
+      else throw new Error(`Invalid search option ${token} ${next}.`);
     } else if (token === "--into" && command === "fetch") into = next;
     else throw new Error(`Unknown option ${token} for ${command}.`);
   }
@@ -345,7 +383,7 @@ function parseArguments(input: readonly string[]): Arguments {
     offline,
     json,
     registry,
-    kind,
+    filters,
     into,
     files,
     roles,

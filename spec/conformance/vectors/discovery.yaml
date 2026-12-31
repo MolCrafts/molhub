@@ -1,0 +1,363 @@
+description: Profile-only changes and exact discovery over canonical pins
+registry:
+  entries:
+    - &data
+      coordinate: dataset:lab/d@1
+      kind: dataset
+      namespace: lab
+      name: d
+      version: '1'
+      title: Simulation
+      description: null
+      license: MIT
+      doi: null
+      targets: {graph_level: [energy], atom_level: [charge]}
+      artifacts:
+        - &archive
+          role: archive
+          filename: packed.bin
+          format: bin
+          media_type: application/zip
+          locators: [zenodo://1/packed.bin]
+          size: 4
+          digest: null
+        - &preview
+          role: preview
+          filename: opaque.bin
+          format: extxyz
+          media_type: null
+          locators: [zenodo://1/opaque.bin, https://example.test/opaque.bin]
+          size: 16777216
+          digest: null
+    - <<: *data
+      coordinate: dataset:lab/d@10
+      version: '10'
+      profile: &current
+        kind: dataset
+        domains: [catalysis]
+        tasks: [prediction]
+        splits: [test, train]
+        authors: [Ada]
+        roles: [preview]
+        sample_count: 5
+    - <<: *data
+      coordinate: dataset:lab/d@2
+      version: '2'
+      profile: &old
+        <<: *current
+        domains: [solvation]
+        splits: [train, test]
+        elements: [Na]
+    - <<: *data
+      coordinate: dataset:lab/e@beta
+      name: e
+      version: beta
+      targets: {graph_level: [], atom_level: [energy]}
+      artifacts:
+        - {<<: *preview, size: 16777217}
+    - <<: *data
+      coordinate: dataset:lab/e@rc
+      name: e
+      version: rc
+      targets: {graph_level: [], atom_level: ['']}
+      artifacts:
+        - {<<: *preview, format: null, media_type: Chemical/X-PDB, size: null, digest: 'md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}
+    - &model
+      <<: *data
+      coordinate: model:lab/m@0
+      kind: model
+      name: m
+      version: '0'
+      license: null
+      targets: {graph_level: [], atom_level: []}
+      artifacts:
+        - {<<: *archive, format: npz, media_type: null, filename: looks.xyz}
+        - {<<: *preview, locators: [zenodo://7/a]}
+    - <<: *model
+      coordinate: model:lab/m@1
+      version: '1'
+      profile: &base
+        kind: model
+        framework: Torch
+        format: pt
+        task: regression
+        elements: [Li]
+        inputs: [{name: positions, type: tensor}]
+        outputs: [{name: score, type: scalar}]
+        hyperparameters: {active: true, depth: 2}
+        training_datasets: [dataset:lab/d@1]
+        checkpoint_roles: [archive]
+        evaluations: [{metric: mae, value: 0.5, reference: "Paper\nAppendix"}]
+    - <<: *model
+      coordinate: model:lab/m@2
+      version: '2'
+      profile:
+        <<: *base
+        hyperparameters: {depth: 2, active: 1}
+        inputs: [{type: tensor, name: positions}]
+        evaluations: [{reference: "Paper\nAppendix", value: 0.5, metric: mae}]
+    - <<: *model
+      coordinate: model:lab/m@3
+      version: '3'
+      profile:
+        <<: *base
+        framework: JAX
+        task: classification
+        inputs: [{name: features, type: tensor}]
+        outputs: [{name: logits, type: vector}]
+        hyperparameters: {'🔬': 3, active: 'true', 'lr.rate': 0.02, 'Ｚ': 4}
+        training_datasets: [dataset:lab/d@10]
+        checkpoint_roles: [preview]
+        evaluations: [{metric: accuracy, value: 0.9, reference: article}]
+    - &plugin
+      <<: *data
+      coordinate: plugin:tools/p@0
+      namespace: tools
+      kind: plugin
+      name: p
+      version: '0'
+      targets: {graph_level: [], atom_level: []}
+      artifacts: [{<<: *archive, format: mrec, media_type: null}]
+    - <<: *plugin
+      coordinate: plugin:tools/p@1
+      version: '1'
+      profile: &extension
+        kind: plugin
+        host: editor
+        host_version: '>=1'
+        package: lab-tool
+        entry_points: [tool.run]
+        capabilities: [render]
+        permissions: []
+    - <<: *plugin
+      coordinate: plugin:tools/p@2
+      version: '2'
+      profile: {<<: *extension, capabilities: [annotate]}
+cases:
+  - name: dataset profile added
+    action: compare
+    left: &datasetaddedL dataset:lab/d@1
+    right: &datasetaddedR dataset:lab/d@2
+    expect:
+      left: *datasetaddedL
+      right: *datasetaddedR
+      changes:
+        - {path: [profile], operation: added, before: null, after: *old}
+  - name: dataset profile removed
+    action: compare
+    left: &datasetremovedL dataset:lab/d@2
+    right: &datasetremovedR dataset:lab/d@1
+    expect:
+      left: *datasetremovedL
+      right: *datasetremovedR
+      changes:
+        - {path: [profile], operation: removed, before: *old, after: null}
+  - name: model profile added
+    action: compare
+    left: &modeladdedL model:lab/m@0
+    right: &modeladdedR model:lab/m@1
+    expect:
+      left: *modeladdedL
+      right: *modeladdedR
+      changes:
+        - {path: [profile], operation: added, before: null, after: *base}
+  - name: model profile removed
+    action: compare
+    left: &modelremovedL model:lab/m@1
+    right: &modelremovedR model:lab/m@0
+    expect:
+      left: *modelremovedL
+      right: *modelremovedR
+      changes:
+        - {path: [profile], operation: removed, before: *base, after: null}
+  - name: plugin profile added
+    action: compare
+    left: &pluginaddedL plugin:tools/p@0
+    right: &pluginaddedR plugin:tools/p@1
+    expect:
+      left: *pluginaddedL
+      right: *pluginaddedR
+      changes:
+        - {path: [profile], operation: added, before: null, after: *extension}
+  - name: plugin profile removed
+    action: compare
+    left: &pluginremovedL plugin:tools/p@1
+    right: &pluginremovedR plugin:tools/p@0
+    expect:
+      left: *pluginremovedL
+      right: *pluginremovedR
+      changes:
+        - {path: [profile], operation: removed, before: *extension, after: null}
+  - name: dataset fields
+    action: compare
+    left: dataset:lab/d@2
+    right: dataset:lab/d@10
+    expect:
+      left: dataset:lab/d@2
+      right: dataset:lab/d@10
+      changes:
+        - {path: [profile, domains], operation: changed, before: [solvation], after: [catalysis]}
+        - {path: [profile, elements], operation: removed, before: [Na], after: null}
+        - {path: [profile, splits], operation: changed, before: [train, test], after: [test, train]}
+  - name: parameter only
+    action: compare
+    left: model:lab/m@1
+    right: model:lab/m@2
+    expect:
+      left: model:lab/m@1
+      right: model:lab/m@2
+      changes:
+        - {path: [profile, hyperparameters, active], operation: changed, before: true, after: 1}
+  - name: model fields
+    action: compare
+    left: model:lab/m@1
+    right: model:lab/m@3
+    expect:
+      left: model:lab/m@1
+      right: model:lab/m@3
+      changes:
+        - {path: [profile, checkpoint_roles], operation: changed, before: [archive], after: [preview]}
+        - {path: [profile, evaluations], operation: changed, before: [{metric: mae, value: 0.5, reference: "Paper\nAppendix"}], after: [{metric: accuracy, value: 0.9, reference: article}]}
+        - {path: [profile, framework], operation: changed, before: Torch, after: JAX}
+        - {path: [profile, hyperparameters, active], operation: changed, before: true, after: 'true'}
+        - {path: [profile, hyperparameters, depth], operation: removed, before: 2, after: null}
+        - {path: [profile, hyperparameters, lr.rate], operation: added, before: null, after: 0.02}
+        - {path: [profile, hyperparameters, 'Ｚ'], operation: added, before: null, after: 4}
+        - {path: [profile, hyperparameters, '🔬'], operation: added, before: null, after: 3}
+        - {path: [profile, inputs], operation: changed, before: [{name: positions, type: tensor}], after: [{name: features, type: tensor}]}
+        - {path: [profile, outputs], operation: changed, before: [{name: score, type: scalar}], after: [{name: logits, type: vector}]}
+        - {path: [profile, task], operation: changed, before: regression, after: classification}
+        - {path: [profile, training_datasets], operation: changed, before: [dataset:lab/d@1], after: [dataset:lab/d@10]}
+  - name: plugin fields
+    action: compare
+    left: plugin:tools/p@1
+    right: plugin:tools/p@2
+    expect:
+      left: plugin:tools/p@1
+      right: plugin:tools/p@2
+      changes:
+        - {path: [profile, capabilities], operation: changed, before: [render], after: [annotate]}
+  - name: all pins
+    action: search
+    filters: {}
+    expect: [dataset:lab/d@1, dataset:lab/d@10, dataset:lab/d@2, dataset:lab/e@beta, dataset:lab/e@rc, model:lab/m@0, model:lab/m@1, model:lab/m@2, model:lab/m@3, plugin:tools/p@0, plugin:tools/p@1, plugin:tools/p@2]
+  - name: heads
+    action: search
+    filters: {versions: head}
+    expect: [dataset:lab/d@10, dataset:lab/e@rc, model:lab/m@3, plugin:tools/p@2]
+  - name: no promotion
+    action: search
+    filters: {query: solvation, versions: head}
+    expect: []
+  - name: dataset tag
+    action: search
+    filters: {query: SoLv, versions: all}
+    expect: [dataset:lab/d@2]
+  - name: plugin tag
+    action: search
+    filters: {query: annotate}
+    expect: [plugin:tools/p@2]
+  - name: model tag
+    action: search
+    filters: {query: torch}
+    expect: [model:lab/m@1, model:lab/m@2]
+  - name: separate declaration fields
+    action: search
+    filters: {query: "positions\ntensor"}
+    expect: []
+  - name: multiline declaration value
+    action: search
+    filters: {query: "PER\napp"}
+    expect: [model:lab/m@1, model:lab/m@2]
+  - name: separate array elements
+    action: search
+    filters: {query: "train\ntest"}
+    expect: []
+  - name: separate core fields
+    action: search
+    filters: {query: "dataset:lab/d@1\nSimulation"}
+    expect: []
+  - name: empty target
+    action: search
+    filters: {target: '', scope: atom}
+    expect: [dataset:lab/e@rc]
+  - name: nested tag
+    action: search
+    filters: {query: logits}
+    expect: [model:lab/m@3]
+  - name: tag excludes keys
+    action: search
+    filters: {query: depth}
+    expect: []
+  - name: same role
+    action: search
+    filters: {kind: dataset, namespace: lab, license: MIT, source: https, format: extxyz, inspectable: direct, target: energy, scope: graph}
+    expect: [dataset:lab/d@1, dataset:lab/d@10, dataset:lab/d@2]
+  - name: split roles
+    action: search
+    filters: {source: https, format: bin}
+    expect: []
+  - name: scheme exact
+    action: search
+    filters: {source: http}
+    expect: []
+  - name: license exact
+    action: search
+    filters: {license: mit}
+    expect: []
+  - name: namespace exact
+    action: search
+    filters: {namespace: tools}
+    expect: [plugin:tools/p@0, plugin:tools/p@1, plugin:tools/p@2]
+  - name: kind exact
+    action: search
+    filters: {kind: model}
+    expect: [model:lab/m@0, model:lab/m@1, model:lab/m@2, model:lab/m@3]
+  - name: secondary locator
+    action: search
+    filters: {source: https}
+    expect: [dataset:lab/d@1, dataset:lab/d@10, dataset:lab/d@2, dataset:lab/e@beta, dataset:lab/e@rc]
+  - name: format only
+    action: search
+    filters: {format: extxyz}
+    expect: [dataset:lab/d@1, dataset:lab/d@10, dataset:lab/d@2, dataset:lab/e@beta, model:lab/m@0, model:lab/m@1, model:lab/m@2, model:lab/m@3]
+  - name: unscoped
+    action: search
+    filters: {target: energy}
+    expect: [dataset:lab/d@1, dataset:lab/d@10, dataset:lab/d@2, dataset:lab/e@beta]
+  - name: graph only
+    action: search
+    filters: {target: energy, scope: graph}
+    expect: [dataset:lab/d@1, dataset:lab/d@10, dataset:lab/d@2]
+  - name: atom only
+    action: search
+    filters: {target: energy, scope: atom}
+    expect: [dataset:lab/e@beta]
+  - name: target exact
+    action: search
+    filters: {target: ener}
+    expect: []
+  - name: direct or media
+    action: search
+    filters: {inspectable: direct}
+    expect: [dataset:lab/d@1, dataset:lab/d@10, dataset:lab/d@2, dataset:lab/e@rc]
+  - name: derived or archive
+    action: search
+    filters: {inspectable: derived}
+    expect: [dataset:lab/d@1, dataset:lab/d@10, dataset:lab/d@2, dataset:lab/e@beta, plugin:tools/p@0, plugin:tools/p@1, plugin:tools/p@2]
+  - name: unsupported
+    action: search
+    filters: {inspectable: unsupported}
+    expect: [model:lab/m@0, model:lab/m@1, model:lab/m@2, model:lab/m@3]
+  - name: needs http
+    action: search
+    filters: {format: extxyz, inspectable: unsupported}
+    expect: [model:lab/m@0, model:lab/m@1, model:lab/m@2, model:lab/m@3]
+  - name: filename ignored
+    action: search
+    filters: {format: npz, inspectable: unsupported}
+    expect: [model:lab/m@0, model:lab/m@1, model:lab/m@2, model:lab/m@3]
+  - name: large preview
+    action: search
+    filters: {format: extxyz, inspectable: derived}
+    expect: [dataset:lab/e@beta]

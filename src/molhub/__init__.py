@@ -115,9 +115,28 @@ def search(
     kind: str | None = None,
     query: str | None = None,
     registry: Registry | None = None,
+    namespace: str | None = None,
+    license: str | None = None,
+    source: str | None = None,
+    format: str | None = None,
+    inspectable: str | None = None,
+    target: str | None = None,
+    scope: str | None = None,
+    versions: str = "all",
 ) -> list[Manifest]:
-    """Search the registry by substring. Kind is optional, not a second verb."""
-    return Molhub(registry).search(kind=kind, query=query)
+    """Search all pins or family heads with the filters of :meth:`Molhub.search`."""
+    return Molhub(registry).search(
+        kind=kind,
+        query=query,
+        namespace=namespace,
+        license=license,
+        source=source,
+        format=format,
+        inspectable=inspectable,
+        target=target,
+        scope=scope,
+        versions=versions,
+    )
 
 
 def artifacts(name: str | None = None) -> dict[str, Artifact] | dict[str, dict[str, Artifact]]:

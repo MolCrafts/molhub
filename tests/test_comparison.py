@@ -29,6 +29,27 @@ class TestVersionComparison:
             MetadataChange(["targets", "graph_level"], "changed", ["a", "b"], ["b", "a"]),
         ]
 
+    def test_nested_evidence_is_detached_and_boolean_is_not_a_number(self):
+        entry = dict(
+            coordinate="model:lab/a@1",
+            title="A",
+            license=None,
+            description=None,
+            doi=None,
+            targets={"graph_level": [], "atom_level": []},
+            artifacts=[],
+        )
+        left = {"hyperparameters": {"flag": False}, "inputs": [{"name": "old"}]}
+        right = {"inputs": [{"name": "new"}], "hyperparameters": {"flag": 0}}
+        flag, inputs = VersionComparison.between(
+            dict(entry, profile=left), dict(entry, profile=right)
+        ).changes
+        assert flag.path == ["profile", "hyperparameters", "flag"]
+        assert flag.before is False and type(flag.after) is int and flag.after == 0
+        inputs.before[0]["name"] = inputs.after[0]["name"] = "mutation"
+        assert left["inputs"][0]["name"] == "old"
+        assert right["inputs"][0]["name"] == "new"
+
     @pytest.mark.parametrize("side", [0, 1])
     def test_duplicate_roles_cannot_hide_a_change(self, side):
         entries = [
