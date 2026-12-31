@@ -56,6 +56,11 @@ out_of_scope:
 
 # Acceptance — Catalog 2.0
 
+ac-003 部分验证：Python 和 TypeScript SDK 已通过
+`spec/conformance/vectors/family_versions.yaml` 的 family、head、superseded、
+固定版本比较和错误码用例。`regressions/family-versions.py` 验证两个 CLI 的本地
+`versions` 和 `compare` JSON 输出。Explore、detail、URL、复制与 snippets 仍待验收。
+
 内容门不能用自动生成的 fixtures 或同一 dataset 的 20 个版本满足；这里的 family 指不同
 `kind:namespace/name`。质量抽检至少覆盖 title/description、DOI/license、pinned sources、
 format、targets/profile 和真实 detail/usage。

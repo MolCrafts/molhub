@@ -25,7 +25,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type MolhubRegistry, Registry } from "@molcrafts/molhub/core";
+import { ManifestValidator, type MolhubRegistry, Registry } from "@molcrafts/molhub/core";
 import yaml from "js-yaml";
 import { RegistryBuilder } from "./lib/builder.js";
 import { REPO_ROOT, TOOL_ROOT } from "./lib/repo.js";
@@ -55,6 +55,7 @@ const REJECTED: readonly RejectedFixture[] = [
     expects: "Filed at a path that does not match the coordinate inside it",
   },
   { directory: "duplicate-role", expects: 'Role "main" is declared more than once' },
+  { directory: "duplicate-merge", expects: "Duplicate merge key <<" },
   { directory: "malformed-yaml", expects: "could not be read as YAML" },
   { directory: "schema-violation", expects: "[schema]" },
   { directory: "stray-yml-file", expects: "no MolHub client will read it" },
@@ -62,7 +63,7 @@ const REJECTED: readonly RejectedFixture[] = [
 ];
 
 /** Registries the gate must accept, so that a broken gate cannot pass silently. */
-const ACCEPTED: readonly string[] = ["good", "profiles"];
+const ACCEPTED: readonly string[] = ["good", "profiles", "ordered-merge"];
 
 const FIXTURES_DIR = join(TOOL_ROOT, "test", "fixtures");
 const VALIDATE = join(TOOL_ROOT, "src", "validate.ts");
@@ -194,6 +195,25 @@ function main(): number {
       const json = JSON.parse(readFileSync(built.jsonPath, "utf8"));
       assert.deepEqual(json.entries[0].profile.hyperparameters, item.expect);
       assert.deepEqual(yaml.load(readFileSync(built.yamlPath, "utf8")), json);
+    }
+
+    {
+      const source = join(FIXTURES_DIR, "ordered-merge");
+      const built = new RegistryBuilder().build(source, join(scratch, "ordered-first"));
+      const repeated = new RegistryBuilder().build(source, join(scratch, "ordered-second"));
+      const json = readFileSync(built.jsonPath, "utf8");
+      const yaml = readFileSync(built.yamlPath, "utf8");
+      assert.equal(readFileSync(repeated.jsonPath, "utf8"), json);
+      assert.equal(readFileSync(repeated.yamlPath, "utf8"), yaml);
+      const registry = JSON.parse(json);
+      assert.deepEqual(ManifestValidator.parseYaml(yaml), registry);
+      const [entry] = registry.entries;
+      assert.equal(entry.coordinate, "dataset:lab/gas@50e2025");
+      assert.equal(entry.version, "50e2025");
+      assert.equal(entry.title, "1e999");
+      assert.deepEqual(entry.targets.graph_level, ["1.10", "2026-01-01", "true"]);
+      assert.equal(entry.artifacts[2].role, "validation");
+      assert.equal(entry.artifacts[2].size, 1200);
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });

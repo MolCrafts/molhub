@@ -41,7 +41,7 @@ on none of this.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -52,7 +52,7 @@ import yaml
 from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.manifest_yaml import ManifestLoader
 from molhub.profiles import DatasetProfile, ModelProfile, PluginProfile, Profile
-from molhub.sources import Digest, InvalidDigest, Locator, RemoteFile, SourceError
+from molhub.sources import Digest, InvalidDigest, InvalidLocator, Locator, RemoteFile, SourceError
 
 __all__ = ["Artifact", "TargetDeclaration", "Manifest", "InvalidManifest"]
 
@@ -76,6 +76,19 @@ def _require(data: Mapping[str, Any], key: str, where: str) -> Any:
     if value is None or value == "":
         raise InvalidManifest(f"{where} has an empty {key!r}.")
     return value
+
+
+def _text(data: Mapping[str, Any], key: str, where: str) -> str:
+    value = _require(data, key, where)
+    if not isinstance(value, str):
+        raise InvalidManifest(f"{where} requires a string for {key!r}. Quote numeric labels.")
+    return value
+
+
+def _strings(value: object, key: str) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise InvalidManifest(f"{key} must be a list of strings.")
+    return tuple(value)
 
 
 @dataclass(frozen=True)
@@ -119,26 +132,27 @@ class Artifact:
         Raises:
             InvalidManifest: If a required field is missing or malformed.
         """
-        role = _require(data, "role", where)
+        if not isinstance(data, Mapping):
+            raise InvalidManifest(f"{where} expects an artifact mapping.")
+        role = _text(data, "role", where)
         scope = f"{where} artifact {role!r}"
 
-        raw_digest = data.get("digest")
-        if "digest" in data and not isinstance(raw_digest, str):
-            raise InvalidManifest(f"{scope} expects 'digest' to be a string.")
+        raw_digest = _text(data, "digest", scope) if "digest" in data else None
         try:
-            digest = Digest.parse(raw_digest) if raw_digest is not None else None
+            digest = Digest.parse(raw_digest) if raw_digest else None
         except InvalidDigest as error:
             raise InvalidManifest(f"{scope} has an unusable digest: {error}") from error
 
         if digest is not None and str(digest) != raw_digest:
             raise InvalidManifest(f"{scope} expects a canonical lowercase digest.")
 
-        raw_locators = _require(data, "locators", scope)
-        if isinstance(raw_locators, str) or not isinstance(raw_locators, Sequence):
-            raise InvalidManifest(f"{scope} expects 'locators' to be a list.")
+        raw_locators = _strings(_require(data, "locators", scope), f"{scope} locators")
         if not raw_locators:
             raise InvalidManifest(f"{scope} lists no locators.")
-        locators = tuple(Locator.parse(str(entry)) for entry in raw_locators)
+        try:
+            locators = tuple(Locator.parse(entry) for entry in raw_locators)
+        except InvalidLocator as error:
+            raise InvalidManifest(f"{scope} has an unusable locator: {error}") from error
 
         try:
             size = RemoteFile.require_size(data["size"]) if "size" in data else None
@@ -157,13 +171,13 @@ class Artifact:
                 f"yourself — it would only attest to your own download."
             )
 
-        artifact_format = str(data["format"]) if data.get("format") else None
+        artifact_format = _text(data, "format", scope) if "format" in data else None
         if artifact_format is not None and not FORMAT_PATTERN.fullmatch(artifact_format):
             raise InvalidManifest(
                 f"{scope} has invalid format {artifact_format!r}; use a stable lowercase "
                 "identifier such as 'extxyz' instead of a display label."
             )
-        media_type = str(data["media_type"]) if data.get("media_type") else None
+        media_type = _text(data, "media_type", scope) if "media_type" in data else None
         if media_type is not None and not MEDIA_TYPE_PATTERN.fullmatch(media_type):
             raise InvalidManifest(
                 f"{scope} has invalid media_type {media_type!r}; use a type/subtype "
@@ -172,7 +186,7 @@ class Artifact:
 
         return cls(
             role=role,
-            filename=str(_require(data, "filename", scope)),
+            filename=_text(data, "filename", scope),
             locators=locators,
             format=artifact_format,
             media_type=media_type,
@@ -195,11 +209,13 @@ class TargetDeclaration:
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any] | None) -> "TargetDeclaration":
         """Build from a manifest's ``targets`` block; an absent block is empty."""
-        if not data:
+        if data is None:
             return cls()
+        if not isinstance(data, Mapping) or data.keys() - {"graph_level", "atom_level"}:
+            raise InvalidManifest("targets must be a mapping of graph_level or atom_level arrays.")
         return cls(
-            graph_level=tuple(str(name) for name in data.get("graph_level") or ()),
-            atom_level=tuple(str(name) for name in data.get("atom_level") or ()),
+            graph_level=_strings(data.get("graph_level", []), "targets.graph_level"),
+            atom_level=_strings(data.get("atom_level", []), "targets.atom_level"),
         )
 
 
@@ -256,9 +272,26 @@ class Manifest:
             self.profile,
         )
 
+    @staticmethod
+    def authored_fields(entry: Mapping[str, Any]) -> dict[str, Any]:
+        """Copy an aggregate entry to authored form, omitting absent optional evidence."""
+        document = dict(entry)
+        document.pop("coordinate", None)
+        for key in ("description", "license", "doi"):
+            if document.get(key) is None:
+                document.pop(key, None)
+        artifacts = _require(entry, "artifacts", "registry entry")
+        if not isinstance(artifacts, list) or not all(isinstance(a, Mapping) for a in artifacts):
+            raise InvalidManifest("Expected a list of registry artifacts.")
+        document["artifacts"] = [
+            {key: value for key, value in artifact.items() if value is not None}
+            for artifact in artifacts
+        ]
+        return document
+
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any], *, where: str = "manifest") -> "Manifest":
-        """Build a manifest from an already-parsed mapping.
+        """Read authored fields or an aggregate entry identified by its canonical coordinate.
 
         Raises:
             InvalidManifest: If a required field is missing or any artifact is malformed.
@@ -268,10 +301,10 @@ class Manifest:
 
         try:
             coordinate = Coordinate(
-                kind=str(_require(data, "kind", where)),
-                namespace=str(_require(data, "namespace", where)),
-                name=str(_require(data, "name", where)),
-                version=str(_require(data, "version", where)),
+                kind=_text(data, "kind", where),
+                namespace=_text(data, "namespace", where),
+                name=_text(data, "name", where),
+                version=_text(data, "version", where),
             )
         except InvalidCoordinate as error:
             # Surface where the bad coordinate lives; the caller is loading a
@@ -279,8 +312,13 @@ class Manifest:
             raise InvalidManifest(f"{where} has an invalid coordinate: {error}") from error
         scope = f"{where} {coordinate.canonical}"
 
+        if "coordinate" in data:
+            if data["coordinate"] != coordinate.canonical:
+                raise InvalidManifest(f"{scope} disagrees with the aggregate coordinate.")
+            data = cls.authored_fields(data)
+
         raw_artifacts = _require(data, "artifacts", scope)
-        if isinstance(raw_artifacts, Mapping) or not isinstance(raw_artifacts, Sequence):
+        if not isinstance(raw_artifacts, list):
             raise InvalidManifest(f"{scope} expects 'artifacts' to be a list.")
 
         artifacts: dict[str, Artifact] = {}
@@ -306,14 +344,19 @@ class Manifest:
                     f"{scope} profile: {error}", code="invalid_profile"
                 ) from error
 
+        for key in ("description", "license", "doi"):
+            if key in data and not isinstance(data[key], str):
+                raise InvalidManifest(f"{scope} requires a string for {key!r}.")
+        if "targets" in data and data["targets"] is None:
+            raise InvalidManifest(f"{scope} requires a mapping for targets.")
         return cls(
             profile=profile,
             coordinate=coordinate,
-            title=str(_require(data, "title", scope)),
+            title=_text(data, "title", scope),
             artifacts=artifacts,
-            description=str(data.get("description") or ""),
-            license=str(data["license"]) if data.get("license") else None,
-            doi=str(data["doi"]) if data.get("doi") else None,
+            description=data.get("description", ""),
+            license=data.get("license"),
+            doi=data.get("doi"),
             targets=TargetDeclaration.from_mapping(data.get("targets")),
         )
 
@@ -332,6 +375,10 @@ class Manifest:
             data = yaml.load(text, Loader=ManifestLoader)
         except (yaml.YAMLError, ValueError) as error:
             raise InvalidManifest(f"{where} is not valid YAML: {error}") from error
+        if isinstance(data, Mapping) and "coordinate" in data:
+            raise InvalidManifest(
+                f"{where} cannot declare an aggregate coordinate in authored YAML."
+            )
         return cls.from_mapping(data, where=where)
 
     @classmethod

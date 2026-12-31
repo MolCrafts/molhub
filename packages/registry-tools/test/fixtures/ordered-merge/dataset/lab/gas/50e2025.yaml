@@ -1,0 +1,14 @@
+kind: dataset
+namespace: lab
+name: gas
+version: "50e2025"
+title: "1e999"
+targets: {graph_level: ["1.10", "2026-01-01", "true"]}
+doi: 10.1234/gas
+artifacts:
+  - &train {role: train, filename: train.csv, format: csv, size: 1200, locators: [zenodo://123/train.csv]}
+  - &test {role: test, filename: test.csv, format: csv, size: 300, locators: [zenodo://123/test.csv]}
+  - <<: [*train, *test]
+    role: validation
+    filename: validation.csv
+    locators: [zenodo://123/validation.csv]

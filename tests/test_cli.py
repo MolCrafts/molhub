@@ -7,6 +7,7 @@ shows a Python traceback instead of an exit code.
 from __future__ import annotations
 
 import re
+from unittest.mock import Mock
 
 import pytest
 from typer.testing import CliRunner
@@ -969,3 +970,22 @@ class TestProfileInfo:
         assert "qm9.tar.bz2" not in result.stdout
         assert "qm9.tar.bz2" in runner.invoke(app, [*args, "--files"]).stdout
         hub.fetch.assert_not_called()
+
+
+class TestFamilyCommands:
+    def test_navigation_text(self, monkeypatch):
+        hub = Mock()
+        hub.registry.family.return_value = Mock(
+            head="v2",
+            basis="numeric",
+            versions=[Mock(label="v2", coordinate="dataset:molcrafts/qm9@v2", superseded=False)],
+        )
+        monkeypatch.setattr("molhub.cli._hub", lambda registry: hub)
+        result = runner.invoke(app, ["versions", "dataset:molcrafts/qm9"])
+        hub.registry.family.assert_called_once_with("dataset:molcrafts/qm9")
+        assert result.exit_code == 0
+        assert "dataset:molcrafts/qm9@v2  head (numeric)" in result.stdout
+
+    @pytest.mark.parametrize("args", [["compare", "a@2"], ["versions", "a", "b"]])
+    def test_rejects_bad_arity(self, args):
+        assert runner.invoke(app, args).exit_code == 2

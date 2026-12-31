@@ -5,11 +5,18 @@ export class MolhubError extends Error {
   }
 }
 
-export class InvalidCoordinate extends MolhubError {}
+export class InvalidCoordinate extends MolhubError {
+  readonly code = "invalid_coordinate";
+}
 export class InvalidLocator extends MolhubError {}
 export class InvalidDigest extends MolhubError {}
 export class InvalidManifest extends MolhubError {}
-export class UnknownArtifact extends MolhubError {}
+export class UnknownArtifact extends MolhubError {
+  readonly code = "unknown_artifact";
+}
+export class FamilyMismatch extends MolhubError {
+  readonly code = "family_mismatch";
+}
 export class UnknownScheme extends MolhubError {}
 export class BadStatus extends MolhubError {}
 export class DigestMismatch extends MolhubError {}

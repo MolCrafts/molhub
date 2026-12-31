@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
+from molhub.comparison import FamilyMismatch
 from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.manifest import InvalidManifest, Manifest
-from molhub.registry import Registry
+from molhub.registry import Registry, UnknownArtifact
 from molhub.sources import (
     AllLocatorsFailed,
     BadStatus,
@@ -99,28 +101,32 @@ def test_manifest_vectors(case: dict[str, Any]) -> None:
         )
 
 
+@pytest.mark.parametrize("case", _cases("authored.yaml"))
+def test_authored_vectors(case: dict[str, Any]) -> None:
+    try:
+        manifest = Manifest.from_yaml(case["yaml"])
+    except InvalidManifest:
+        assert case["expect"] == {"error": "invalid_manifest"}
+        return
+    entry = manifest.to_entry()
+    assert Manifest.from_mapping(manifest.to_mapping()).to_entry() == entry
+    assert {
+        "coordinate": entry["coordinate"],
+        "targets": entry["targets"]["graph_level"],
+        "artifacts": entry["artifacts"],
+    } == case["expect"]
+
+
 @pytest.mark.parametrize("case", _cases("registry.yaml"))
 def test_registry_vectors(case: dict[str, Any]) -> None:
-    source = _document("registry.yaml")
-    documents = {
-        entry["coordinate"]: {
-            **{key: value for key, value in entry.items() if key != "coordinate"},
-            # Snapshot fields are nullable. Authored manifests omit missing metadata.
-            "artifacts": [
-                {key: value for key, value in artifact.items() if value is not None}
-                for artifact in entry["artifacts"]
-            ],
-        }
-        for entry in source["registry"]["entries"]
-    }
     if case["action"] == "reject":
-        model = next(entry for entry in documents.values() if entry["kind"] == "model")
+        entries = _document("registry.yaml")["registry"]["entries"]
+        model = next(entry for entry in entries if entry["kind"] == "model")
         with pytest.raises(InvalidManifest, match="profile") as failure:
             Manifest.from_mapping({**model, "profile": case["profile"]})
         assert failure.value.code == case["expect"]["error"]
         return
-    manifests = {pin: Manifest.from_mapping(entry) for pin, entry in documents.items()}
-    registry = Registry(manifests)
+    registry = _registry("registry.yaml")
     if case["action"] == "resolve":
         manifest = registry.get(case["coordinate"])
         assert manifest.coordinate.canonical == case["expect"]["coordinate"]
@@ -132,6 +138,39 @@ def test_registry_vectors(case: dict[str, Any]) -> None:
         result = registry.search(kind=case.get("kind"), query=case.get("query"))
         coordinates = [manifest.coordinate.canonical for manifest in result]
         assert coordinates == case["expect"]["coordinates"]
+
+
+def _registry(name: str) -> Registry:
+    source = _document(name)
+    manifests = {
+        entry["coordinate"]: Manifest.from_mapping(Manifest.authored_fields(entry))
+        for entry in source["registry"]["entries"]
+    }
+    return Registry(manifests)
+
+
+@pytest.mark.parametrize("case", _cases("family_versions.yaml"))
+def test_family_vectors(case: dict[str, Any]) -> None:
+    registry = _registry("family_versions.yaml")
+    actual: object
+    try:
+        match case["action"]:
+            case "families":
+                actual = [asdict(group) for group in registry.families()]
+            case "family":
+                group = registry.family(case["family"], case.get("head"))
+                actual = asdict(group) if group else None
+            case "versions":
+                actual = list(registry.versions(case["family"]))
+            case "compare":
+                actual = asdict(registry.compare(case["left"], case["right"]))
+            case "search":
+                actual = [entry.coordinate.canonical for entry in registry.search()]
+            case _:
+                pytest.fail(case["action"])
+    except (InvalidCoordinate, UnknownArtifact, FamilyMismatch) as error:
+        actual = {"error": error.code}
+    assert actual == case["expect"]
 
 
 class _VectorSource:

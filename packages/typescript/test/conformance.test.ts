@@ -10,6 +10,7 @@ import {
   AllLocatorsFailed,
   Coordinate,
   Digest,
+  FamilyMismatch,
   Fetcher,
   FileStore,
   InvalidCoordinate,
@@ -20,6 +21,7 @@ import {
   Registry,
   type Source,
   Sources,
+  UnknownArtifact,
   digestBytes,
 } from "../src/node.js";
 
@@ -59,6 +61,16 @@ function cases(name: string): VectorCase[] {
 const inventory: string[] = JSON.parse(
   requireText(path.join(vectorRoot, "../required-cases.json")),
 );
+const pinnedCounts: Record<string, number> = {
+  "authored.yaml": 31,
+  "cache_layout.yaml": 3,
+  "coordinate.yaml": 6,
+  "digest.yaml": 4,
+  "fallback.yaml": 16,
+  "family_versions.yaml": 31,
+  "manifest.yaml": 49,
+  "registry.yaml": 8,
+};
 
 function checkCoverage(corpus: string[], tests: string[]) {
   expect([...corpus].sort()).toEqual(inventory);
@@ -148,6 +160,35 @@ describe("manifest conformance", () => {
   }
 });
 
+describe("authored YAML conformance", () => {
+  const validator = new ManifestValidator();
+  for (const item of cases("authored.yaml")) {
+    register("authored.yaml", item.name, () => {
+      let document: unknown;
+      try {
+        document = ManifestValidator.parseYaml(item.yaml);
+      } catch (error) {
+        if (!(error instanceof yaml.YAMLException)) throw error;
+        expect(item.expect).toEqual({ error: "invalid_manifest" });
+        return;
+      }
+      const result = validator.validate(document);
+      if (!result.ok) {
+        expect(item.expect).toEqual({ error: "invalid_manifest" });
+        return;
+      }
+      const reloaded = ManifestValidator.parseYaml(serializeManifest(result.value));
+      expect(reloaded).toEqual(result.value);
+      const entry = toRegistryEntry(result.value);
+      expect({
+        coordinate: entry.coordinate,
+        targets: entry.targets.graph_level,
+        artifacts: entry.artifacts,
+      }).toEqual(item.expect);
+    });
+  }
+});
+
 describe("registry conformance", () => {
   const document = vector("registry.yaml");
   const registry = new Registry(document.registry as MolhubRegistry);
@@ -171,6 +212,48 @@ describe("registry conformance", () => {
       expect(testCase.action).toBe("search");
       const result = registry.search({ kind: testCase.kind, query: testCase.query });
       expect(result.map((entry) => entry.coordinate)).toEqual(testCase.expect.coordinates);
+    });
+  }
+});
+
+describe("family conformance", () => {
+  const document = vector("family_versions.yaml");
+  const registry = new Registry(document.registry as MolhubRegistry);
+  for (const c of cases("family_versions.yaml")) {
+    register("family_versions.yaml", c.name, () => {
+      let actual: unknown;
+      try {
+        switch (c.action) {
+          case "families":
+            actual = registry.families();
+            break;
+          case "family":
+            actual = registry.family(c.family, c.head);
+            break;
+          case "versions":
+            actual = registry.versions(c.family);
+            break;
+          case "compare":
+            actual = registry.compare(c.left, c.right);
+            break;
+          case "search":
+            actual = registry.search().map((entry) => entry.coordinate);
+            break;
+          default:
+            throw new Error(c.action);
+        }
+      } catch (error) {
+        if (
+          !(
+            error instanceof InvalidCoordinate ||
+            error instanceof UnknownArtifact ||
+            error instanceof FamilyMismatch
+          )
+        )
+          throw error;
+        actual = { error: error.code };
+      }
+      expect(actual).toEqual(c.expect);
     });
   }
 });
@@ -252,6 +335,8 @@ it("collects every language-neutral vector case", async () => {
     corpus,
     names.flatMap((file) => registered.filter((id) => id.startsWith(`${file}:`))),
   );
+  expect(Object.keys(pinnedCounts).sort()).toEqual(names);
+  for (const file of names) expect(cases(file).length, file).toBe(pinnedCounts[file]);
 });
 
 it("detects a deleted case even when every remaining case is registered", () => {

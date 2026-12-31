@@ -106,9 +106,26 @@ Registry entry 仍对应一个不可变 coordinate。Catalog 在 read model 中�
 - version comparison 展示 metadata、roles、format、size、targets、sources 和 published
   digest 的变化，不下载原始 bytes 做隐式 scientific diff。
 
-Version 排序必须定义并测试。不能假设所有 upstream version 都是纯整数；无法语义解析的
-label 使用稳定 code-point order，并在 read model 中允许显式 head override proposal，不能
-擅自将 `beta` 判断成比 `10` 更新。
+### SDK 与 CLI 契约
+
+- `families()` 按完整 family ID 的 Unicode code point 升序分组，不改变 search 顺序。
+  `family(id, head?)` 返回 `{family, head, head_coordinate, basis, versions}`，每项
+  `{label, coordinate, superseded}`。合法但不存在时返回 null，`versions(id)` 返回空列表。
+  ID 必须是完整的无版本形式。CLI `versions [id]` 分别输出全表或单条。
+- 先按 code point 升序排列 opaque label，再排列匹配
+  `^v?[0-9]+(?:\.[0-9]+)*$` 的数字版本。逐段去前导零，按有效位数再按数字串比较，
+  相同前缀短者在前，数值相同按原 label 的 code point 排序。默认 head 取末项，
+  basis 为 numeric，纯 opaque 时为 fallback。显式指定已有 label 时为 override。
+  仅严格小于最大数字版本的数字项 superseded，与 override 无关。beta 不比 10 新。
+- `compare(left, right)` 依次解析两个 pin，允许 shorthand，返回
+  `{left, right, changes}`，坐标均为完整形式。错误 ID 或 pin 用 invalid_coordinate，
+  缺失 pin 或 override 用 unknown_artifact，两项存在但不同族用 family_mismatch。
+- 依次比较 title、description、license、doi、targets 的 graph_level、atom_level，
+  再按 code point 比较 artifacts 的 role 并集。同 role 依次比较 filename、format、
+  media_type、size、locators、digest。仅比较时把空 description 和 license 归为 null，
+  保留空白。每个差异为 `{path, operation, before, after}`，path 为字符串段数组，
+  缺失侧为 null，从无到有 added，反向 removed，其余 changed。数组按原序整体比较，
+  增删 role 保留完整 artifact。只读声明，不取文件。
 
 ## Discovery contract
 

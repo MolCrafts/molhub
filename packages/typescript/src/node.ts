@@ -1,17 +1,17 @@
 import { readFile } from "node:fs/promises";
 
+import { Catalog } from "./catalog.js";
 import { type ArtifactKind, Coordinate } from "./coordinate.js";
 import { Fetcher, type FetcherOptions } from "./fetcher.js";
 import { BoundedJsonReader } from "./json-response.js";
-import { Registry, type SearchQuery } from "./registry.js";
-import type { MolhubRegistry, RegistryEntry } from "./types.js";
+import { Registry } from "./registry.js";
+import type { MolhubRegistry } from "./types.js";
 
 export interface NodeMolhubOptions extends FetcherOptions {
   readonly registry?: MolhubRegistry | string;
 }
 
-export class Molhub {
-  readonly #registry: Promise<Registry>;
+export class Molhub extends Catalog {
   readonly #fetcher: Fetcher;
 
   constructor(options: NodeMolhubOptions = {}) {
@@ -20,16 +20,8 @@ export class Molhub {
     if (!input) {
       throw new Error("Pass registry, set MOLHUB_REGISTRY_JSON, or set MOLHUB_REGISTRY_URL.");
     }
-    this.#registry = loadRegistry(input, options.fetch ?? globalThis.fetch);
+    super(loadRegistry(input, options.fetch ?? globalThis.fetch));
     this.#fetcher = new Fetcher(options);
-  }
-
-  async resolve(coordinate: string): Promise<RegistryEntry> {
-    return (await this.#registry).resolve(coordinate);
-  }
-
-  async search(filters: SearchQuery = {}): Promise<RegistryEntry[]> {
-    return (await this.#registry).search(filters);
   }
 
   async fetch(
@@ -37,7 +29,7 @@ export class Molhub {
     options: { readonly roles?: readonly string[] } = {},
   ): Promise<Record<string, string>> {
     const coordinate = Coordinate.parse(coordinateText);
-    const entry = (await this.#registry).resolve(coordinate);
+    const entry = (await this.registry).resolve(coordinate);
     const roles = options.roles ?? entry.artifacts.map((artifact) => artifact.role);
     const files: Record<string, string> = {};
     for (const role of roles) {
@@ -88,3 +80,5 @@ export {
   type Source,
 } from "./source.js";
 export type * from "./types.js";
+export { ArtifactFamily, type FamilyVersion } from "./family.js";
+export { VersionComparison, type MetadataChange } from "./comparison.js";

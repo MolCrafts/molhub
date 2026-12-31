@@ -4,8 +4,8 @@ The public exports are intentionally split by runtime:
 
 | Export | Environment | Surface |
 |---|---|---|
-| `@molcrafts/molhub` | Browser | `Molhub.resolve`, `Molhub.search` |
-| `@molcrafts/molhub/node` | Node | resolve, search, fetch, filesystem cache |
+| `@molcrafts/molhub` | Browser | resolve, search, families, family, versions, compare |
+| `@molcrafts/molhub/node` | Node | browser operations, fetch, filesystem cache |
 | `@molcrafts/molhub/core` | Any | coordinates, registry, types, manifest validator |
 
 The Node CLI is installed as `molhub-js` and mirrors the human-visible Python `search`, `info`, and
@@ -49,3 +49,32 @@ const { profile } = await hub.resolve("plugin:lab/demo@v1");
 if (profile?.kind !== "plugin") throw new Error("Missing plugin profile");
 console.log(profile.entry_points);
 ```
+
+## Family navigation and version comparisons
+
+From a checkout with PyYAML available, the SDK built and `molhub-js` on your
+PATH, export the local example registry and run the Node CLI. These examples never download an artifact.
+
+```bash
+python -c 'import json,yaml; print(json.dumps(yaml.safe_load(open("spec/conformance/vectors/family_versions.yaml"))["registry"]))' > registry.json
+molhub-js versions dataset:molcrafts/a --registry registry.json
+molhub-js compare a@2 a@10 --registry registry.json --json
+```
+
+In a Node ES module with that file in the working directory:
+
+```js
+import { Molhub } from "@molcrafts/molhub/node";
+
+const hub = new Molhub({ registry: "registry.json" });
+const id = "dataset:molcrafts/a";
+console.log(await hub.families(), await hub.versions(id));
+console.log(await hub.family(id, "beta"));
+console.log((await hub.compare("a@2", "a@10")).changes);
+```
+
+Browser `Molhub` takes an aggregate object or URL and exposes the same async
+operations. Core `Registry` provides them synchronously. An absent family gives
+`null` and an empty label list. An explicit head affects navigation only and
+must exist. Invalid IDs, missing pins or overrides, and mismatched families
+throw errors with a stable `code`. See [ordering and change records](../guides/finding-and-fetching.md#browse-a-family-before-fetching).

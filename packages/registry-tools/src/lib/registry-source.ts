@@ -15,7 +15,7 @@
 
 import { type Dirent, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import yaml from "js-yaml";
+import { ManifestValidator } from "@molcrafts/molhub/core";
 import { byCodePoint } from "./order.js";
 
 /** A manifest file that parsed as YAML. `data` still has to face the schema. */
@@ -40,24 +40,6 @@ export interface StrayFile {
 }
 
 const MANIFEST_SUFFIX = ".yaml";
-// Keep YAML merges, but treat plain dates as text rather than JS Date instances.
-const MANIFEST_YAML = yaml.CORE_SCHEMA.extend({
-  implicit: [
-    // CORE_SCHEMA falls back to text for overflowing numbers. Require the
-    // author to quote that spelling if it is intended as a string.
-    new yaml.Type("!numeric-overflow", {
-      kind: "scalar",
-      resolve: (value: string) => {
-        const unsigned = value.replace(/^[+-]/, "");
-        return /^(?:[0-9]|\.[0-9])/.test(unsigned) && Number(unsigned) === Number.POSITIVE_INFINITY;
-      },
-      construct: () => {
-        throw new Error("YAML numeric overflow. Quote the value for text.");
-      },
-    }),
-    new yaml.Type("tag:yaml.org,2002:merge", { kind: "scalar", resolve: (text) => text === "<<" }),
-  ],
-});
 
 /** A directory of manifests. */
 export class RegistrySource {
@@ -99,35 +81,7 @@ export class RegistrySource {
   private read(relativePath: string): LoadedManifest {
     try {
       const text = readFileSync(join(this.rootDir, relativePath), "utf8");
-      // Track each original mapping before js-yaml combines merge sources.
-      const mergeSeen: boolean[] = [];
-      const data = yaml.load(text, {
-        schema: MANIFEST_YAML,
-        listener(event, state) {
-          // The close event precedes js-yaml's conversion of mapping keys to
-          // JS property names. It also sees aliases and explicit scalar tags.
-          if (event === "open") {
-            mergeSeen.push(false);
-            return;
-          }
-          mergeSeen.pop();
-          const merge = "tag" in state && state.tag === "tag:yaml.org,2002:merge";
-          if (!merge && typeof state.result === "string") return;
-          const separator = /(?:\s|#[^\r\n]*[\r\n])*:/y;
-          separator.lastIndex = state.position;
-          if (!separator.test(state.input)) return;
-          if (merge) {
-            const parent = mergeSeen.length - 1;
-            if (mergeSeen[parent]) throw new Error(`duplicate key '<<' on line ${state.line + 1}`);
-            mergeSeen[parent] = true;
-          } else {
-            throw new Error(
-              `Expected a string key on line ${state.line + 1}. Quote numeric and boolean names.`,
-            );
-          }
-        },
-      });
-      return { relativePath, data, error: null };
+      return { relativePath, data: ManifestValidator.parseYaml(text), error: null };
     } catch (cause) {
       const detail = cause instanceof Error ? cause.message : String(cause);
       return { relativePath, data: null, error: detail };

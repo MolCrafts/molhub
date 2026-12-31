@@ -11,14 +11,13 @@ export class Locator {
   }
 
   static parse(text: string): Locator {
-    const separator = text.trim().indexOf("://");
-    if (separator <= 0 || separator === text.trim().length - 3) {
+    const separator = text.indexOf("://");
+    if (separator <= 0 || separator === text.length - 3) {
       throw new InvalidLocator(
         `Malformed locator ${JSON.stringify(text)}; expected scheme://path.`,
       );
     }
-    const candidate = text.trim();
-    return new Locator(candidate.slice(0, separator), candidate.slice(separator + 3));
+    return new Locator(text.slice(0, separator), text.slice(separator + 3));
   }
 
   toString(): string {

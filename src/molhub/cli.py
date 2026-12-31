@@ -49,11 +49,13 @@ one spelling of one fact.
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Optional
 
 import typer
 
+from molhub.comparison import FamilyMismatch
 from molhub.config import config
 from molhub.conveyor import DEFAULT_BUDGET_BYTES, ConveyorError, default_ledger_path
 from molhub.coordinate import InvalidCoordinate
@@ -193,6 +195,72 @@ def search(
         typer.echo(
             f"{manifest.coordinate.canonical:<{width}}  {manifest.title}"
             f"{'  ' + manifest.license if manifest.license else ''}"
+        )
+
+
+_JsonOption = Annotated[bool, typer.Option("--json", help="Emit structured JSON.")]
+
+
+def _catalog_error(
+    error: InvalidCoordinate | UnknownArtifact | FamilyMismatch, structured: bool
+) -> typer.Exit:
+    typer.echo(json.dumps({"error": error.code}) if structured else str(error), err=True)
+    return typer.Exit(code=1)
+
+
+@app.command()
+def versions(
+    family: Annotated[Optional[str], typer.Argument(help="Full kind:namespace/name.")] = None,
+    registry: _RegistryOption = None,
+    structured: _JsonOption = False,
+) -> None:
+    """List family heads or all pins for KIND:NAMESPACE/NAME without downloading."""
+    catalog = _hub(registry).registry
+    try:
+        if family is None:
+            groups = catalog.families()
+            if structured:
+                typer.echo(json.dumps([asdict(group) for group in groups]))
+            else:
+                for group in groups:
+                    typer.echo(f"{group.head_coordinate}  ({group.basis})")
+            return
+        result = catalog.family(family)
+    except (InvalidCoordinate, UnknownArtifact) as error:
+        raise _catalog_error(error, structured) from error
+    if structured:
+        typer.echo(json.dumps(asdict(result) if result else None))
+    elif result is None:
+        typer.echo("No versions registered.")
+    else:
+        for pin in result.versions:
+            state = (
+                f"head ({result.basis})"
+                if pin.label == result.head
+                else "superseded"
+                if pin.superseded
+                else ""
+            )
+            typer.echo(f"{pin.coordinate}  {state}".rstrip())
+
+
+@app.command()
+def compare(
+    left: str, right: str, registry: _RegistryOption = None, structured: _JsonOption = False
+) -> None:
+    """Compare two pinned coordinates in one family without downloading files."""
+    try:
+        diff = _hub(registry).registry.compare(left, right)
+    except (InvalidCoordinate, UnknownArtifact, FamilyMismatch) as error:
+        raise _catalog_error(error, structured) from error
+    if structured:
+        typer.echo(json.dumps(asdict(diff)))
+        return
+    typer.echo(f"{diff.left} -> {diff.right}")
+    for change in diff.changes:
+        typer.echo(
+            f"{change.operation} {' / '.join(change.path)}  "
+            f"{json.dumps(change.before)} -> {json.dumps(change.after)}"
         )
 
 
