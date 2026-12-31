@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pickle
 import textwrap
 
 import pytest
@@ -279,6 +280,13 @@ profile:
         original = {"main": main}
         detached = replace(manifest, artifacts=original)
         original.clear()
+        restored = pickle.loads(pickle.dumps(detached))
+        assert restored == detached
+        assert restored.artifacts is not detached.artifacts
+        assert restored.profile.checkpoint_roles == ("main",)
+        assert restored.artifact(restored.profile.checkpoint_roles[0]) == main
+        with pytest.raises(TypeError):
+            restored.artifacts["main"] = replace(main, role="other")
         assert detached.to_entry()["artifacts"][0]["role"] == "main"
         with pytest.raises(TypeError):
             detached.artifacts["main"] = replace(main, role="other")

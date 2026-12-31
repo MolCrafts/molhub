@@ -50,7 +50,12 @@ objects are invalid. In manifest YAML, `on` and `yes` are text, `false` is boole
 and `1e-3` is numeric. Quote names and values that look numeric or boolean to keep
 them as strings, including identifiers with leading zeros. Mapping keys must be strings.
 For example, use `{"001": 64, "false": 0.2}` to preserve those parameter names.
-Both block and flow mappings support YAML merges. Explicit scalar tags follow YAML
+Both block and flow mappings support one merge key per mapping. Use `<<: [*a, *b]`
+to combine defaults from two anchors. Earlier sources win conflicts and explicit
+fields override inherited values. Sources may themselves use merges. A quoted
+`"<<"` is a literal string key. Repeating the merge key is invalid.
+
+Explicit scalar tags follow YAML
 core rules. `!!int 012` means decimal 12, `0o12` means octal 12 (decimal 10), and
 `!!bool 0` is invalid. Quote overflowing numbers such as `"1e999"` to store them as text.
 Each artifact role must be a unique, nonempty string.

@@ -5,7 +5,7 @@ import type { ArtifactKind } from "./coordinate.js";
 import { InvalidManifest, UnknownArtifact } from "./errors.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
 import { artifactsByRole } from "./manifest.js";
-import { profileIssues } from "./profiles.js";
+import { parameterIssue, profileIssues } from "./profiles.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
 export interface SearchQuery {
@@ -20,6 +20,15 @@ export class Registry {
   readonly #byCoordinate: ReadonlyMap<string, RegistryEntry>;
 
   constructor(document: MolhubRegistry) {
+    if (Array.isArray(document?.entries)) {
+      for (const [index, entry] of document.entries.entries()) {
+        const issue = parameterIssue(entry);
+        if (issue)
+          throw new InvalidManifest(
+            `[${issue.code}] /entries/${index}${issue.path}: ${issue.message}`,
+          );
+      }
+    }
     if (!VALIDATE_REGISTRY(document)) {
       const profile = VALIDATE_REGISTRY.errors?.find((error) =>
         error.instancePath.includes("/profile"),

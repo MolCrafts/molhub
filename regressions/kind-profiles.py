@@ -1,11 +1,15 @@
 """Offline public SDK and CLI profile parity. Run after building the Node SDK."""
 
 import json
+import pickle
+import re
 import subprocess
 import tempfile
 from pathlib import Path
 
 from molhub import ModelProfile, Molhub
+from molhub.dataset.qm9 import QM9
+from molhub.manifest import InvalidManifest, Manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "packages/registry-tools/test/fixtures/profiles"
@@ -56,6 +60,25 @@ EXPECTED = {
 }
 
 if __name__ == "__main__":
+    worker = pickle.loads(pickle.dumps(QM9(hub=Molhub())))
+    assert worker.source_id == "dataset:molcrafts/qm9@v2"
+    assert str(worker._hub.resolve(worker.source_id).coordinate) == "dataset:molcrafts/qm9@v2"
+
+    template = (SOURCE / "model/lab/demo/v1.yaml").read_text()
+    for case in json.loads((ROOT / "spec/conformance/profile-yaml.json").read_text()):
+        text = re.sub(
+            r"  hyperparameters:.*", lambda _: "  hyperparameters: " + case["yaml"], template
+        )
+        try:
+            parsed = Manifest.from_yaml(text).profile
+        except InvalidManifest as error:
+            assert "error" in case and case["error"] in str(error), (case, error)
+        else:
+            assert isinstance(parsed, ModelProfile)
+            assert "expect" in case and json.dumps(
+                parsed.to_mapping()["hyperparameters"], sort_keys=True
+            ) == json.dumps(case["expect"], sort_keys=True), case
+
     hub = Molhub(SOURCE)
     profile = hub.resolve(PIN).profile
     assert isinstance(profile, ModelProfile)

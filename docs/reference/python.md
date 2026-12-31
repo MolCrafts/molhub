@@ -295,6 +295,8 @@ else:
 
 `Manifest.profile` is a frozen `DatasetProfile`, `ModelProfile` or `PluginProfile`,
 or `None` when omitted. Use `profile.to_mapping()` for JSON-compatible values.
+Manifests and model profiles support pickle round trips for spawned dataset workers.
+The restored artifact and parameter mappings remain read-only.
 This local example runs from the repository root.
 
 <!-- test: exec -->

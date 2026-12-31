@@ -25,6 +25,7 @@ from the built repository root without fetching artifacts.
 
 Use a plain object with enumerable string data properties for `hyperparameters`.
 A `Map`, `Set`, date, accessor or hidden field cannot preserve that contract.
+Both admission paths reject getters on `hyperparameters` or its fields without calling them.
 The core `Registry` constructor accepts the parsed `{ entries }` document from
 Python's `Registry.snapshot()` directly.
 

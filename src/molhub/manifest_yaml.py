@@ -17,8 +17,10 @@ class ManifestLoader(yaml.SafeLoader):
     _null = re.compile(r"~|null|Null|NULL|")
     _special = re.compile(r"[+-]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)")
 
-    def flatten_mapping(self, node: yaml.MappingNode) -> None:
-        # Inspect explicit keys before flattening so a merge can still be overridden.
+    def compose_mapping_node(self, anchor: str | None) -> yaml.MappingNode:
+        # Composition visits each definition once. Later merge expansion can
+        # revisit an alias after inherited and overriding keys have been combined.
+        node = super().compose_mapping_node(anchor)
         seen = set()
         for key, _ in node.value:
             if not isinstance(key, yaml.ScalarNode) or key.tag not in (
@@ -26,10 +28,11 @@ class ManifestLoader(yaml.SafeLoader):
                 "tag:yaml.org,2002:merge",
             ):
                 raise yaml.YAMLError(f"expected a string key at {key.start_mark}")
-            if key.value in seen:
+            identity = (key.tag, key.value)
+            if identity in seen:
                 raise yaml.YAMLError(f"duplicate key {key.value!r} at {key.start_mark}")
-            seen.add(key.value)
-        super().flatten_mapping(node)
+            seen.add(identity)
+        return node
 
     def resolve(self, kind: Any, value: Any, implicit: Any) -> str:
         if kind is yaml.ScalarNode and implicit[0]:

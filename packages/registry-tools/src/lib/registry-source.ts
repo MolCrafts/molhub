@@ -99,15 +99,28 @@ export class RegistrySource {
   private read(relativePath: string): LoadedManifest {
     try {
       const text = readFileSync(join(this.rootDir, relativePath), "utf8");
+      // Track each original mapping before js-yaml combines merge sources.
+      const mergeSeen: boolean[] = [];
       const data = yaml.load(text, {
         schema: MANIFEST_YAML,
         listener(event, state) {
           // The close event precedes js-yaml's conversion of mapping keys to
           // JS property names. It also sees aliases and explicit scalar tags.
-          if (event !== "close" || typeof state.result === "string") return;
+          if (event === "open") {
+            mergeSeen.push(false);
+            return;
+          }
+          mergeSeen.pop();
+          const merge = "tag" in state && state.tag === "tag:yaml.org,2002:merge";
+          if (!merge && typeof state.result === "string") return;
           const separator = /(?:\s|#[^\r\n]*[\r\n])*:/y;
           separator.lastIndex = state.position;
-          if (separator.test(state.input)) {
+          if (!separator.test(state.input)) return;
+          if (merge) {
+            const parent = mergeSeen.length - 1;
+            if (mergeSeen[parent]) throw new Error(`duplicate key '<<' on line ${state.line + 1}`);
+            mergeSeen[parent] = true;
+          } else {
             throw new Error(
               `Expected a string key on line ${state.line + 1}. Quote numeric and boolean names.`,
             );

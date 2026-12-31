@@ -53,3 +53,33 @@ it("rejects unsafe values and non-record parameter collections", () => {
     );
   }
 });
+
+it("rejects parameter getters without reading them", () => {
+  let calls = 0;
+  const getter = {
+    enumerable: true,
+    get() {
+      calls++;
+      throw new Error("unavailable");
+    },
+  };
+  for (const candidate of [
+    Object.defineProperty({ ...profile }, "hyperparameters", getter),
+    { ...profile, hyperparameters: Object.defineProperty({}, "layers", getter) },
+  ]) {
+    const entry = { ...model, profile: candidate };
+    const admit = () => new Registry({ entries: [fixture, entry] });
+    expect(admit).toThrow(InvalidManifest);
+    expect(admit).toThrow("[invalid_profile] /entries/1/profile/hyperparameters");
+  }
+  expect(calls).toBe(0);
+});
+
+it("preserves plain and null-prototype parameters", () => {
+  const expected = { layers: 6, bias: false };
+  for (const hyperparameters of [expected, Object.assign(Object.create(null), expected)]) {
+    const entry = { ...model, profile: { ...profile, hyperparameters } };
+    const admitted = new Registry({ entries: [entry] }).resolve(model.coordinate);
+    expect(JSON.parse(JSON.stringify(admitted.profile)).hyperparameters).toStrictEqual(expected);
+  }
+});

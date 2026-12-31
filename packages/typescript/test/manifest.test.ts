@@ -95,6 +95,39 @@ describe("ManifestValidator", () => {
 describe("model profiles", () => {
   const model = { ...DOCUMENT, kind: "model", profile };
 
+  it("rejects parameter getters without reading them", () => {
+    let calls = 0;
+    const getter = {
+      enumerable: true,
+      get() {
+        calls++;
+        throw new Error("unavailable");
+      },
+    };
+    for (const candidate of [
+      Object.defineProperty({ ...profile }, "hyperparameters", getter),
+      { ...profile, hyperparameters: Object.defineProperty({}, "layers", getter) },
+    ]) {
+      const entry = { ...model, profile: candidate };
+      expect(new ManifestValidator().validate(entry)).toMatchObject({
+        ok: false,
+        issues: [{ code: "invalid_profile", path: "/profile/hyperparameters" }],
+      });
+    }
+    expect(calls).toBe(0);
+  });
+
+  it("preserves plain and null-prototype parameters", () => {
+    const expected = { layers: 6, bias: false };
+    for (const hyperparameters of [expected, Object.assign(Object.create(null), expected)]) {
+      const entry = { ...model, profile: { ...profile, hyperparameters } };
+      const result = new ManifestValidator().validate(entry);
+      if (!result.ok) throw new Error(JSON.stringify(result.issues));
+      const admitted = result.value;
+      expect(JSON.parse(JSON.stringify(admitted.profile)).hyperparameters).toStrictEqual(expected);
+    }
+  });
+
   it("rejects nonfinite and unsafe values with a parameter diagnostic", () => {
     const validator = new ManifestValidator();
     for (const x of [Number.NaN, Number.POSITIVE_INFINITY, -9007199254740992]) {

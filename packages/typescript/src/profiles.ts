@@ -55,29 +55,38 @@ export interface PluginProfile {
 
 export type Profile = DatasetProfile | ModelProfile | PluginProfile;
 
+/** Check descriptors before Ajv reads any parameter values. */
+export function parameterIssue(input: unknown): ManifestIssue | undefined {
+  const issue: ManifestIssue = {
+    code: "invalid_profile",
+    path: "/profile/hyperparameters",
+    message: "Expected a plain record of enumerable string keys and scalar values.",
+  };
+  let parameters = input;
+  for (const key of ["profile", "hyperparameters"]) {
+    if (parameters === null || typeof parameters !== "object") return;
+    const descriptor = Object.getOwnPropertyDescriptor(parameters, key);
+    if (!descriptor) return key in parameters ? issue : undefined;
+    if (!descriptor.enumerable || !("value" in descriptor)) return issue;
+    parameters = descriptor.value;
+  }
+  // Leave missing fields and ordinary type mismatches to the schema.
+  if (parameters === null || typeof parameters !== "object" || Array.isArray(parameters)) return;
+  const prototype = Object.getPrototypeOf(parameters);
+  if (prototype !== Object.prototype && prototype !== null) return issue;
+  for (const key of Reflect.ownKeys(parameters)) {
+    const descriptor = Object.getOwnPropertyDescriptor(parameters, key);
+    if (typeof key !== "string" || !descriptor?.enumerable || !("value" in descriptor))
+      return issue;
+  }
+}
+
 /** Cross-field checks after structural validation, including external snapshots. */
 export function profileIssues(
   profile: ModelProfile,
   roles: Pick<ReadonlySet<string>, "has">,
 ): ManifestIssue[] {
   const issues: ManifestIssue[] = [];
-  // Ajv checks the values of enumerable properties. JSON drops symbols, hidden
-  // fields and the contents of Maps and Sets, so check the record itself too.
-  const parameters = profile.hyperparameters;
-  const prototype = Object.getPrototypeOf(parameters);
-  if (
-    (prototype !== Object.prototype && prototype !== null) ||
-    Reflect.ownKeys(parameters).some((key) => {
-      const descriptor = Object.getOwnPropertyDescriptor(parameters, key);
-      return typeof key !== "string" || !descriptor?.enumerable || !("value" in descriptor);
-    })
-  ) {
-    issues.push({
-      code: "invalid_profile",
-      path: "/profile/hyperparameters",
-      message: "Expected a plain record of enumerable string keys and scalar values.",
-    });
-  }
   for (const [index, role] of profile.checkpoint_roles.entries()) {
     if (!roles.has(role)) {
       issues.push({

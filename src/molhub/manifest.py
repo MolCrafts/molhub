@@ -243,6 +243,19 @@ class Manifest:
                         code="invalid_profile",
                     )
 
+    def __reduce__(self):
+        """Revalidate detached artifacts and checkpoint links in spawned workers."""
+        return type(self), (
+            self.coordinate,
+            self.title,
+            dict(self.artifacts),
+            self.description,
+            self.license,
+            self.doi,
+            self.targets,
+            self.profile,
+        )
+
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any], *, where: str = "manifest") -> "Manifest":
         """Build a manifest from an already-parsed mapping.

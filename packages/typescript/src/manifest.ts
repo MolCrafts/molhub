@@ -5,7 +5,7 @@ import { Coordinate } from "./coordinate.js";
 import { InvalidManifest } from "./errors.js";
 import validateManifestDocument from "./generated-manifest-validator.js";
 import { Locator } from "./locator.js";
-import { profileIssues } from "./profiles.js";
+import { parameterIssue, profileIssues } from "./profiles.js";
 import type { ManifestDocument, RegistryArtifact, RegistryEntry } from "./types.js";
 
 export type ManifestIssueCode =
@@ -41,6 +41,8 @@ export class ManifestValidator {
   }
 
   validate(input: unknown): ManifestValidation {
+    const issue = parameterIssue(input);
+    if (issue) return { ok: false, issues: [issue] };
     if (!this.validateSchema(input)) {
       return {
         ok: false,

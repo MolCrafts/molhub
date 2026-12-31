@@ -1,5 +1,5 @@
 import { expect, it } from "@rstest/core";
-import { profileIssues } from "../src/profiles.js";
+import { parameterIssue, profileIssues } from "../src/profiles.js";
 import type { ModelProfile } from "../src/types.js";
 import { MODEL_PROFILE as profile } from "./fixtures.js";
 
@@ -26,16 +26,17 @@ it("rejects parameter containers with hidden or lossy state", () => {
     },
   ]) {
     const hyperparameters = parameters as ModelProfile["hyperparameters"];
-    expect(profileIssues({ ...profile, hyperparameters }, new Set(["main"]))).toMatchObject([
-      { code: "invalid_profile", path: "/profile/hyperparameters" },
-    ]);
+    expect(parameterIssue({ profile: { ...profile, hyperparameters } })).toMatchObject({
+      code: "invalid_profile",
+      path: "/profile/hyperparameters",
+    });
   }
 });
 
 it("accepts JSON records including null-prototype objects", () => {
   const expected = { "001": 42, seed: 0, bias: false, label: "007", rate: 1e-3 };
   for (const hyperparameters of [expected, Object.assign(Object.create(null), expected)]) {
-    expect(profileIssues({ ...profile, hyperparameters }, new Set(["main"]))).toEqual([]);
+    expect(parameterIssue({ profile: { ...profile, hyperparameters } })).toBeUndefined();
     expect(JSON.parse(JSON.stringify(hyperparameters))).toStrictEqual(expected);
   }
 });

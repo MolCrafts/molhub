@@ -1,5 +1,6 @@
 """Invariants hold for typed construction as well as wire documents."""
 
+import pickle
 from dataclasses import replace
 
 import pytest
@@ -33,6 +34,16 @@ class TestModelProfile:
     def test_scalar_domain(self, model, value):
         with pytest.raises(ValueError, match="hyperparameters"):
             replace(model, hyperparameters={"rate": value})
+
+    def test_worker_round_trip(self, model):
+        original = replace(model, hyperparameters={"flag": False, "code": "001", "rate": 0.001})
+        restored = pickle.loads(pickle.dumps(original))
+        assert restored == original
+        assert restored.hyperparameters is not original.hyperparameters
+        assert restored.hyperparameters["flag"] is False
+        assert restored.hyperparameters["code"] == "001"
+        with pytest.raises(TypeError):
+            restored.hyperparameters["flag"] = True
 
     def test_detached_parameters(self, model):
         parameters = {"max": 9007199254740991, "min": -9007199254740991}

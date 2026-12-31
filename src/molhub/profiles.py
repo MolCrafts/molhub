@@ -161,6 +161,10 @@ class ModelProfile(_Record):
     evaluations: tuple[Evaluation, ...]
     kind: Literal["model"] = field(default="model", init=False)
 
+    def __reduce__(self):
+        """Rebuild the read-only parameter mapping from ordinary data."""
+        return type(self).from_mapping, (self.to_mapping(),)
+
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any]) -> Self:
         """Decode nested declarations without loading any model or dataset."""
