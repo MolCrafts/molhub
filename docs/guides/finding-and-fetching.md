@@ -436,3 +436,27 @@ for locked selections. `present` checks only nonempty regular files and any
 declared size. `missing` and `size_mismatch` require attention. This command
 does no digest verification, downloading or repair. A broken cache directory
 or inaccessible file gives `project_io_error`. Only absent files are `missing`.
+
+## Cite locked artifacts offline
+
+In a directory with `molhub.lock`, run either CLI. The lock alone is enough.
+Neither CLI reads intent, looks up a registry or opens artifact files.
+
+```sh
+molhub cite
+molhub cite --format bibtex > references.bib
+molhub-js cite --format csl-json > references.json
+```
+
+Both commands accept `plain` (default), `bibtex` and `csl-json`. Pins appear
+in coordinate order. A shared DOI gets one record using the first title,
+version and DOI spelling. Matching ignores ASCII case. The note lists every
+pin and the registry revision (`unavailable` if unknown). Each pin without
+a DOI gets its own record with the first declared locator of the first
+selected role in Unicode order. This may be a source URI such as
+`zenodo://…`. No access date or author is inferred. Local keys such as
+`molhub1` can change when pins change. An empty lock yields a blank line or
+an empty JSON array.
+
+A missing lock reports `missing_lock`. Other failures include `invalid_lock`,
+`unsafe_lock`, `project_io_error` and `invalid_format`.

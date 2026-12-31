@@ -55,6 +55,7 @@ from molhub.profiles import (
     Profile,
 )
 from molhub.project import ProjectError, ProjectFile, ProjectLock, ProjectLocker, ProjectManifest
+from molhub.project.citation import ProjectCitation
 from molhub.registry import Registry, UnknownArtifact
 from molhub.snapshot_errors import SnapshotError
 
@@ -89,6 +90,7 @@ __all__ = [
     "ModelProfile",
     "PluginProfile",
     "Profile",
+    "ProjectCitation",
     "ProjectError",
     "ProjectFile",
     "ProjectLock",

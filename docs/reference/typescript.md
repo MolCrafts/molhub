@@ -145,7 +145,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProjectLock } from "@molcrafts/molhub";
-import { FileStore, Molhub, ProjectLocker, ProjectManifest } from "@molcrafts/molhub/node";
+import { FileStore, Molhub, ProjectCitation, ProjectLocker, ProjectManifest } from "@molcrafts/molhub/node";
 
 const dir = await mkdtemp(join(tmpdir(), "molhub-"));
 try {
@@ -159,6 +159,7 @@ try {
   await locker.intent.write(intent, await locker.intent.read());
   const lock = await locker.lock(hub.snapshots);
   console.log(ProjectLock.parse(lock.toJson()).document);
+  process.stdout.write(new ProjectCitation(await locker.read()).render("bibtex"));
   console.log(await locker.status(hub.snapshots, store));
 } finally {
   await rm(dir, { recursive: true });
@@ -199,3 +200,7 @@ Checks also apply inside Markdown code spans and quoted text, including
 bearer credentials. Safe descriptions retain their original delimiters.
 Admission precedes drift and refresh checks. Rejection preserves the old
 lock bytes and modification time.
+
+`new ProjectCitation(await locker.read())` snapshots the admitted lock alone. Call
+`.render()` for plain text or pass `"plain"`, `"bibtex"` or `"csl-json"`.
+The returned string includes a final LF. See [offline citation rules and errors](../guides/finding-and-fetching.md#cite-locked-artifacts-offline).

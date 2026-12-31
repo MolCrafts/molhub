@@ -49,6 +49,7 @@ one spelling of one fact.
 from __future__ import annotations
 
 import json
+import sys
 import os
 import shutil
 from dataclasses import asdict
@@ -70,6 +71,7 @@ from molhub.loader.naming import DatasetName
 from molhub.manifest import InvalidManifest
 from molhub.molhub import Molhub
 from molhub.project import ProjectError, ProjectFile, ProjectLocker, ProjectManifest
+from molhub.project.citation import ProjectCitation
 from molhub.registry import UnknownArtifact
 from molhub.snapshot_errors import SnapshotError
 from molhub.sources import BlobStore, Digest, Fetcher, SourceError
@@ -379,6 +381,20 @@ def _project_failure(exc: ProjectError | SnapshotError | InvalidManifest, struct
     elif isinstance(exc, InvalidManifest):
         message = f"{exc.code}: {exc}"
     typer.echo(message, err=True)
+
+
+@app.command()
+def cite(
+    format: Annotated[str, typer.Option("--format", help="plain, bibtex or csl-json.")] = "plain",
+    offline: _Offline = False,
+):
+    """Export citations offline from molhub.lock alone."""
+    try:
+        text = ProjectCitation(ProjectLocker().read()).render(format)
+    except ProjectError as exc:
+        _project_failure(exc, False)
+        raise typer.Exit(1) from exc
+    sys.stdout.buffer.write(text.encode("utf-8"))
 
 
 @app.command()

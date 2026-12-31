@@ -80,3 +80,8 @@ preserve the replaced bytes exactly.
 4. Compare retained evidence before checking refresh. Neither `registry_drift`
    nor `refresh_required` nor any admission error changes existing bytes or mtime.
    Cache I/O errors use `project_io_error` and cannot be reported as missing.
+
+`project-cite.yaml` pins complete lock inputs and hand-written UTF-8 outputs
+including the last LF, or one exact error code. Both SDK runners compare all
+three formats and the default. Run `python regressions/project-cite.py` with
+the Node SDK built to check both CLIs with socket access disabled.
