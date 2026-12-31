@@ -350,11 +350,13 @@ After resolution, the same lock checks apply to selected and unselected files.
 `unsafe_lock` identifies unsafe cache segments or filenames, credentials,
 signed URLs and execution hooks. For example, `aws_session_token` and
 `on_train_start` are forbidden. Checks cover provider credentials ending
-in `token`, `auth_key`, `secret_key` or `account_key`, plaintext assignments
-such as `password=demo`, and event handlers such as `on_log` and `onEvaluate`.
+in `token`, `secret`, `auth_key`, `secret_key` or `account_key`, plaintext assignments
+such as `db_secret=demo` and `password: demo`, and execution fields such as
+`pre_train_script`, `on_log` and `onEvaluate`.
 They inspect URL escapes even when a link immediately follows non-English
-text. Tokenizer settings such as `mask_token`, `pad_token` and `use_cls_token`
-are preserved alongside `token_count` and `activation`. Pin and role errors
+text. Tokenizer settings such as `mask_token`, `additional_special_token`
+and `use_cls_token` are preserved alongside `token_count`, `activation` and
+boolean preprocessing flags such as `on_the_fly`. Pin and role errors
 take precedence over candidate safety checks. Scientific prose such as `50%Fe` and
 `key=energy` is preserved. Plugin declarations stay inert. Drift and
 refresh checks follow admission. A failed check preserves the previous

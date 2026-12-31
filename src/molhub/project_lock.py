@@ -22,20 +22,27 @@ from molhub.project.manifest import ProjectError, ProjectManifest
 from molhub.registry import Registry
 from molhub.snapshot_errors import SnapshotError
 
-# Match normalized field names, not substrings such as token_count or activation.
+# Credential names retain their meaning across provider and service prefixes.
 _SECRET = re.compile(
-    r"[a-z0-9]*(?:token|apikey|password|credentials?|accesskey(?:id)?|clientsecret|privatekey|authkey|secretkey|accountkey)"
-    r"|sshkey|(?:client|aws|api)?secret|passwd|authorization|cookie|signature|signedurl"
+    r"(?:token|apikey|password|passwd|credentials?|accesskey(?:id)?|privatekey|authkey|"
+    r"secretkey|accountkey|sshkey|secret|authorization|cookie|signature|signedurl)$"
 )
 _TOKENIZER = re.compile(
-    r"^(?:use|add)?(?:mask|pad|cls|sep|unk|bos|eos|sos|special|decoderstart|start|end|blank|replacement|additional|image|audio|video)token$"
+    r"(?:use|add)?(?:additional(?:special)?|mask|pad|cls|sep|unk|bos|eos|sos|special|decoderstart|"
+    r"start|end|blank|replacement|image|audio|video)token"
 )
 _EVENT = re.compile(r"^(?:[Oo][Nn][_.-]|on[A-Z])")
-_ASSIGNMENT = re.compile(r"(?:^|[^a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)\s*=\s*[^=\s]")
+_ASSIGNMENT = re.compile(
+    r"""(?<![a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)["']?\s*(?:=|:(?!//))(?=\s*[^=\s])"""
+)
+# Preserve word boundaries for script (e.g. transcript is scientific evidence).
+_EXECUTION = re.compile(
+    r"(?:^|[^a-z0-9])(?:scripts?|commands?|cmd|exec|execute|executable|shell|entrypoint)$", re.I
+)
 _HOOK = re.compile(
     r"[a-z0-9]*(?:hook|callback)s?|on(?:sanity|optimizer|eval|log|train|test|validat(?:e|ion)|predict|fit|save|load|"
     r"checkpoint|batch|epoch|step|before|after|exception|init)[a-z0-9]*"
-    r"|(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell)?"
+    r"|(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell|train|fit)?"
     r"(?:script|command)s?|exec(?:ute|utable)?|shell|entrypoint"
     r"|(?:pre|post|on)(?:install|load|download|fetch|sync)|trustremotecode|remotecode|pythoncode|cmd"
 )
@@ -85,9 +92,20 @@ class LockJson:
         return json.dumps(value, ensure_ascii=False, allow_nan=False)
 
     @staticmethod
-    def _credential(name: str) -> bool:
+    def _unsafe_field(name: str, value: Any = None) -> bool:
+        words = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
         field = re.sub("[^a-z0-9]", "", name.lower())
-        return bool(_SECRET.fullmatch(field) and not _TOKENIZER.fullmatch(field))
+        return bool(
+            (_SECRET.search(field) and not _TOKENIZER.fullmatch(field))
+            or (_EVENT.match(name) and not isinstance(value, bool))
+            or _EXECUTION.search(words)
+            or _HOOK.fullmatch(field)
+            or (field == "entrypoints" and not (name == "entry_points" and isinstance(value, list)))
+        )
+
+    @classmethod
+    def _unsafe_assignment(cls, text: str) -> bool:
+        return any(cls._unsafe_field(m[1]) for m in _ASSIGNMENT.finditer(text))
 
     @classmethod
     def check(cls, value: Any, *, safety: bool = True) -> None:
@@ -96,16 +114,7 @@ class LockJson:
                 if not isinstance(key, str):
                     raise ProjectError("invalid_lock")
                 cls.check(key, safety=safety)
-                field = re.sub("[^a-z0-9]", "", key.lower())
-                if safety and (
-                    cls._credential(field)
-                    or _EVENT.match(key)
-                    or _HOOK.fullmatch(field)
-                    or (
-                        field == "entrypoints"
-                        and not (key == "entry_points" and isinstance(item, list))
-                    )
-                ):
+                if safety and cls._unsafe_field(key, item):
                     raise ProjectError("unsafe_lock")
                 cls.check(item, safety=safety)
         elif isinstance(value, list):
@@ -115,13 +124,14 @@ class LockJson:
             value.encode("utf-8")
             if not safety:
                 return
-            if any(cls._credential(m[1]) for m in _ASSIGNMENT.finditer(value)):
+            if cls._unsafe_assignment(value):
                 raise ProjectError("unsafe_lock")
             # Decode only URL spans. A literal percentage in prose is not a URL escape.
             for match in _URL.finditer(value):
                 url = unquote(match[0], errors="strict")
                 if (
                     _AUTH.search(url)
+                    or cls._unsafe_assignment(url)
                     or _PATH.search(url)
                     or "\0" in url
                     or url.lower().startswith("file:")

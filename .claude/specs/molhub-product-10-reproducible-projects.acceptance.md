@@ -70,4 +70,5 @@ ac-002、ac-003、ac-006 与 ac-009 的 lock 部分由
 `regressions/pin-project-lock.py` 和双 CLI 用例 `regressions/project-lock.py` 验证。
 两端 conformance 在替换前后注入故障，临时文件写入失败见
 `tests/test_project/test_locker.py` 和 `packages/typescript/test/project/locker.test.ts`。
-ac-008 已覆盖 lock 解析与发布前检查，sync 写入范围仍待验证。
+ac-008 已覆盖 lock 解析与发布前检查，包括带前缀的凭据、明文赋值与训练脚本。
+分词器符号、布尔预处理开关和百分数字面量须逐字节保留。sync 写入范围仍待验证。

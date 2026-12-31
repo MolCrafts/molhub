@@ -460,5 +460,7 @@ with code `invalid_lock`. Exceptions raised by the lookup propagate.
 The locker validates the old lock before selecting a source. Selection preserves
 `registry_source_missing`, `invalid_registry` and `invalid_profile`. Lock
 admission distinguishes malformed evidence (`invalid_lock`) from prohibited
-paths, credentials and hooks (`unsafe_lock`). Admission precedes drift and
+paths, credentials and hooks (`unsafe_lock`). Both parsing and resolution reject
+`db_secret` and `pre_train_script` while preserving `additional_special_token`
+and boolean `on_the_fly` settings. Admission precedes drift and
 refresh checks. Rejection leaves the previous lock and its mtime intact.

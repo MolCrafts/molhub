@@ -113,10 +113,11 @@ Phase 1 实现 intent、lock 和离线 status。当前封闭格式见
   的规范字节。结构、重复键、非法证据为 invalid_lock，危险值为 unsafe_lock。
   禁止绝对路径、非单段文件名、不安全缓存名或冲突、凭据及签名链接、
   认证和执行钩子字段（含参数表）。按键名小写去标点识别 api_token、on_load、
-  post_install 等保留名。禁止以 token、auth_key、secret_key、account_key 等结尾
-  的凭据名和明文赋值（如 password=demo）。分词器的 mask_token、pad_token、
+  post_install 等保留名。禁止以 token、secret、auth_key、secret_key、account_key 等结尾
+  的凭据名和明文赋值（如 db_secret=demo、password: demo）。分词器的 mask_token、additional_special_token、
   use_cls_token 等特殊符号设置除外。允许 token_count、activation、50%Fe、key=energy。
-  禁止 on_、on- 或 onXxx 事件回调，以及 hook、callback 字段。仅对 URL 片段
+  禁止 on_、on- 或 onXxx 事件回调，以及 hook、callback、script、command 等执行字段，
+  包括带阶段前缀的 pre_train_script。布尔型 on_the_fly 等预处理开关不构成事件回调。仅对 URL 片段
   解码检查凭据和签名，不要求 URL 前有空格或单词边界。解析新候选时先校验并
   分离查询结果的结构，按坐标解析所有角色后才检查候选安全性。
   首次加载不能覆盖并发 update 或 rollback 已发布的 registry 和 revision。

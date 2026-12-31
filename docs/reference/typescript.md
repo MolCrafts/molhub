@@ -175,5 +175,7 @@ source, malformed aggregate or malformed profile keeps its registry code
 (`registry_source_missing`, `invalid_registry` or `invalid_profile`).
 Imported and candidate locks distinguish `invalid_lock` for malformed
 evidence from `unsafe_lock` for prohibited paths, credentials or hooks.
-Admission precedes drift and refresh checks. Rejection preserves the old
+Both parsing and resolution reject
+`db_secret` and `pre_train_script` while preserving `additional_special_token`
+and boolean `on_the_fly` settings. Admission precedes drift and refresh checks. Rejection preserves the old
 lock bytes and modification time.

@@ -4,7 +4,7 @@ import { expect, it } from "@rstest/core";
 import yaml from "js-yaml";
 import { ProjectLock as BrowserLock } from "../src/browser.js";
 import { ProjectLock, ProjectManifest } from "../src/node.js";
-import { canonicalJson } from "../src/parsed-lock.js";
+import { canonicalJson, checkLockValue } from "../src/parsed-lock.js";
 import { REGISTRY } from "./fixtures.js";
 
 it("retains inert plugin declarations and detaches views", () => {
@@ -106,4 +106,26 @@ it("spells finite binary64 at fixed-point thresholds", () => {
   expect(canonicalJson([1e-7, 1e-6, -0, 1e20, 1e21, 5e-324])).toBe(
     "[1e-7,0.000001,0,100000000000000000000,1e+21,5e-324]",
   );
+});
+
+it("distinguishes executable metadata and credentials from scientific settings", () => {
+  for (const value of [
+    { db_secret: "demo" },
+    { pre_train_script: "run.py" },
+    { afterFitCommand: "run" },
+    { on_the_fly: "tool:run" },
+    'config: {"DB_SECRET": "demo"}',
+    "label=db_secret=/demo",
+    "https://example.org/?db_%70asswd=demo",
+  ]) {
+    expect(() => checkLockValue(value)).toThrow(expect.objectContaining({ code: "unsafe_lock" }));
+  }
+  expect(() =>
+    checkLockValue({
+      additional_special_token: "<atom>",
+      mask_token: "[MASK]",
+      on_the_fly: false,
+      transcript: "50%Fe",
+    }),
+  ).not.toThrow();
 });

@@ -621,3 +621,77 @@ cases:
   new: example.org/qm9?token=x
   missing: mace
   error: unknown_artifact
+- name: 'reserved db_secret'
+  action: admission
+  old: 'activation'
+  new: 'db_secret'
+  error: unsafe_lock
+- name: 'reserved serviceSecret'
+  action: admission
+  old: 'activation'
+  new: 'serviceSecret'
+  error: unsafe_lock
+- name: 'reserved db_passwd'
+  action: admission
+  old: 'activation'
+  new: 'db_passwd'
+  error: unsafe_lock
+- name: 'reserved pre_train_script'
+  action: admission
+  old: 'activation'
+  new: 'pre_train_script'
+  error: unsafe_lock
+- name: 'reserved afterFitCommand'
+  action: admission
+  old: 'activation'
+  new: 'afterFitCommand'
+  error: unsafe_lock
+- name: 'reserved pre_train_cmd'
+  action: admission
+  old: 'activation'
+  new: 'pre_train_cmd'
+  error: unsafe_lock
+- name: 'assignment db_secret=demo'
+  action: admission
+  old: 'relu'
+  new: 'db_secret=demo'
+  error: unsafe_lock
+- name: 'assignment DB_SECRET : demo'
+  action: admission
+  old: 'relu'
+  new: 'DB_SECRET : demo'
+  error: unsafe_lock
+- name: 'assignment label=db_secret=demo'
+  action: admission
+  old: 'relu'
+  new: 'label=db_secret=demo'
+  error: unsafe_lock
+- name: 'assignment pre_train_script=run.py'
+  action: admission
+  old: 'relu'
+  new: 'pre_train_script=run.py'
+  error: unsafe_lock
+- name: 'tokenizer additional_special_token'
+  action: admission
+  old: '"bias"'
+  new: '"additional_special_token":"<cls>","bias"'
+- name: 'tokenizer add_special_token'
+  action: admission
+  old: '"bias"'
+  new: '"add_special_token":"<cls>","bias"'
+- name: 'boolean on_the_fly'
+  action: admission
+  old: '"seed"'
+  new: '"on_the_fly":true,"seed"'
+- name: 'boolean on_the_fly_preprocessing'
+  action: admission
+  old: '"seed"'
+  new: '"on_the_fly_preprocessing":true,"seed"'
+- name: 'prose percentage'
+  action: admission
+  old: 'Molecular potential'
+  new: '50%Fe and 10%Co'
+- name: 'transcript parameter'
+  action: admission
+  old: '"zero"'
+  new: '"transcript":"rna","zero"'

@@ -150,7 +150,16 @@ def workflow(root, command, url):
     intent.write_text(DATA["intent"].replace('["weights"]', '["config"]'))
     run("lock", error="refresh_required")
     assert run("status")["roles_changed"] == ["model:acme/mace@1"]
+    run("lock", *flags)
+    assert (
+        lock.read_bytes()
+        == DATA["golden"]
+        .replace('"selected_roles":["weights"]', '"selected_roles":["config"]')
+        .encode()
+    )
     intent.write_text(DATA["intent"])
+    run("lock", *flags)
+    assert lock.read_bytes() == DATA["golden"].encode()
     run("lock", "--refresh")
     refreshed = DATA["golden"].replace('"source_revision":null', f'"source_revision":"{REVISION}"')
     assert lock.read_bytes() == refreshed.encode()

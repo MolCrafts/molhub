@@ -111,6 +111,12 @@ def violation(text):
         ):
             return "invalid_lock"
         if {
+            "db_secret",
+            "serviceSecret",
+            "db_passwd",
+            "pre_train_script",
+            "afterFitCommand",
+            "pre_train_cmd",
             "auth_key",
             "s3_secret_key",
             "azure_storage_account_key",
@@ -141,6 +147,9 @@ def violation(text):
                 for name in (
                     "access_key=",
                     "password=",
+                    "db_secret=",
+                    "DB_SECRET :",
+                    "pre_train_script=",
                     "s3_secret_key =",
                     "token=",
                     "X-Amz-Signature=",

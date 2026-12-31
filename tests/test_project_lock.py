@@ -95,6 +95,33 @@ class TestProjectLock:
 
 
 class TestLockJson:
+    @pytest.mark.parametrize(
+        "value",
+        [
+            {"db_secret": "demo"},
+            {"pre_train_script": "run.py"},
+            {"afterFitCommand": "run"},
+            {"on_the_fly": "tool:run"},
+            'config: {"DB_SECRET": "demo"}',
+            "label=db_secret=/demo",
+            "https://example.org/?db_%70asswd=demo",
+        ],
+    )
+    def test_reserved_metadata(self, value):
+        with pytest.raises(ProjectError) as error:
+            LockJson.check(value)
+        assert error.value.code == "unsafe_lock"
+
+    def test_scientific_metadata(self):
+        LockJson.check(
+            {
+                "additional_special_token": "<atom>",
+                "mask_token": "[MASK]",
+                "on_the_fly": False,
+                "transcript": "50%Fe",
+            }
+        )
+
     def test_binary64_thresholds(self):
         assert (
             LockJson.render([1e-7, 1e-6, -0.0, 1e20, 1e21, 5e-324])
