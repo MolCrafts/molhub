@@ -198,7 +198,8 @@ export class Registry {
       if (kind !== undefined && entry.kind !== kind) return false;
       if (namespace !== undefined && entry.namespace !== namespace) return false;
       if (license !== undefined && entry.license !== license) return false;
-      if (query && !searchable(entry).includes(query)) return false;
+      if (query && !searchable(entry).some((field) => field.toLowerCase().includes(query)))
+        return false;
       if (
         target !== undefined &&
         !(
@@ -266,7 +267,7 @@ function tags(value: unknown): string[] {
   return value && typeof value === "object" ? Object.values(value).flatMap(tags) : [];
 }
 
-function searchable(entry: RegistryEntry): string {
+function searchable(entry: RegistryEntry): string[] {
   return [
     entry.coordinate,
     entry.title,
@@ -277,7 +278,5 @@ function searchable(entry: RegistryEntry): string {
     ...entry.targets.atom_level,
     ...entry.artifacts.flatMap((artifact) => [artifact.role, artifact.filename]),
     ...tags(entry.profile),
-  ]
-    .join("\n")
-    .toLowerCase();
+  ];
 }

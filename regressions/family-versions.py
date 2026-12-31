@@ -151,6 +151,9 @@ def main() -> None:
 
         for command, source in commands:
             for args in (
+                ["search", "--json", "--license"],
+                ["search", "--json", "--target"],
+                ["search", "--json", "--versions", ""],
                 ["compare", "a@2"],
                 ["compare", "a@2", "a@10", "extra"],
                 ["versions", "dataset:molcrafts/a", "extra"],

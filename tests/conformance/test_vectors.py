@@ -241,8 +241,8 @@ def test_fallback_vectors(case: dict[str, Any], tmp_path: Path) -> None:
 
 PINNED_COUNTS = {
     "authored.yaml": 31,
-    "discovery.yaml": 36,
-    "family_versions.yaml": 31,
+    "discovery.yaml": 41,
+    "family_versions.yaml": 32,
     "coordinate.yaml": 6,
     "digest.yaml": 4,
     "cache_layout.yaml": 4,

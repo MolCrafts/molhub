@@ -138,7 +138,10 @@ SDK 与两个 CLI 的本地 search 已实现以下子集（Web 另验）：
 - 默认 `versions=all`，`head` 先取每族默认 head 再筛选。结果始终按完整坐标的
   code point 升序，CLI `search --json` 输出坐标数组，空数组也是成功。
 - query 去首尾空白后按小写子串匹配，保留 DOI、license 等原字段，profile tags
-  包括所有字符串值（含嵌套声明，不含键、布尔或数字）。
+  包括所有字符串值（含嵌套声明，不含键、布尔或数字）。逐个字符串匹配，
+  保留值内部的换行，不跨字段或数组元素拼接，结果与对象键顺序无关。
+- 精确筛选时，显式空字符串 license 或 target 只匹配同样的空字符串，
+  不匹配 null 或缺失值。CLI 省略选项表示不限，提供选项但缺少参数时报错。
 - kind、namespace、license、target 区分大小写精确匹配。target 默认跨两级，
   可配 `scope=graph|atom`。所有条件取交集，source（小写 scheme，任一 locator）、
   format（声明的 artifact format）、inspectable 必须在同一 role 上精确匹配。

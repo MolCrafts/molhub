@@ -31,9 +31,13 @@ molhub-js search polymer --namespace molcrafts --versions head --offline --json
 Search returns all matching pins in coordinate order by default. Use
 `--versions head` to select each family's default head **before** filtering.
 An older match cannot replace a filtered-out head. Text uses case-insensitive
-substring matching. Exact, case-sensitive filters combine with AND. Use
+substring matching within a single string. A multiline query can match a
+multiline value but cannot cross fields or array elements. Exact, case-sensitive
+filters combine with AND. Use
 `--kind`, `--namespace`, `--license` and `--target energy`. Add `--scope graph`
-or `--scope atom` to restrict the target level.
+or `--scope atom` to restrict the target level. Passing `--license ''` or
+`--target ''` matches only an explicitly empty string. Omit the option to
+include entries without that metadata.
 
 One file role must satisfy all supplied file filters. For example,
 `--source https --format extxyz --inspectable direct` requires an HTTPS

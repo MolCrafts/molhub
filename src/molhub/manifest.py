@@ -358,18 +358,16 @@ class Manifest:
                 return [tag for item in value for tag in tags(item)]
             return []
 
-        haystack = "\n".join(
-            [
-                self.coordinate.canonical,
-                self.title,
-                self.description,
-                self.license or "",
-                self.doi or "",
-                *self.targets.graph_level,
-                *self.targets.atom_level,
-                *self.artifacts,
-                *(artifact.filename for artifact in self.artifacts.values()),
-                *tags(self.profile.to_mapping() if self.profile else None),
-            ]
-        ).lower()
-        return needle in haystack
+        fields = [
+            self.coordinate.canonical,
+            self.title,
+            self.description,
+            self.license or "",
+            self.doi or "",
+            *self.targets.graph_level,
+            *self.targets.atom_level,
+            *self.artifacts,
+            *(artifact.filename for artifact in self.artifacts.values()),
+            *tags(self.profile.to_mapping() if self.profile else None),
+        ]
+        return any(needle in field.lower() for field in fields)

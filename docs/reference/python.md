@@ -405,21 +405,23 @@ Use the registry on a `Molhub` instance for metadata-only operations.
 
 <!-- test: exec -->
 ```python
-from molhub import Molhub
+import molhub
 
-registry = Molhub().registry
+registry = molhub.Molhub().registry
 family_id = "dataset:molcrafts/polymer-tg"
 assert family_id in [group.family for group in registry.families()]
 assert "v1" in registry.versions(family_id)
 group = registry.family(family_id, head="v1")
 assert group.head_coordinate == family_id + "@v1"
-assert registry.search(query="polymer", namespace="molcrafts", versions="head")
+hits = molhub.search(query="polymer", namespace="molcrafts", versions="head", registry=registry)
+assert any(hit.coordinate.canonical == "dataset:molcrafts/polymer-tg@v7" for hit in hits)
 diff = registry.compare("polymer-tg@v1", "polymer-tg@v7")
 assert any(change.path == ["doi"] for change in diff.changes)
 ```
 
-`Registry.search` and `Molhub.search` accept the [catalog filters](../guides/finding-and-fetching.md#filtering-pinned-versions)
+`molhub.search`, `Registry.search` and `Molhub.search` accept the [catalog filters](../guides/finding-and-fetching.md#filtering-pinned-versions)
 as keyword arguments without leading dashes, plus `query` for text.
+The package verb accepts an optional `registry` and defaults to `versions="all"`.
 `Registry.compare` includes detached profile changes after artifact metadata.
 
 `family` returns an `ArtifactFamily` or `None`, and `versions` returns a tuple

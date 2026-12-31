@@ -59,7 +59,7 @@ registry:
       coordinate: dataset:lab/e@rc
       name: e
       version: rc
-      targets: {graph_level: [], atom_level: []}
+      targets: {graph_level: [], atom_level: ['']}
       artifacts:
         - {<<: *preview, format: null, media_type: Chemical/X-PDB, size: null, digest: 'md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}
     - &model
@@ -87,7 +87,7 @@ registry:
         hyperparameters: {active: true, depth: 2}
         training_datasets: [dataset:lab/d@1]
         checkpoint_roles: [archive]
-        evaluations: [{metric: mae, value: 0.5, reference: paper}]
+        evaluations: [{metric: mae, value: 0.5, reference: "Paper\nAppendix"}]
     - <<: *model
       coordinate: model:lab/m@2
       version: '2'
@@ -95,7 +95,7 @@ registry:
         <<: *base
         hyperparameters: {depth: 2, active: 1}
         inputs: [{type: tensor, name: positions}]
-        evaluations: [{reference: paper, value: 0.5, metric: mae}]
+        evaluations: [{reference: "Paper\nAppendix", value: 0.5, metric: mae}]
     - <<: *model
       coordinate: model:lab/m@3
       version: '3'
@@ -217,7 +217,7 @@ cases:
       right: model:lab/m@3
       changes:
         - {path: [profile, checkpoint_roles], operation: changed, before: [archive], after: [preview]}
-        - {path: [profile, evaluations], operation: changed, before: [{metric: mae, value: 0.5, reference: paper}], after: [{metric: accuracy, value: 0.9, reference: article}]}
+        - {path: [profile, evaluations], operation: changed, before: [{metric: mae, value: 0.5, reference: "Paper\nAppendix"}], after: [{metric: accuracy, value: 0.9, reference: article}]}
         - {path: [profile, framework], operation: changed, before: Torch, after: JAX}
         - {path: [profile, hyperparameters, active], operation: changed, before: true, after: 'true'}
         - {path: [profile, hyperparameters, depth], operation: removed, before: 2, after: null}
@@ -261,6 +261,26 @@ cases:
     action: search
     filters: {query: torch}
     expect: [model:lab/m@1, model:lab/m@2]
+  - name: separate declaration fields
+    action: search
+    filters: {query: "positions\ntensor"}
+    expect: []
+  - name: multiline declaration value
+    action: search
+    filters: {query: "PER\napp"}
+    expect: [model:lab/m@1, model:lab/m@2]
+  - name: separate array elements
+    action: search
+    filters: {query: "train\ntest"}
+    expect: []
+  - name: separate core fields
+    action: search
+    filters: {query: "dataset:lab/d@1\nSimulation"}
+    expect: []
+  - name: empty target
+    action: search
+    filters: {target: '', scope: atom}
+    expect: [dataset:lab/e@rc]
   - name: nested tag
     action: search
     filters: {query: logits}

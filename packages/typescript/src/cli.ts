@@ -301,15 +301,26 @@ function parseArguments(input: readonly string[]): Arguments {
       continue;
     }
     const next = argv[index + 1];
-    if (next === undefined || next.startsWith("--") || (next === "" && token !== "--role"))
-      throw new Error(`${token} requires a value.`);
+    if (next === undefined || next.startsWith("--")) throw new Error(`${token} requires a value.`);
     index += 1;
+    const key = token.slice(2);
+    if (
+      command === "search" &&
+      (key === "namespace" ||
+        key === "license" ||
+        key === "format" ||
+        key === "target" ||
+        key === "source")
+    ) {
+      filters[key] = next;
+      continue;
+    }
+    if (next === "" && token !== "--role") throw new Error(`${token} requires a value.`);
     if (token === "--revision" && action === "update") revision = next;
     else if (token === "--home") home = next;
     else if (token === "--registry") registry = next;
     else if (token === "--role" && command === "add") roles.push(next);
     else if (command === "search") {
-      const key = token.slice(2);
       if (key === "kind") {
         if (next !== "dataset" && next !== "model" && next !== "plugin")
           throw new Error(`Unknown artifact kind ${JSON.stringify(next)}.`);
@@ -321,14 +332,6 @@ function parseArguments(input: readonly string[]): Arguments {
         (next === "direct" || next === "derived" || next === "unsupported")
       )
         filters.inspectable = next;
-      else if (
-        key === "namespace" ||
-        key === "license" ||
-        key === "format" ||
-        key === "target" ||
-        key === "source"
-      )
-        filters[key] = next;
       else throw new Error(`Invalid search option ${token} ${next}.`);
     } else if (token === "--into" && command === "fetch") into = next;
     else throw new Error(`Unknown option ${token} for ${command}.`);
