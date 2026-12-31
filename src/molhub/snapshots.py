@@ -77,7 +77,7 @@ class Snapshots:
         if meta and meta.alias == url:
             reply = self.http.read(url, 128, etag=meta.alias_etag, modified=meta.alias_modified)
             if reply.body is None:
-                return meta.revision, Resource(None, meta.alias_etag, meta.alias_modified)
+                return meta.revision, reply
         else:
             reply = self.http.read(url, 128)
         return reply.commit(), reply

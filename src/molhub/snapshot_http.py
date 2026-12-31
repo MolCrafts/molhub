@@ -128,7 +128,11 @@ class SnapshotHTTP:
                         headers = {"Accept-Encoding": "identity"}
                         continue
                     if response.status_code == 304 and hop == 0 and (etag or modified):
-                        return Resource(None)
+                        return Resource(
+                            None,
+                            response.headers.get("ETag", etag),
+                            response.headers.get("Last-Modified", modified),
+                        )
                     if response.status_code != 200:
                         raise SnapshotError("registry_http_error", f"HTTP {response.status_code}")
                     if (

@@ -110,7 +110,11 @@ export class SnapshotHTTP {
             continue;
           }
           if (i === 0 && response.status === 304 && (etag || modified))
-            return { body: null, etag, modified };
+            return {
+              body: null,
+              etag: response.headers.get("etag") ?? etag,
+              modified: response.headers.get("last-modified") ?? modified,
+            };
           const location = response.headers.get("location");
           if ([301, 302, 303, 307, 308].includes(response.status) && location) {
             i++;

@@ -51,6 +51,8 @@ class Origin(BaseHTTPRequestHandler):
                 etag = None
             if (etag and validator == etag) or (self.modified and since == self.modified):
                 self.send_response(PIN["conditional"]["status"])
+                if self.fault == "rotate304":
+                    self.send_header("ETag", '"renewed"')
                 self.end_headers()
                 return
             data = (self.revision + "\n").encode()
@@ -374,6 +376,11 @@ for(const hub of [new Molhub({registry}),new Browser({registry}),new Molhub()]){
             assert checked["current_revision"] == B and checked["update_available"] is False
             assert Origin.validators[-1] == (tag, modified)
             assert len(Origin.requests) == count + 2
+        Origin.fault = "rotate304"
+        assert json.loads(run(writer, "registry", "update", **isolated)) == pinned
+        Origin.fault = ""
+        run(reader, "registry", "status", "--check", **isolated)
+        assert Origin.validators[-1] == ('"renewed"', None)
         other = origin.replace("127.0.0.1", "localhost")
         run(reader, "registry", "status", "--check", MOLHUB_REGISTRY_ORIGIN=other, **isolated)
         assert Origin.validators[-1] == (None, None)

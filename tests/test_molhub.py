@@ -91,12 +91,17 @@ class TestFetchDelegatesVerification:
         from unittest.mock import Mock
 
         fetcher = Mock(spec=Fetcher)
+        fetcher.blobs.root = tmp_path
         fetcher.fetch.return_value = tmp_path / "main"
         hub = Molhub(registry_dir, fetcher=fetcher)
         hub.fetch("qm9@v2", roles=["main"])
         artifact = hub.resolve("qm9@v2").artifact("main")
         fetcher.fetch.assert_called_once_with(
-            artifact.locators, "dataset/molcrafts/qm9@v2/main", digest=artifact.digest, size=19
+            artifact.locators,
+            "dataset/molcrafts/qm9@v2/main",
+            digest=artifact.digest,
+            size=19,
+            offline=False,
         )
 
     def test_wrong_bytes_are_rejected(self, registry_dir, tmp_path):

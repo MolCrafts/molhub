@@ -3,7 +3,7 @@ import type { ValidateFunction } from "ajv";
 import { Coordinate } from "./coordinate.js";
 import type { ArtifactKind } from "./coordinate.js";
 import { Digest } from "./digest.js";
-import { SnapshotError, UnknownArtifact } from "./errors.js";
+import { InvalidManifest, SnapshotError, UnknownArtifact } from "./errors.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
 import { ManifestValidator } from "./manifest.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
@@ -15,15 +15,18 @@ export interface SearchQuery {
 
 const VALIDATE_REGISTRY = validateRegistryDocument as ValidateFunction;
 
+class InvalidRegistry extends InvalidManifest {
+  readonly code = "invalid_registry";
+}
+
 export class Registry {
   readonly entries: readonly RegistryEntry[];
   readonly #byCoordinate: ReadonlyMap<string, RegistryEntry>;
 
   constructor(document: MolhubRegistry) {
     if (!VALIDATE_REGISTRY(document))
-      throw new SnapshotError(
-        "invalid_registry",
-        "Registry does not match spec/registry.schema.yaml.",
+      throw new InvalidRegistry(
+        "invalid_registry: Registry does not match spec/registry.schema.yaml.",
       );
     Registry.checkCoordinates(document.entries);
     this.entries = document.entries;
