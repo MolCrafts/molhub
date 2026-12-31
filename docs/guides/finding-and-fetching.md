@@ -177,3 +177,9 @@ of strings. Arrays may span lines and have a trailing comma. Basic strings suppo
 `\b`, `\t`, `\n`, `\f`, `\r`, `\"`, `\\`, `\uHHHH` and `\UHHHHHHHH`.
 Edits rewrite the file with explicit roles sorted by Unicode scalar value,
 sorted coordinates and LF endings. Comments and custom formatting are lost.
+
+When an edit needs registry metadata, both CLIs report `project_io_error`
+for malformed declarations, such as a repeated coordinate, duplicate role,
+non-string role or non-integer size. Leave unavailable size or digest fields
+out of authored YAML and use `null` for them in registry snapshots. The
+original project file stays unchanged if validation fails.

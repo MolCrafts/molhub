@@ -45,3 +45,23 @@ class TestProjectManifest:
     def test_reject_invalid_registry_role(self):
         with pytest.raises(ProjectError, match="invalid_project"):
             ProjectManifest().add("qm9@v2").resolve(lambda _: [""])
+
+    @pytest.mark.parametrize(
+        "declared", ["main", 2, False, [], [2], [[]], ["main", "main"], ["\ud800"]]
+    )
+    def test_invalid_lookup_result(self, declared):
+        with pytest.raises(ProjectError) as caught:
+            ProjectManifest().add("qm9@v2").resolve(lambda _: declared)
+        assert caught.value.code == "invalid_project"
+
+    def test_role_views_and_generators_round_trip(self):
+        names = {"main": 1, "exclude": 2}
+        resolved = ProjectManifest().add("qm9@v2").resolve(lambda _: names.keys())
+        assert resolved.entries == [
+            {"coordinate": "dataset:molcrafts/qm9@v2", "roles": ["exclude", "main"]}
+        ]
+        assert ProjectManifest.parse(resolved.to_toml()).resolve(lambda _: iter(names)) == resolved
+
+    def test_invalid_edit_role(self):
+        with pytest.raises(ProjectError, match="invalid_project"):
+            ProjectManifest().add("qm9@v2", ["\ud800"])

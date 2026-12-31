@@ -45,17 +45,33 @@ function requireText(file: string): string {
   return fs.readFileSync(file, "utf8");
 }
 
-const registered = new Map<string, number>();
+// Independent pins catch accidental deletions even when both readers see the same file.
+const expectedCounts: Record<string, number> = {
+  "coordinate.yaml": 6,
+  "digest.yaml": 4,
+  "cache_layout.yaml": 3,
+  "manifest.yaml": 3,
+  "registry.yaml": 3,
+  "fallback.yaml": 5,
+  "project_intent.yaml": 39,
+};
+const registered = new Map<string, string[]>();
 
-function cases(name: string): VectorCase[] {
-  const rows = vector(name).cases;
-  registered.set(name, rows.length);
-  return rows;
+function cases(name: string) {
+  return (vector(name).cases as VectorCase[]).map((row) => ({
+    row,
+    register(check: () => void | Promise<void>) {
+      it(row.name, check);
+      const names = registered.get(name) ?? [];
+      names.push(row.name);
+      registered.set(name, names);
+    },
+  }));
 }
 
 describe("coordinate conformance", () => {
-  for (const testCase of cases("coordinate.yaml")) {
-    it(testCase.name, () => {
+  for (const { row: testCase, register } of cases("coordinate.yaml")) {
+    register(() => {
       const expected = testCase.expect;
       if (expected.error) {
         expect(expected.error).toBe("invalid_coordinate");
@@ -77,8 +93,8 @@ describe("coordinate conformance", () => {
 });
 
 describe("digest conformance", () => {
-  for (const testCase of cases("digest.yaml")) {
-    it(testCase.name, async () => {
+  for (const { row: testCase, register } of cases("digest.yaml")) {
+    register(async () => {
       const expected = testCase.expect;
       if (expected.error) {
         expect(expected.error).toBe("invalid_digest");
@@ -95,8 +111,8 @@ describe("digest conformance", () => {
 });
 
 describe("cache-layout conformance", () => {
-  for (const testCase of cases("cache_layout.yaml")) {
-    it(testCase.name, async () => {
+  for (const { row: testCase, register } of cases("cache_layout.yaml")) {
+    register(async () => {
       const root = await temporaryDirectory();
       const relative = path
         .relative(root, new FileStore(root).pathFor(testCase.key))
@@ -109,8 +125,8 @@ describe("cache-layout conformance", () => {
 
 describe("manifest conformance", () => {
   const validator = new ManifestValidator();
-  for (const testCase of cases("manifest.yaml")) {
-    it(testCase.name, () => {
+  for (const { row: testCase, register } of cases("manifest.yaml")) {
+    register(() => {
       const result = validator.validate(testCase.document);
       if (testCase.expect.valid) {
         expect(result.ok).toBe(true);
@@ -129,8 +145,8 @@ describe("manifest conformance", () => {
 describe("registry conformance", () => {
   const document = vector("registry.yaml");
   const registry = new Registry(document.registry as MolhubRegistry);
-  for (const testCase of cases("registry.yaml")) {
-    it(testCase.name, () => {
+  for (const { row: testCase, register } of cases("registry.yaml")) {
+    register(() => {
       if (testCase.action === "resolve") {
         expect(registry.resolve(testCase.coordinate).coordinate).toBe(testCase.expect.coordinate);
         return;
@@ -142,8 +158,8 @@ describe("registry conformance", () => {
 });
 
 describe("fallback conformance", () => {
-  for (const testCase of cases("fallback.yaml")) {
-    it(testCase.name, async () => {
+  for (const { row: testCase, register } of cases("fallback.yaml")) {
+    register(async () => {
       const root = await temporaryDirectory();
       const store = new FileStore(root);
       const key = "dataset/molcrafts/example@v1/main";
@@ -188,7 +204,13 @@ describe("fallback conformance", () => {
 it("collects every language-neutral vector case", async () => {
   const names = (await readdir(vectorRoot)).filter((name) => name.endsWith(".yaml"));
   expect([...registered.keys()].sort()).toEqual(names.sort());
-  for (const name of names) expect(registered.get(name)).toBe(vector(name).cases.length);
+  expect(Object.keys(expectedCounts).sort()).toEqual(names);
+  for (const name of names) {
+    const identities = (vector(name).cases as VectorCase[]).map((row) => row.name);
+    expect(new Set(identities).size).toBe(expectedCounts[name]);
+    expect(identities).toHaveLength(expectedCounts[name] as number);
+    expect(registered.get(name)).toEqual(identities);
+  }
 });
 
 it("the runner rejects an intentionally wrong expectation", () => {
@@ -224,8 +246,8 @@ describe("project intent", () => {
   it("checks decoded intent against the schema", () => {
     for (const row of schema_cases) expect(validate(row.document)).toBe(row.valid);
   });
-  for (const row of cases("project_intent.yaml")) {
-    it(row.name, async () => {
+  for (const { row, register } of cases("project_intent.yaml")) {
+    register(async () => {
       let resolved: ProjectManifest;
       try {
         let project = ProjectManifest.parse(row.input);

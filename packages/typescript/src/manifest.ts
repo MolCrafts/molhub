@@ -55,8 +55,29 @@ export class ManifestValidator {
       });
     }
 
-    const roles = new Set<string>();
+    issues.push(...ManifestValidator.roleIssues(document.artifacts));
     for (const [artifactIndex, artifact] of document.artifacts.entries()) {
+      for (const [locatorIndex, text] of artifact.locators.entries()) {
+        issues.push(
+          ...this.locatorIssues(text, `/artifacts/${artifactIndex}/locators/${locatorIndex}`),
+        );
+      }
+    }
+    return issues.length === 0 ? { ok: true, value: document, issues: [] } : { ok: false, issues };
+  }
+
+  /** Check role identity before indexing either authored or snapshot artifacts. */
+  static roleIssues(artifacts: readonly { readonly role: string }[]): ManifestIssue[] {
+    const issues: ManifestIssue[] = [];
+    const roles = new Set<string>();
+    for (const [artifactIndex, artifact] of artifacts.entries()) {
+      if (/\p{Cs}/u.test(artifact.role)) {
+        issues.push({
+          code: "schema",
+          path: `/artifacts/${artifactIndex}/role`,
+          message: "Expected a Unicode role name.",
+        });
+      }
       if (roles.has(artifact.role)) {
         issues.push({
           code: "duplicate_role",
@@ -65,13 +86,8 @@ export class ManifestValidator {
         });
       }
       roles.add(artifact.role);
-      for (const [locatorIndex, text] of artifact.locators.entries()) {
-        issues.push(
-          ...this.locatorIssues(text, `/artifacts/${artifactIndex}/locators/${locatorIndex}`),
-        );
-      }
     }
-    return issues.length === 0 ? { ok: true, value: document, issues: [] } : { ok: false, issues };
+    return issues;
   }
 
   private locatorIssues(text: string, path: string): ManifestIssue[] {

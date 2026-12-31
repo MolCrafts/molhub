@@ -33,3 +33,7 @@ once. Read `const original = await file.read()` and `ProjectManifest.parse(origi
 A lookup can return a promise. Map `(await hub.resolve(pin)).artifacts` to role
 names and return `undefined` for `UnknownArtifact` to get a stable `ProjectError.code`.
 See [project intent](../guides/finding-and-fetching.md#project-intent).
+
+Return a nonempty array of distinct, nonempty Unicode strings from the role
+lookup. Malformed results raise `invalid_project`. Only `undefined` means
+`unknown_artifact`.

@@ -81,6 +81,16 @@ class TestArtifactCrossCheck:
         entry = {"role": "main", "filename": "qm9.tar.bz2", "locators": ["fake://main"]}
         return Artifact.from_mapping({**entry, **extra}, where="manifest")
 
+    @pytest.mark.parametrize("role", [2, True, ["main"], "\ud800"])
+    def test_invalid_role(self, role):
+        with pytest.raises(InvalidManifest, match="role"):
+            self._artifact(role=role, size=1)
+
+    @pytest.mark.parametrize("size", ["6 KB", "6", True, 1.5, None])
+    def test_invalid_size(self, size):
+        with pytest.raises(InvalidManifest, match="size"):
+            self._artifact(size=size, digest=f"md5:{MAIN_MD5}")
+
     def test_a_digest_alone_is_enough(self):
         artifact = self._artifact(digest=f"md5:{MAIN_MD5}")
         assert artifact.digest.hexdigest == MAIN_MD5

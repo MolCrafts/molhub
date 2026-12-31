@@ -17,7 +17,7 @@ QM9 = EMPTY + (
 MODEL = b'\n[[artifacts]]\ncoordinate = "model:example/mace@1.0"\nroles = ["weights"]\n'
 
 
-def registry(root: Path, *, extra: bool = False) -> None:
+def registry(root: Path, *, extra: bool = False, defect: str = "") -> None:
     entries = []
     for kind, namespace, name, version, roles in (
         ("dataset", "molcrafts", "qm9", "v2", ["exclude", "main"] + (["new"] if extra else [])),
@@ -45,13 +45,25 @@ def registry(root: Path, *, extra: bool = False) -> None:
                 for role in roles
             ],
         }
+        if name == "qm9":
+            first = entry["artifacts"][0]
+            if defect == "role":
+                first["role"] = 2
+            elif defect == "size":
+                first["size"] = "6 KB"
+            elif defect == "roles":
+                entry["artifacts"].insert(1, dict(first, filename="other"))
         file = root / "registry" / kind / namespace / name / f"{version}.yaml"
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(yaml.safe_dump(entry))
+        if defect == "pins" and name == "qm9":
+            file.with_name("duplicate.yaml").write_bytes(file.read_bytes())
         entry["coordinate"] = f"{kind}:{namespace}/{name}@{version}"
         for artifact in entry["artifacts"]:
             artifact["digest"] = None
         entries.append(entry)
+        if defect == "pins" and name == "qm9":
+            entries.append(entry)
     (root / "snapshot.json").write_text(json.dumps({"entries": entries}))
 
 
@@ -75,6 +87,7 @@ def workflow(root: Path, command: list[str], source: str) -> None:
         result = subprocess.run(
             [*command, *args, *flags], cwd=project, env=env, capture_output=True
         )
+        assert b"Traceback" not in result.stderr, result
         if error:
             assert result.returncode and result.stderr.startswith(error.encode()), result
             assert (doc.read_bytes() if doc.exists() else None) == before
@@ -114,6 +127,10 @@ def workflow(root: Path, command: list[str], source: str) -> None:
     assert doc.read_bytes() == EMPTY
     doc.write_bytes(b"\xff")
     run("add", "qm9@v2", error="invalid_project")
+    doc.write_bytes(EMPTY)
+    for defect in ("role", "size", "roles", "pins"):
+        registry(root, defect=defect)
+        run("add", "qm9@v2", error="project_io_error")
     print(command[0], "project workflow passed")
 
 

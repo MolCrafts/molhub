@@ -27,3 +27,9 @@ Project intent uses `invalid_project` for syntax and shape, then
 `unknown_artifact` or `unknown_role`. Filesystem errors use `project_exists`,
 `project_missing` and `project_io_error`. Compare normalized entries and
 canonical TOML bytes, including the final LF.
+
+An invalid role collection returned by an SDK lookup is `invalid_project`.
+Only the missing-pin sentinel (`None` in Python, `undefined` in Node) gives
+`unknown_artifact`. Malformed registry files fail at CLI ingestion with
+`project_io_error` before resolution. Keep the per-file counts in
+`packages/typescript/test/conformance.test.ts` in sync with intentional changes.

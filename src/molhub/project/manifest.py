@@ -47,7 +47,10 @@ class _Selection:
         if roles is not None and (
             not isinstance(roles, (list, tuple))
             or not roles
-            or any(not isinstance(role, str) or not role for role in roles)
+            or any(
+                not isinstance(role, str) or not role or re.search(r"[\ud800-\udfff]", role)
+                for role in roles
+            )
         ):
             raise ProjectError("invalid_project", "Expected a nonempty array of role names.")
 
@@ -79,6 +82,8 @@ class ProjectManifest:
     def parse(cls, text: str) -> "ProjectManifest":
         """Parse the shared TOML subset without consulting a registry."""
         text = text.replace("\r\n", "\n")
+        if "\r" in text:
+            raise ProjectError("invalid_project", "Expected LF or CRLF line endings.")
         masked = _TOKEN.sub(lambda m: "" if m[0].startswith("#") else "S", text)
         # Adjacent string tokens can hide TOML triple quotes.
         if "SS" in masked or any(
@@ -131,11 +136,13 @@ class ProjectManifest:
             declared = lookup(item.coordinate)
             if declared is None:
                 raise ProjectError("unknown_artifact", item.coordinate)
-            available = frozenset(declared)
-            if not available or any(
-                not role or re.search(r"[\ud800-\udfff]", role) for role in available
-            ):
-                raise ProjectError("invalid_project", "Invalid registry role.")
+            if isinstance(declared, str) or not isinstance(declared, Iterable):
+                raise ProjectError("invalid_project", "Expected an iterable of role names.")
+            names = tuple(declared)
+            _Selection.check_shape(names)
+            available = frozenset(names)
+            if len(available) != len(names):
+                raise ProjectError("invalid_project", "Duplicate registry role.")
             if not item.roles <= available:
                 raise ProjectError("unknown_role", item.coordinate)
             roles = available if item.expand else item.roles

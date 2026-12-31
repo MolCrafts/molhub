@@ -59,13 +59,18 @@ export class ProjectManifest {
     return new ProjectManifest(items, false);
   }
 
+  private static checkRoles(roles: readonly string[]): void {
+    if (!Array.isArray(roles) || !roles.length)
+      throw new ProjectError("invalid_project", "Expected a nonempty array of role names.");
+    for (const role of roles) {
+      if (typeof role !== "string" || !role || /\p{Cs}/u.test(role))
+        throw new ProjectError("invalid_project", "Invalid role name.");
+    }
+  }
+
   /** Union distinct roles. Omitting roles requests all currently declared roles. */
   add(coordinate: string, roles?: readonly string[]): ProjectManifest {
-    if (
-      roles !== undefined &&
-      (!Array.isArray(roles) || !roles.length || roles.some((r) => typeof r !== "string" || !r))
-    )
-      throw new ProjectError("invalid_project", "Expected a nonempty array of role names.");
+    if (roles !== undefined) ProjectManifest.checkRoles(roles);
     const pin = ProjectManifest.pin(coordinate);
     const next = ProjectManifest.selection(pin, roles);
     const items = new Map(this.items);
@@ -94,10 +99,11 @@ export class ProjectManifest {
       const item = this.items.get(pin);
       if (!item) throw new ProjectError("entry_missing", pin);
       const declared = await lookup(pin);
-      if (!declared) throw new ProjectError("unknown_artifact", pin);
+      if (declared === undefined) throw new ProjectError("unknown_artifact", pin);
+      ProjectManifest.checkRoles(declared);
       const available = new Set(declared);
-      if (!available.size || declared.some((role) => !role || /\p{Cs}/u.test(role)))
-        throw new ProjectError("invalid_project", "Invalid registry role.");
+      if (available.size !== declared.length)
+        throw new ProjectError("invalid_project", "Duplicate registry role.");
       if ([...item.roles].some((role) => !available.has(role)))
         throw new ProjectError("unknown_role", pin);
       items.set(pin, { roles: item.expand ? available : item.roles, expand: false });

@@ -23,3 +23,38 @@ it("rejects an empty registry role before writing", async () => {
       .resolve(() => [""]),
   ).rejects.toThrow("invalid_project");
 });
+
+for (const declared of [
+  "main",
+  2,
+  false,
+  null,
+  [],
+  [2],
+  [[]],
+  ["main", "main"],
+  ["\ud800"],
+  Array(1),
+]) {
+  it(`rejects malformed lookup metadata ${JSON.stringify(declared)}`, async () => {
+    const draft = ProjectManifest.empty().add("qm9@v2");
+    await expect(draft.resolve(() => declared as unknown as string[])).rejects.toMatchObject({
+      code: "invalid_project",
+    });
+  });
+}
+
+it("round-trips explicit selections from async metadata", async () => {
+  const lookup = async () => ["main", "exclude"];
+  const resolved = await ProjectManifest.empty().add("qm9@v2").resolve(lookup);
+  expect(resolved.entries).toEqual([
+    { coordinate: "dataset:molcrafts/qm9@v2", roles: ["exclude", "main"] },
+  ]);
+  expect((await ProjectManifest.parse(resolved.toToml()).resolve(lookup)).entries).toEqual(
+    resolved.entries,
+  );
+});
+
+it("rejects an unpaired surrogate in edit arguments", () => {
+  expect(() => ProjectManifest.empty().add("qm9@v2", ["\ud800"])).toThrow("invalid_project");
+});

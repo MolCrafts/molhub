@@ -108,7 +108,9 @@ class Artifact:
         Raises:
             InvalidManifest: If a required field is missing or malformed.
         """
-        role = str(_require(data, "role", where))
+        role = _require(data, "role", where)
+        if not isinstance(role, str) or re.search(r"[\ud800-\udfff]", role):
+            raise InvalidManifest(f"{where} expects 'role' to be a Unicode string.")
         scope = f"{where} artifact {role!r}"
 
         raw_digest = data.get("digest")
@@ -124,8 +126,9 @@ class Artifact:
             raise InvalidManifest(f"{scope} lists no locators.")
         locators = tuple(Locator.parse(str(entry)) for entry in raw_locators)
 
-        raw_size = data.get("size")
-        size = int(raw_size) if raw_size is not None else None
+        size = data.get("size")
+        if "size" in data and (isinstance(size, bool) or not isinstance(size, int)):
+            raise InvalidManifest(f"{scope} expects 'size' to be a positive integer.")
         if size is not None and size <= 0:
             raise InvalidManifest(
                 f"{scope} declares size {size}, but zero is not a smaller artifact — "

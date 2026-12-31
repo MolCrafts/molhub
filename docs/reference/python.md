@@ -318,3 +318,7 @@ Use `init()` once, then `original = file.read()` and `ProjectManifest.parse(orig
 `file.write(intent, original)`. A lookup returning `None` signals an unknown
 artifact. For stable `ProjectError.code` values, translate `UnknownArtifact` to
 `None` in the lookup. See [project intent](../guides/finding-and-fetching.md#project-intent).
+
+A role lookup must return a nonempty iterable of distinct, nonempty Unicode
+strings, such as `dict_keys`. A bare string or malformed collection raises
+`invalid_project`. Only `None` means `unknown_artifact`.
