@@ -49,9 +49,9 @@ one spelling of one fact.
 from __future__ import annotations
 
 import json
-import sys
 import os
 import shutil
+import sys
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import NamedTemporaryFile

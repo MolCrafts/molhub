@@ -127,9 +127,7 @@ async function execute(args: Arguments) {
     else throw new Error(USAGE);
     process.stdout.write(`${JSON.stringify(status)}\n`);
   } else if (args.command === "lock") {
-    const result = await new ProjectLocker().lock(hub.snapshots, {
-      refresh: args.refresh,
-    });
+    const result = await new ProjectLocker().lock(hub.snapshots, { refresh: args.refresh });
     if (args.json) process.stdout.write(result.toJson());
   } else if (args.command === "status") {
     console.log(JSON.stringify(await new ProjectLocker().status(hub.snapshots, store)));
