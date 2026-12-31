@@ -97,7 +97,14 @@ def test_registry_vectors(case: dict[str, Any]) -> None:
     source = _document("registry.yaml")
     manifests = {
         entry["coordinate"]: Manifest.from_mapping(
-            {key: value for key, value in entry.items() if key != "coordinate"}
+            {
+                **{key: value for key, value in entry.items() if key != "coordinate"},
+                # Snapshot fields are nullable. Authored manifests omit missing metadata.
+                "artifacts": [
+                    {key: value for key, value in artifact.items() if value is not None}
+                    for artifact in entry["artifacts"]
+                ],
+            }
         )
         for entry in source["registry"]["entries"]
     }
@@ -115,14 +122,16 @@ class _VectorSource:
 
     def __init__(self, responses: dict[str, dict[str, Any]]) -> None:
         self.responses = responses
-        self.calls: list[str] = []
+        self.resolutions: list[str] = []
+        self.transfers: list[str] = []
 
     def resolve(self, locator: Locator) -> list[RemoteFile]:
+        self.resolutions.append(str(locator))
         size = self.responses[str(locator)].get("remote_size")
         return [RemoteFile(url=str(locator), filename=locator.path, size=size)]
 
     def fetch(self, remote: RemoteFile, dest: Path) -> Path:
-        self.calls.append(remote.url)
+        self.transfers.append(remote.url)
         response = self.responses[remote.url]
         if response["status"] != 200:
             raise BadStatus(f"{remote.url} returned HTTP {response['status']}.")
@@ -156,8 +165,10 @@ def test_fallback_vectors(case: dict[str, Any], tmp_path: Path) -> None:
         assert result.relative_to(tmp_path).as_posix() == "files/dataset/molcrafts/example@v1/main"
         assert result.read_bytes() == expected["body_utf8"].encode()
 
-    assert len(source.calls) == expected["network_calls"]
-    assert source.calls == case["locators"][: len(source.calls)]
+    attempted = case["locators"][: expected["network_calls"]]
+    assert source.resolutions == expected.get("resolutions", attempted)
+    assert len(source.transfers) == expected["network_calls"]
+    assert source.transfers == expected.get("transfers", attempted)
     assert not list((tmp_path / "tmp").rglob("*.part"))
     files = [path for path in (tmp_path / "files").rglob("*") if path.is_file()]
     assert len(files) == expected["files_written"]

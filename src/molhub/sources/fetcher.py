@@ -13,8 +13,9 @@ from pathlib import Path
 from molhub.sources.blobs import BlobStore
 from molhub.sources.digest import Digest
 from molhub.sources.drivers import Drivers
-from molhub.sources.errors import AllLocatorsFailed, DigestMismatch, SourceError
+from molhub.sources.errors import AllLocatorsFailed, DigestMismatch, InvalidDigest, SourceError
 from molhub.sources.locator import Locator
+from molhub.sources.remote import RemoteFile
 
 __all__ = ["Fetcher"]
 
@@ -71,21 +72,26 @@ class Fetcher:
             Path to the cached file.
 
         Raises:
+            SourceError: If a supplied size or digest is malformed.
             AllLocatorsFailed: If no locator produced a usable file. The
                 message carries every locator with its own reason.
         """
+        if size is not None:
+            RemoteFile.require_size(size)
+        if digest is not None and not isinstance(digest, (Digest, str)):
+            raise InvalidDigest("Expected a digest or an algorithm:hex string.")
+        expected = Digest.parse(digest) if isinstance(digest, str) else digest
         cached = self._blobs.path_for(key)
         if self._blobs.has(key):
             return cached
 
-        expected = Digest.parse(digest) if isinstance(digest, str) else digest
         reasons: list[tuple[str, BaseException]] = []
         for candidate in locators:
-            locator = Locator.coerce(candidate)
             try:
+                locator = Locator.coerce(candidate)
                 return self._fetch_one(locator, key, expected, size)
             except (SourceError, OSError) as error:
-                reasons.append((str(locator), error))
+                reasons.append((str(candidate), error))
         raise AllLocatorsFailed(reasons)
 
     def _fetch_one(
@@ -97,10 +103,12 @@ class Fetcher:
         if not remotes:
             raise SourceError(f"{locator} resolved to no files.")
 
+        remote = remotes[0]
+        if remote.size is not None:
+            RemoteFile.require_size(remote.size)
         partial = self._blobs.temp_path(key)
         partial.parent.mkdir(parents=True, exist_ok=True)
         try:
-            remote = remotes[0]
             driver.fetch(remote, partial)
             received = partial.stat().st_size
             if received == 0:

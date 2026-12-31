@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from molhub.sources.errors import SourceError
+
 __all__ = ["RemoteFile"]
 
 
@@ -25,3 +27,10 @@ class RemoteFile:
     filename: str
     size: int | None = None
     upstream_digest: str | None = None
+
+    @staticmethod
+    def require_size(value: object) -> int:
+        """Return a declared byte count without coercing malformed evidence."""
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise SourceError("Published size must be a positive integer.")
+        return value

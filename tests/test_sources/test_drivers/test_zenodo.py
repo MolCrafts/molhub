@@ -47,6 +47,19 @@ def api(monkeypatch):
 
 
 class TestZenodoResolve:
+    @pytest.mark.parametrize("size", ["50", True, 1.5, None, 0, -1])
+    def test_rejects_malformed_size(self, api, size):
+        api({"files": [{**_RECORD["files"][0], "size": size}]})
+        with pytest.raises(SourceError, match="positive integer"):
+            ZenodoSource().resolve(Locator.parse("zenodo://14980914/data.csv"))
+
+    def test_missing_size_is_optional(self, api):
+        entry = dict(_RECORD["files"][0])
+        del entry["size"]
+        api({"files": [entry]})
+        remote = ZenodoSource().resolve(Locator.parse("zenodo://14980914/data.csv"))[0]
+        assert remote.size is None
+
     def test_bare_record_returns_every_file(self, api):
         api(_RECORD)
         remotes = ZenodoSource().resolve(Locator.parse("zenodo://14980914"))

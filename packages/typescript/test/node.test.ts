@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, rs } from "@rstest/core";
 
-import { Fetcher, FileStore, Molhub } from "../src/node.js";
+import { Fetcher, FileStore, InvalidDigest, Molhub } from "../src/node.js";
 import { REGISTRY } from "./fixtures.js";
 
 const temporaryDirectories: string[] = [];
@@ -17,6 +17,28 @@ afterEach(async () => {
 });
 
 describe("node Molhub", () => {
+  it("rejects malformed caller evidence before fetching or reusing a file", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "molhub-js-"));
+    temporaryDirectories.push(root);
+    const request = rs.fn(async () => new Response("x"));
+    const fetcher = new Fetcher({ store: new FileStore(root), fetch: request });
+    const urls = ["https://example.test/data"];
+    for (const size of [true, "1", 1.5, 0, -1]) {
+      await expect(fetcher.fetch(urls, "data", null, size as number)).rejects.toThrow(
+        "positive integer",
+      );
+    }
+    for (const digest of ["", "md5:bad", false]) {
+      await expect(fetcher.fetch(urls, "data", digest as string)).rejects.toThrow(InvalidDigest);
+    }
+    expect(request).not.toHaveBeenCalled();
+    expect(await readdir(root)).toEqual([]);
+    await fetcher.fetch(urls, "data", null, 1);
+    await expect(fetcher.fetch(urls, "data", "", 1)).rejects.toThrow(InvalidDigest);
+    await expect(fetcher.fetch(urls, "data", null, 0)).rejects.toThrow("positive integer");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it("streams a file into the Python-compatible cache and reuses it", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "molhub-js-"));
     temporaryDirectories.push(root);

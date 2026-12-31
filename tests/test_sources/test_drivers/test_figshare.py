@@ -92,6 +92,19 @@ def publish_source() -> FigshareSource:
 
 
 class TestFigshareSource:
+    @pytest.mark.parametrize("size", ["50", True, 1.5, None, 0, -1])
+    def test_rejects_malformed_size(self, api, size):
+        api({"files": [{**_FILES[0], "size": size}]})
+        with pytest.raises(SourceError, match="positive integer"):
+            FigshareSource().resolve(Locator.parse("figshare://978904/v1/qm9.tar.bz2"))
+
+    def test_missing_size_is_optional(self, api):
+        entry = dict(_FILES[0])
+        del entry["size"]
+        api({"files": [entry]})
+        remote = FigshareSource().resolve(Locator.parse("figshare://978904/v1/qm9.tar.bz2"))[0]
+        assert remote.size is None
+
     def test_bare_article_returns_every_file(self, api):
         api(_FILES)
         remotes = FigshareSource().resolve(Locator.parse("figshare://978904"))

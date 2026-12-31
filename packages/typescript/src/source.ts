@@ -127,7 +127,7 @@ export class ZenodoSource extends JsonApiSource {
     const remotes = files.map((entry) => ({
       url: stringValue(objectValue(objectValue(entry, "links"), "self")),
       filename: stringValue(objectValue(entry, "key")),
-      ...optionalNumber("size", objectValue(entry, "size")),
+      ...("size" in entry ? { size: requireSize(entry.size) } : {}),
       ...optionalString("upstreamDigest", objectValue(entry, "checksum")),
     }));
     return selectFile(remotes, wantedParts.join("/"), `Zenodo record ${recordId}`);
@@ -157,7 +157,7 @@ export class FigshareSource extends JsonApiSource {
       return {
         url: stringValue(objectValue(entry, "download_url")),
         filename: stringValue(objectValue(entry, "name")),
-        ...optionalNumber("size", objectValue(entry, "size")),
+        ...("size" in entry ? { size: requireSize(entry.size) } : {}),
         ...(typeof digest === "string" ? { upstreamDigest: `md5:${digest}` } : {}),
       };
     });
@@ -198,6 +198,8 @@ function optionalString<Key extends string>(key: Key, input: unknown): { [K in K
   return typeof input === "string" ? ({ [key]: input } as { [K in Key]: string }) : {};
 }
 
-function optionalNumber<Key extends string>(key: Key, input: unknown): { [K in Key]?: number } {
-  return typeof input === "number" ? ({ [key]: input } as { [K in Key]: number }) : {};
+export function requireSize(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0)
+    throw new Error("Published size must be a positive integer.");
+  return value;
 }

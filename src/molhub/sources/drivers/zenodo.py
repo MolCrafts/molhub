@@ -80,6 +80,6 @@ class ZenodoSource:
         return RemoteFile(
             url=entry.get("links", {}).get("self", ""),
             filename=entry.get("key", ""),
-            size=entry.get("size"),
+            size=RemoteFile.require_size(entry["size"]) if "size" in entry else None,
             upstream_digest=entry.get("checksum"),
         )

@@ -17,7 +17,7 @@ import pytest
 from molhub.sources.blobs import BlobStore
 from molhub.sources.digest import Digest
 from molhub.sources.drivers import Drivers
-from molhub.sources.errors import AllLocatorsFailed
+from molhub.sources.errors import AllLocatorsFailed, InvalidDigest, SourceError
 from molhub.sources.fetcher import Fetcher
 
 from .conftest import FakeSource
@@ -56,6 +56,31 @@ class TestFetcherSuccess:
         fake = FakeSource(bodies={"a": _GOOD, "b": _GOOD})
         _fetcher(fake, molhub_home).fetch(["fake://a", "fake://b"], KEY)
         assert fake.network_calls == 1
+
+
+class TestFetcherEvidence:
+    @pytest.mark.parametrize("size", [True, "1", 1.5, 0, -1])
+    def test_bad_size_precedes_resolution_and_cache(self, molhub_home, size):
+        fake = FakeSource(bodies={"a": b"x"})
+        fetcher = _fetcher(fake, molhub_home)
+        with pytest.raises(SourceError, match="positive integer"):
+            fetcher.fetch(["fake://a"], KEY, size=size)
+        assert fake.resolve_calls == []
+        assert fake.fetch_calls == []
+        cached = fetcher.blobs.path_for(KEY)
+        assert not cached.exists()
+        cached.parent.mkdir(parents=True)
+        cached.write_bytes(b"x")
+        with pytest.raises(SourceError, match="positive integer"):
+            fetcher.fetch(["fake://a"], KEY, size=size)
+
+    @pytest.mark.parametrize("digest", ["", "md5:bad", False])
+    def test_bad_digest_precedes_resolution(self, molhub_home, digest):
+        fake = FakeSource(bodies={"a": b"x"})
+        with pytest.raises(InvalidDigest):
+            _fetcher(fake, molhub_home).fetch(["fake://a"], KEY, digest=digest)
+        assert fake.resolve_calls == []
+        assert fake.fetch_calls == []
 
 
 class TestFetcherCache:

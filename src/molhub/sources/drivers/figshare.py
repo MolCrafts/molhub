@@ -391,6 +391,6 @@ class FigshareSource:
         return RemoteFile(
             url=entry.get("download_url", ""),
             filename=entry.get("name", ""),
-            size=entry.get("size"),
+            size=RemoteFile.require_size(entry["size"]) if "size" in entry else None,
             upstream_digest=f"md5:{md5}" if md5 else None,
         )

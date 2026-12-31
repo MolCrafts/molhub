@@ -74,3 +74,51 @@ cases:
       mock://a: { status: 200, body_utf8: good, remote_size: 5 }
       mock://b: { status: 200, body_utf8: extra, remote_size: 5 }
     expect: { error: all_locators_failed, network_calls: 2, files_written: 0 }
+  - name: matching manifest and remote sizes succeed
+    size: 4
+    locators: [mock://a]
+    responses:
+      mock://a: { status: 200, body_utf8: good, remote_size: 4 }
+    expect: { body_utf8: good, network_calls: 1, files_written: 1 }
+  - name: remote size alone detects a short body and accepts a matching one
+    locators: [mock://a, mock://b]
+    responses:
+      mock://a: { status: 200, body_utf8: bad, remote_size: 4 }
+      mock://b: { status: 200, body_utf8: good, remote_size: 4 }
+    expect: { body_utf8: good, network_calls: 2, files_written: 1 }
+  - name: malformed source sizes fail before body transfer
+    locators: [mock://a, mock://b, mock://c, mock://d, mock://e, mock://f]
+    responses:
+      mock://a: { status: 200, body_utf8: x, remote_size: true }
+      mock://b: { status: 200, body_utf8: data, remote_size: "4" }
+      mock://c: { status: 200, body_utf8: data, remote_size: 4.9 }
+      mock://d: { status: 200, body_utf8: data, remote_size: 0 }
+      mock://e: { status: 200, body_utf8: data, remote_size: -1 }
+      mock://f: { status: 200, body_utf8: good }
+    expect:
+      body_utf8: good
+      network_calls: 1
+      resolutions: [mock://a, mock://b, mock://c, mock://d, mock://e, mock://f]
+      transfers: [mock://f]
+      files_written: 1
+  - name: malformed locator falls through before resolution
+    locators: [broken, mock://backup]
+    responses:
+      mock://backup: { status: 200, body_utf8: good }
+    expect:
+      body_utf8: good
+      network_calls: 1
+      resolutions: [mock://backup]
+      transfers: [mock://backup]
+      files_written: 1
+  - name: exhausted locator errors retain original spelling and order
+    locators: [broken, " MOCK://a ", mock://b]
+    responses:
+      mock://a: { status: 200, body_utf8: data, remote_size: "4" }
+      mock://b: { status: 202, body_utf8: wait }
+    expect:
+      error: all_locators_failed
+      network_calls: 1
+      resolutions: [mock://a, mock://b]
+      transfers: [mock://b]
+      files_written: 0

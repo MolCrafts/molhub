@@ -112,10 +112,15 @@ class Artifact:
         scope = f"{where} artifact {role!r}"
 
         raw_digest = data.get("digest")
+        if "digest" in data and not isinstance(raw_digest, str):
+            raise InvalidManifest(f"{scope} expects 'digest' to be a string.")
         try:
-            digest = Digest.parse(str(raw_digest)) if raw_digest else None
+            digest = Digest.parse(raw_digest) if raw_digest is not None else None
         except InvalidDigest as error:
             raise InvalidManifest(f"{scope} has an unusable digest: {error}") from error
+
+        if digest is not None and str(digest) != raw_digest:
+            raise InvalidManifest(f"{scope} expects a canonical lowercase digest.")
 
         raw_locators = _require(data, "locators", scope)
         if isinstance(raw_locators, str) or not isinstance(raw_locators, Sequence):
@@ -124,8 +129,9 @@ class Artifact:
             raise InvalidManifest(f"{scope} lists no locators.")
         locators = tuple(Locator.parse(str(entry)) for entry in raw_locators)
 
-        raw_size = data.get("size")
-        size = int(raw_size) if raw_size is not None else None
+        size = data.get("size")
+        if "size" in data and (isinstance(size, bool) or not isinstance(size, int)):
+            raise InvalidManifest(f"{scope} expects 'size' to be a positive integer.")
         if size is not None and size <= 0:
             raise InvalidManifest(
                 f"{scope} declares size {size}, but zero is not a smaller artifact — "

@@ -42,8 +42,12 @@ function requireText(file: string): string {
   return fs.readFileSync(file, "utf8");
 }
 
+const registered = new Map<string, number>();
+
 function cases(name: string): VectorCase[] {
-  return vector(name).cases;
+  const rows = vector(name).cases;
+  registered.set(name, rows.length);
+  return rows;
 }
 
 describe("coordinate conformance", () => {
@@ -122,7 +126,7 @@ describe("manifest conformance", () => {
 describe("registry conformance", () => {
   const document = vector("registry.yaml");
   const registry = new Registry(document.registry as MolhubRegistry);
-  for (const testCase of document.cases) {
+  for (const testCase of cases("registry.yaml")) {
     it(testCase.name, () => {
       if (testCase.action === "resolve") {
         expect(registry.resolve(testCase.coordinate).coordinate).toBe(testCase.expect.coordinate);
@@ -146,11 +150,13 @@ describe("fallback conformance", () => {
         await writeFile(cached, testCase.cached_body_utf8, "utf8");
       }
 
-      const calls: string[] = [];
+      const resolutions: string[] = [];
+      const transfers: string[] = [];
       const source: Source = {
         scheme: "mock",
         async resolve(locator) {
           const url = locator.toString();
+          resolutions.push(url);
           return [{ url, filename: locator.path, size: testCase.responses[url].remote_size }];
         },
       };
@@ -158,7 +164,7 @@ describe("fallback conformance", () => {
         sources: new Sources([source]),
         store,
         fetch: async (input) => {
-          calls.push(String(input));
+          transfers.push(String(input));
           const response = testCase.responses[String(input)];
           if (response.interrupted) {
             return new Response(
@@ -190,8 +196,10 @@ describe("fallback conformance", () => {
         );
         expect(await readFile(result)).toEqual(Buffer.from(testCase.expect.body_utf8));
       }
-      expect(calls).toHaveLength(testCase.expect.network_calls);
-      expect(calls).toEqual(testCase.locators.slice(0, calls.length));
+      const attempted = testCase.locators.slice(0, testCase.expect.network_calls);
+      expect(resolutions).toEqual(testCase.expect.resolutions ?? attempted);
+      expect(transfers).toHaveLength(testCase.expect.network_calls);
+      expect(transfers).toEqual(testCase.expect.transfers ?? attempted);
       expect(await countFiles(path.join(root, "tmp"))).toBe(0);
       expect(await countFiles(path.join(root, "files"))).toBe(testCase.expect.files_written);
     });
@@ -200,8 +208,8 @@ describe("fallback conformance", () => {
 
 it("collects every language-neutral vector case", async () => {
   const names = (await readdir(vectorRoot)).filter((name) => name.endsWith(".yaml"));
-  const expected = names.reduce((total, name) => total + cases(name).length, 0);
-  expect(expected).toBe(30);
+  expect([...registered.keys()].sort()).toEqual(names.sort());
+  for (const name of names) expect(registered.get(name)).toBe(vector(name).cases.length);
 });
 
 it("the runner rejects an intentionally wrong expectation", () => {
