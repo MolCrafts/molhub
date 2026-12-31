@@ -6,7 +6,7 @@ criteria:
     summary: "Project intent 只接受 pinned coordinates 和明确 roles"
     type: contract
     pass_when: "canonical versioned coordinates/roles 通过；latest、version range、duplicate/unknown role 和隐式 all-future-roles 被稳定拒绝或规范展开"
-    status: pending
+    status: passed
   - id: ac-002
     summary: "Lockfile 可重复生成"
     type: conformance
@@ -60,3 +60,9 @@ sync plan、error code 和 cache relative paths。人类错误文案可以不同
 
 离线复现的 golden scenario 应从只有 `molhub.toml`、`molhub.lock` 和预热 shared cache 的
 空项目目录开始，完全禁网后完成 status、verify、materialize 和 citation。
+
+ac-001 已由两端的 `spec/conformance/vectors/project_intent.yaml`、独立示例校验
+`regressions/pin-project-intent.py` 和本地双 CLI 用例 `regressions/project-intent.py` 验证。
+ac-009 的 intent 部分已覆盖 init/add/remove。同目录发布前后注入故障见
+`tests/test_project/test_file.py` 与 `packages/typescript/test/project/file.test.ts`。
+lock 写入仍待实现与验证。

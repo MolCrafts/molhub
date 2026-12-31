@@ -53,6 +53,12 @@ the polymer data above and for a local dataset.
 molhub is under active development and has no tagged release. Public
 interfaces may change between minor versions.
 
+## Pin project files
+
+In a new directory, run `molhub init` and `molhub add qm9@v2 --role main`
+to record the selection in `molhub.toml`. The [project guide](docs/guides/finding-and-fetching.md#project-intent)
+covers Python and Node. Editing intent does not download artifacts or change a lockfile.
+
 ## Building molhub
 
 molhub is installed from a source checkout. The Python package needs Python
@@ -226,9 +232,3 @@ molhub is distributed under the [BSD 3-Clause License](LICENSE).
 
 molhub never computes a digest of its own: a manifest carries the checksum
 the hosting platform publishes, and a file size where it publishes none.
-
-## Pin project files
-
-In a new directory, run `molhub init` and `molhub add qm9@v2 --role main`
-to record the selection in `molhub.toml`. The [project guide](docs/guides/finding-and-fetching.md#project-intent)
-covers Python and Node. Editing intent does not download artifacts or change a lockfile.

@@ -41,7 +41,7 @@ cases:
       ]
       coordinate="dataset:molcrafts/qm9@v2"
     add: qm9@v2
-    roles: [main, exclude]
+    roles: [exclude]
     expect: *example
   - name: scalar order and opaque label
     input: &empty "schema_version = 1\n"
@@ -161,6 +161,18 @@ cases:
       schema_version=1
       [[artifacts]]
       coordinate="""dataset:lab/a@1"""
+    expect: *bad
+  - name: stored selector rejected before registry lookup
+    input: "schema_version=1\n[[artifacts]]\ncoordinate='dataset:lab/a@1.x'"
+    expect: *badpin
+  - name: unsupported schema value
+    input: "schema_version=2"
+    expect: *bad
+  - name: unsupported quoted key
+    input: '"schema_version" = 1'
+    expect: *bad
+  - name: invalid UTF-8 BOM prefix
+    input: "\uFEFFschema_version=1"
     expect: *bad
 schema_cases:
   - {valid: true, document: {schema_version: 1}}

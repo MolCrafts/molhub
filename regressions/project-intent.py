@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
@@ -98,6 +99,7 @@ def workflow(root: Path, command: list[str], source: str) -> None:
     run("add", "qm9@v2", "--role", "unknown", error="unknown_role")
     run("add", "qm9@latest", error="invalid_coordinate")
     run("add", "", error="invalid_coordinate")
+    run("add", "qm9@v2", "--role", "", error="invalid_project")
     run("add", "qm9@v0", error="unknown_artifact")
     run("add", "model:example/mace@1.0", "--role", "weights")
     assert doc.read_bytes() == QM9 + MODEL
@@ -115,10 +117,13 @@ def workflow(root: Path, command: list[str], source: str) -> None:
     print(command[0], "project workflow passed")
 
 
-with tempfile.TemporaryDirectory() as temp:
-    workflow(Path(temp) / "python", ["molhub"], "registry")
-    workflow(
+with tempfile.TemporaryDirectory() as temp, ThreadPoolExecutor(max_workers=2) as pool:
+    python = pool.submit(workflow, Path(temp) / "python", ["molhub"], "registry")
+    node = pool.submit(
+        workflow,
         Path(temp) / "node",
         ["node", str(ROOT / "packages/typescript/dist/cli.js")],
         "snapshot.json",
     )
+    python.result()
+    node.result()

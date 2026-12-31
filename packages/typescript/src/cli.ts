@@ -42,10 +42,10 @@ try {
   if (args.command === "init") {
     await new ProjectFile().init();
   } else if (args.command === "add" || args.command === "remove") {
-    const coordinate = requiredValue(args);
     const project = new ProjectFile();
     const original = await project.read();
     const intent = ProjectManifest.parse(original);
+    const coordinate = requiredValue(args);
     const edited =
       args.command === "add"
         ? intent.add(coordinate, args.roles.length ? args.roles : undefined)
@@ -153,9 +153,8 @@ function parseArguments(argv: readonly string[]): Arguments {
       continue;
     }
     const next = argv[index + 1];
-    if (token === "--role" && command === "add" && next === "")
-      throw new ProjectError("invalid_project");
-    if (!next || next.startsWith("--")) throw new Error(`${token} requires a value.`);
+    if (next === undefined || next.startsWith("--") || (next === "" && token !== "--role"))
+      throw new Error(`${token} requires a value.`);
     index += 1;
     if (token === "--registry") registry = next;
     else if (token === "--role" && command === "add") roles.push(next);

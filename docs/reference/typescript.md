@@ -5,7 +5,7 @@ The public exports are intentionally split by runtime:
 | Export | Environment | Surface |
 |---|---|---|
 | `@molcrafts/molhub` | Browser | `Molhub.resolve`, `Molhub.search` |
-| `@molcrafts/molhub/node` | Node | resolve, search, fetch, filesystem cache |
+| `@molcrafts/molhub/node` | Node | resolve, search, fetch, filesystem cache, project intent |
 | `@molcrafts/molhub/core` | Any | coordinates, registry, types, manifest validator |
 
 The Node CLI is installed as `molhub-js` and mirrors the human-visible Python `search`, `info`, and

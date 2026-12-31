@@ -5,7 +5,7 @@ import os
 import pytest
 
 from molhub.project.file import ProjectFile
-from molhub.project.manifest import ProjectError
+from molhub.project.manifest import ProjectError, ProjectManifest
 
 
 class TestProjectFile:
@@ -25,12 +25,15 @@ class TestProjectFile:
 
         monkeypatch.setattr(os, operation, interrupt)
         with pytest.raises(ProjectError, match="project_io_error"):
-            project._publish("new", create=create)
+            if create:
+                project.init()
+            else:
+                project.write(ProjectManifest(), "old")
         if create and not after:
             assert not list(tmp_path.iterdir())
         else:
             assert list(tmp_path.iterdir()) == [project.path]
-            assert project.read() == ("new" if after else "old")
+            assert project.read() == ("schema_version = 1\n" if after else "old")
 
     def test_invalid_utf8(self, tmp_path):
         project = ProjectFile(tmp_path)

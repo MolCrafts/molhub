@@ -156,7 +156,7 @@ against metadata, then atomically replace changed intent. They leave `molhub.loc
 and the artifact cache alone. Remove can drop a stale pin. Serialize concurrent edits
 yourself to avoid losing an update.
 
-The two additions above leave this document before removal.
+Both workflows produce this document before removal.
 
 ```toml
 schema_version = 1
