@@ -7,9 +7,15 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
+from unittest.mock import Mock
 
 import yaml
+
+from molhub import ProjectLocker, Registry
+from molhub.snapshot_http import Resource
+from molhub.snapshots import Snapshots
+from molhub.sources import BlobStore
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = yaml.safe_load((ROOT / "spec/conformance/vectors/project-lock.yaml").read_text())
@@ -108,6 +114,11 @@ def workflow(root, command, url):
     run("lock", "--registry", "missing", error="registry_source_missing")
     run("status", "--registry", "missing", error="registry_source_missing")
     for case in DATA["cases"]:
+        if case["action"] == "precedence":
+            local.write_text(DATA["registry_json"].replace(case["old"], case["new"]))
+            intent.write_text(DATA["intent"].replace(case["missing"], "absent"))
+            run("lock", "--refresh", *flags, error=case["error"])
+            continue
         if case["action"] != "admission" or "error" not in case:
             continue
         old, new = case["old"], case["new"]
@@ -187,6 +198,47 @@ def workflow(root, command, url):
     print(command[0], "lock and offline status passed")
 
 
+def first_load(root, operation):
+    """Pause the first lock while another caller switches the active registry."""
+    root.mkdir()
+    (root / "molhub.toml").write_text(DATA["intent"])
+    ready, resume = Event(), Event()
+
+    def read_old():
+        ready.set()
+        assert resume.wait(10)
+        return Mock(
+            registry=Registry.from_document({"entries": []}), metadata=Mock(revision="b" * 40)
+        )
+
+    store, http = Mock(), Mock()
+    store.current.side_effect = read_old
+    generation = Mock(
+        registry=Registry.from_bytes(DATA["registry_json"].encode()),
+        metadata=Mock(revision=REVISION),
+    )
+    store.publish.return_value = store.rollback.return_value = generation
+    http.read.side_effect = [Resource(REVISION.encode()), Resource(DATA["registry_json"].encode())]
+    snapshots = Snapshots(root, store=store, http=http, origin="https://example.test")
+    locker = ProjectLocker(root)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        job = pool.submit(locker.lock, snapshots)
+        try:
+            assert ready.wait(10)
+            assert getattr(snapshots, operation)(REVISION)["revision"] == REVISION
+        finally:
+            resume.set()
+        expected = DATA["golden"].replace(
+            '"source_revision":null', f'"source_revision":"{REVISION}"'
+        )
+        assert job.result().to_json() == expected
+        assert locker.path.read_bytes() == expected.encode()
+    report = locker.status(snapshots, BlobStore(root))
+    assert report["available_revision"] == report["locked_revision"] == REVISION
+    assert not report["drift"] and not report["missing"]
+    assert http.read.call_count == (2 if operation == "update" else 0)
+
+
 # Check the shipped declarations as well as the runtime exports in browser.test.ts.
 dist = ROOT / "packages/typescript/dist"
 browser = (dist / "browser.d.ts").read_text()
@@ -198,6 +250,8 @@ for symbol in ("ProjectManifest", "replaces(", "static resolve(", "static projec
 
 
 with tempfile.TemporaryDirectory() as directory, HTTPServer(("127.0.0.1", 0), Requests) as server:
+    for operation in ("update", "rollback"):
+        first_load(Path(directory) / operation, operation)
     Thread(target=server.serve_forever, daemon=True).start()
     endpoint = f"http://127.0.0.1:{server.server_port}"
     try:

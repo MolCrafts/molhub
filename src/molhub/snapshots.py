@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from molhub.registry import Registry, RegistrySource
@@ -60,6 +61,15 @@ class Snapshots:
         self.clock = partial(datetime.now, UTC) if clock is None else clock
         self.remote = source if isinstance(source, str) and "://" in source else None
         self._selection: Selection | None = None
+        self._publication = Lock()
+
+    def __getstate__(self) -> dict[str, Any]:
+        # Worker processes own their synchronization primitives.
+        return {k: v for k, v in vars(self).items() if k != "_publication"}
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        vars(self).update(state)
+        self._publication = Lock()
 
     @property
     def origin(self) -> str:
@@ -97,9 +107,11 @@ class Snapshots:
             loaded = Selection(current.registry, current.metadata)
         else:
             loaded = Selection(Registry.builtin())
-        if self._selection is None:
-            self._selection = loaded
-        return self._selection
+        # The store or HTTP read may have overlapped a completed switch.
+        with self._publication:
+            if self._selection is None:
+                self._selection = loaded
+            return self._selection
 
     def _alias(self, meta: Metadata | None) -> tuple[str, Resource]:
         url = self.origin + "/v1/SOURCE_REVISION"
@@ -130,7 +142,8 @@ class Snapshots:
 
     def _select(self, snapshot: Snapshot) -> dict[str, Any]:
         if self.input is None:
-            self._selection = Selection(snapshot.registry, snapshot.metadata)
+            with self._publication:
+                self._selection = Selection(snapshot.registry, snapshot.metadata)
         return self.status()
 
     def update(self, revision: str | None = None) -> dict[str, Any]:

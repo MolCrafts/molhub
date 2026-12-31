@@ -113,8 +113,14 @@ Phase 1 实现 intent、lock 和离线 status。当前封闭格式见
   的规范字节。结构、重复键、非法证据为 invalid_lock，危险值为 unsafe_lock。
   禁止绝对路径、非单段文件名、不安全缓存名或冲突、凭据及签名链接、
   认证和执行钩子字段（含参数表）。按键名小写去标点识别 api_token、on_load、
-  post_install 等保留名，允许 token_count 和 activation 等科学参数。对 URL 解码
-  检查凭据和签名。禁止保留设备名、尾点或尾空格、locator 首尾空白和控制字符。
+  post_install 等保留名。禁止以 token、auth_key、secret_key、account_key 等结尾
+  的凭据名和明文赋值（如 password=demo）。分词器的 mask_token、pad_token、
+  use_cls_token 等特殊符号设置除外。允许 token_count、activation、50%Fe、key=energy。
+  禁止 on_、on- 或 onXxx 事件回调，以及 hook、callback 字段。仅对 URL 片段
+  解码检查凭据和签名，不要求 URL 前有空格或单词边界。解析新候选时先校验并
+  分离查询结果的结构，按坐标解析所有角色后才检查候选安全性。
+  首次加载不能覆盖并发 update 或 rollback 已发布的 registry 和 revision。
+  禁止保留设备名、尾点或尾空格、locator 首尾空白和控制字符。
   plugin.entry_points 仅作声明，永不执行。先拒绝非法 UTF-8 和重复键，随后
   检查安全性和 schema，再验证 pin、角色、checkpoint 引用和 cache 路径。
 - status 只读 JSON。intent_present、lock_present、registry_available 独立表示可用性。

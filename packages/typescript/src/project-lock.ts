@@ -25,9 +25,9 @@ export class ProjectLock extends ParsedLock {
     super(document);
   }
 
-  static project(entry: RegistryEntry, pin?: string): Evidence {
+  static project(entry: RegistryEntry, pin?: string, safety = true): Evidence {
     try {
-      checkLockValue(entry);
+      checkLockValue(entry, safety);
       const admitted = new Registry({ entries: [entry] });
       const detached = admitted.evidence(pin ?? entry.coordinate);
       if (!detached) throw new ProjectError("invalid_lock");
@@ -53,7 +53,7 @@ export class ProjectLock extends ParsedLock {
     const resolved = await intent.resolve((pin) => {
       const entry = lookup(pin);
       if (entry === undefined) return;
-      const manifest = ProjectLock.project(entry, pin);
+      const manifest = ProjectLock.project(entry, pin, false);
       evidence.set(pin, manifest);
       return manifest.artifacts.map((a) => a.role);
     });

@@ -510,3 +510,114 @@ cases:
   action: admission
   old: zenodo://1/config
   new: custom+store://rev1/config
+- name: reserved auth_key
+  action: admission
+  old: activation
+  new: auth_key
+  error: unsafe_lock
+- name: reserved s3_secret_key
+  action: admission
+  old: activation
+  new: s3_secret_key
+  error: unsafe_lock
+- name: reserved azure_storage_account_key
+  action: admission
+  old: activation
+  new: azure_storage_account_key
+  error: unsafe_lock
+- name: reserved on_sanity_check_start
+  action: admission
+  old: activation
+  new: on_sanity_check_start
+  error: unsafe_lock
+- name: reserved on_optimizer_step
+  action: admission
+  old: activation
+  new: on_optimizer_step
+  error: unsafe_lock
+- name: reserved on_evaluate
+  action: admission
+  old: activation
+  new: on_evaluate
+  error: unsafe_lock
+- name: reserved on_log
+  action: admission
+  old: activation
+  new: on_log
+  error: unsafe_lock
+- name: reserved on_predict_end
+  action: admission
+  old: activation
+  new: on_predict_end
+  error: unsafe_lock
+- name: reserved onCustomEvent
+  action: admission
+  old: activation
+  new: onCustomEvent
+  error: unsafe_lock
+- name: plaintext password
+  action: admission
+  old: relu
+  new: password=demo
+  error: unsafe_lock
+- name: embedded credential
+  action: admission
+  old: Molecular potential
+  new: run with s3_secret_key = demo
+  error: unsafe_lock
+- name: Chinese token URL
+  action: admission
+  old: Molecular potential
+  new: 下载https://example.org/model?token=example
+  error: unsafe_lock
+- name: Chinese signature URL
+  action: admission
+  old: Molecular potential
+  new: 下载https://example.org/model?X-Amz-Signature=example
+  error: unsafe_lock
+- name: Chinese encoded URL
+  action: admission
+  old: relu
+  new: 源https://example.org/data?%74oken=demo
+  error: unsafe_lock
+- name: Chinese parameter URL
+  action: admission
+  old: relu
+  new: 源https://example.org/data?token=demo
+  error: unsafe_lock
+- name: tokenizer mask_token
+  action: admission
+  old: '"min"'
+  new: '"mask_token":"[MASK]","min"'
+- name: tokenizer pad_token
+  action: admission
+  old: '"seed"'
+  new: '"pad_token":"<pad>","seed"'
+- name: tokenizer use_cls_token
+  action: admission
+  old: '"zero"'
+  new: '"use_cls_token":true,"zero"'
+- name: credential and absent role
+  action: precedence
+  old: activation
+  new: aws_session_token
+  missing: weights
+  error: unknown_role
+- name: device and absent role
+  action: precedence
+  old: config.json
+  new: aux
+  missing: weights
+  error: unknown_role
+- name: earlier signed link and absent role
+  action: precedence
+  old: example.org/qm9
+  new: example.org/qm9?token=x
+  missing: weights
+  error: unknown_role
+- name: earlier signed link and absent pin
+  action: precedence
+  old: example.org/qm9
+  new: example.org/qm9?token=x
+  missing: mace
+  error: unknown_artifact

@@ -82,7 +82,7 @@ const pinnedCounts: Record<string, number> = {
   "registry-snapshots.yaml": 25,
   "http-locators.yaml": 32,
   "project_intent.yaml": 39,
-  "project-lock.yaml": 65,
+  "project-lock.yaml": 87,
 };
 
 function checkCoverage(corpus: string[], tests: string[]) {
@@ -519,6 +519,16 @@ describe("portable project locks", () => {
       if (row.old) {
         expect(candidate).toContain(row.old);
         candidate = candidate.replace(row.old, row.new);
+      }
+      if (row.action === "precedence") {
+        const registry = new Registry(
+          JSON.parse(fixture.registry_json.replaceAll(row.old, row.new)),
+        );
+        const intent = ProjectManifest.parse(fixture.intent.replaceAll(row.missing, "absent"));
+        await expect(
+          ProjectLock.resolve(intent, (pin) => registry.evidence(pin), null),
+        ).rejects.toMatchObject({ code: row.error });
+        return;
       }
       if (row.action === "admission") {
         const text = golden.replaceAll(row.old, row.new);

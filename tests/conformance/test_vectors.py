@@ -247,7 +247,7 @@ PINNED_COUNTS = {
     "manifest.yaml": 49,
     "registry.yaml": 10,
     "project_intent.yaml": 39,
-    "project-lock.yaml": 65,
+    "project-lock.yaml": 87,
     "registry-snapshots.yaml": 25,
     "http-locators.yaml": 32,
     "fallback.yaml": 16,
@@ -411,6 +411,15 @@ def test_project_lock_vectors(case, tmp_path, monkeypatch):
     original = ProjectLock.parse(golden)
     assert original.to_json() == golden
     action = case["action"]
+    if action == "precedence":
+        registry = Registry.from_bytes(
+            fixture["registry_json"].replace(case["old"], case["new"]).encode()
+        )
+        intent = ProjectManifest.parse(fixture["intent"].replace(case["missing"], "absent"))
+        with pytest.raises(ProjectError) as failure:
+            ProjectLock.resolve(intent, registry.evidence, None)
+        assert failure.value.code == case["error"]
+        return
     if action == "admission":
         old, new = case["old"], case["new"]
         text = golden.replace(old, new)

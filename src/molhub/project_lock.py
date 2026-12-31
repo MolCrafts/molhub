@@ -24,21 +24,26 @@ from molhub.snapshot_errors import SnapshotError
 
 # Match normalized field names, not substrings such as token_count or activation.
 _SECRET = re.compile(
-    r"[a-z0-9]*(?:token|apikey|password|credentials?|accesskey(?:id)?|clientsecret|privatekey)"
-    r"|(?:secret|ssh)key|(?:client|aws|api)?secret|passwd|authorization|cookie|signature|signedurl"
+    r"[a-z0-9]*(?:token|apikey|password|credentials?|accesskey(?:id)?|clientsecret|privatekey|authkey|secretkey|accountkey)"
+    r"|sshkey|(?:client|aws|api)?secret|passwd|authorization|cookie|signature|signedurl"
 )
+_TOKENIZER = re.compile(
+    r"^(?:use|add)?(?:mask|pad|cls|sep|unk|bos|eos|sos|special|decoderstart|start|end|blank|replacement|additional|image|audio|video)token$"
+)
+_EVENT = re.compile(r"^(?:[Oo][Nn][_.-]|on[A-Z])")
+_ASSIGNMENT = re.compile(r"(?:^|[^a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)\s*=\s*[^=\s]")
 _HOOK = re.compile(
-    r"[a-z0-9]*(?:hook|callback)s?|on(?:train|test|validat(?:e|ion)|predict|fit|save|load|"
+    r"[a-z0-9]*(?:hook|callback)s?|on(?:sanity|optimizer|eval|log|train|test|validat(?:e|ion)|predict|fit|save|load|"
     r"checkpoint|batch|epoch|step|before|after|exception|init)[a-z0-9]*"
     r"|(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell)?"
     r"(?:script|command)s?|exec(?:ute|utable)?|shell|entrypoint"
     r"|(?:pre|post|on)(?:install|load|download|fetch|sync)|trustremotecode|remotecode|pythoncode|cmd"
 )
 _PATH = re.compile(r"^(?:[/\\]|[a-zA-Z]:[/\\]|~[/\\])|(?:^|[/\\])\.\.(?:[/\\]|$)")
-_URL = re.compile(r"\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s]+")
+_URL = re.compile(r"(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*://[^\s]+")
 _AUTH = re.compile(
     r"://[^/\s?#]*@|[?&;#](?:[^=&\s]*(?:token|signature|credential|secret|password|"
-    r"(?:api|access)[_-]?key(?:[_-]?id)?)|sig|key|auth|authorization|policy|key-pair-id)=",
+    r"(?:api|access|auth|secret|account)[_-]?key(?:[_-]?id)?)|sig|key|auth|authorization|policy|key-pair-id)=",
     re.I,
 )
 _BAD_NAME = re.compile(
@@ -79,16 +84,22 @@ class LockJson:
             return cls.number(float(value))
         return json.dumps(value, ensure_ascii=False, allow_nan=False)
 
+    @staticmethod
+    def _credential(name: str) -> bool:
+        field = re.sub("[^a-z0-9]", "", name.lower())
+        return bool(_SECRET.fullmatch(field) and not _TOKENIZER.fullmatch(field))
+
     @classmethod
-    def check(cls, value: Any) -> None:
+    def check(cls, value: Any, *, safety: bool = True) -> None:
         if isinstance(value, dict):
             for key, item in value.items():
                 if not isinstance(key, str):
                     raise ProjectError("invalid_lock")
-                cls.check(key)
+                cls.check(key, safety=safety)
                 field = re.sub("[^a-z0-9]", "", key.lower())
-                if (
-                    _SECRET.fullmatch(field)
+                if safety and (
+                    cls._credential(field)
+                    or _EVENT.match(key)
                     or _HOOK.fullmatch(field)
                     or (
                         field == "entrypoints"
@@ -96,12 +107,16 @@ class LockJson:
                     )
                 ):
                     raise ProjectError("unsafe_lock")
-                cls.check(item)
+                cls.check(item, safety=safety)
         elif isinstance(value, list):
             for item in value:
-                cls.check(item)
+                cls.check(item, safety=safety)
         elif isinstance(value, str):
             value.encode("utf-8")
+            if not safety:
+                return
+            if any(cls._credential(m[1]) for m in _ASSIGNMENT.finditer(value)):
+                raise ProjectError("unsafe_lock")
             # Decode only URL spans. A literal percentage in prose is not a URL escape.
             for match in _URL.finditer(value):
                 url = unquote(match[0], errors="strict")
@@ -209,10 +224,12 @@ class ProjectLock:
         return self._text
 
     @staticmethod
-    def project(entry: dict[str, Any], pin: str | None = None) -> dict[str, Any]:
+    def project(
+        entry: dict[str, Any], pin: str | None = None, *, safety: bool = True
+    ) -> dict[str, Any]:
         """Admit and detach lookup evidence before projecting unavailable digests."""
         try:
-            LockJson.check(entry)
+            LockJson.check(entry, safety=safety)
             admitted = Registry.from_document({"entries": [entry]})
             detached = admitted.evidence(pin if pin is not None else entry["coordinate"])
         except ProjectError:
@@ -240,7 +257,7 @@ class ProjectLock:
             entry = lookup(pin)
             if entry is None:
                 return None
-            evidence[pin] = cls.project(entry, pin)
+            evidence[pin] = cls.project(entry, pin, safety=False)
             return [a["role"] for a in evidence[pin]["artifacts"]]
 
         selections = intent.resolve(roles).selections

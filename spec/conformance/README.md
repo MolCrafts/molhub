@@ -74,7 +74,9 @@ preserve the replaced bytes exactly.
    Registry views are detached, including nested profiles.
 3. Resolve pins and validate the candidate. Missing pins and roles yield
    `unknown_artifact` and `unknown_role`. Malformed lookup results yield
-   `invalid_lock`. Exceptions raised by the callback propagate.
+   `invalid_lock`. Exceptions raised by the callback propagate. Resolve all
+   pins and roles in coordinate order before checking candidate credentials,
+   callback names, signed links and unsafe filenames.
 4. Compare retained evidence before checking refresh. Neither `registry_drift`
    nor `refresh_required` nor any admission error changes existing bytes or mtime.
    Cache I/O errors use `project_io_error` and cannot be reported as missing.

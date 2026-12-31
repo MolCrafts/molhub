@@ -111,6 +111,15 @@ def violation(text):
         ):
             return "invalid_lock"
         if {
+            "auth_key",
+            "s3_secret_key",
+            "azure_storage_account_key",
+            "on_sanity_check_start",
+            "on_optimizer_step",
+            "on_evaluate",
+            "on_log",
+            "on_predict_end",
+            "onCustomEvent",
             "aws_session_token",
             "hf_hub_token",
             "huggingface_token",
@@ -126,9 +135,21 @@ def violation(text):
             "on_load",
         } & profile.get("hyperparameters", {}).keys():
             return "unsafe_lock"
-        if "access_key=" in unquote(entry["description"] or ""):
-            return "unsafe_lock"
+        for value in [entry["description"], *profile.get("hyperparameters", {}).values()]:
+            if isinstance(value, str) and any(
+                name in unquote(value)
+                for name in (
+                    "access_key=",
+                    "password=",
+                    "s3_secret_key =",
+                    "token=",
+                    "X-Amz-Signature=",
+                )
+            ):
+                return "unsafe_lock"
         for file in entry["artifacts"]:
+            if file["filename"].lower() == "aux":
+                return "unsafe_lock"
             if any(c in unquote(file[k]) for k in ("filename", "role") for c in "/\\:"):
                 return "unsafe_lock"
             for url in file["locators"]:
@@ -179,6 +200,19 @@ def check(case, doc):
                 cache=paths,
             )
             return DATA["status"]
+        case "precedence":
+            assert violation(golden.replace(case["old"], case["new"])) == "unsafe_lock"
+            entries = {
+                entry["coordinate"]: entry for entry in json.loads(DATA["registry_json"])["entries"]
+            }
+            intent = tomllib.loads(DATA["intent"].replace(case["missing"], "absent"))
+            for row in sorted(intent["artifacts"], key=lambda row: row["coordinate"]):
+                entry = entries.get(row["coordinate"])
+                if not entry:
+                    return "unknown_artifact"
+                if set(row.get("roles", [])) - {f["role"] for f in entry["artifacts"]}:
+                    return "unknown_role"
+            raise AssertionError("Expected an unresolved selection")
         case "admission":
             text = golden.replace(case["old"], case["new"])
             if "error" in case:

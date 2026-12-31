@@ -20,12 +20,20 @@ export interface LockDocument {
 const valid = validate as ValidateFunction<LockDocument>;
 // Match normalized field names without rejecting token_count or activation.
 const secret =
-  /^(?:[a-z0-9]*(?:token|apikey|password|credentials?|accesskey(?:id)?|clientsecret|privatekey)|(?:secret|ssh)key|(?:client|aws|api)?secret|passwd|authorization|cookie|signature|signedurl)$/;
+  /^(?:[a-z0-9]*(?:token|apikey|password|credentials?|accesskey(?:id)?|clientsecret|privatekey|authkey|secretkey|accountkey)|sshkey|(?:client|aws|api)?secret|passwd|authorization|cookie|signature|signedurl)$/;
+const tokenizer =
+  /^(?:use|add)?(?:mask|pad|cls|sep|unk|bos|eos|sos|special|decoderstart|start|end|blank|replacement|additional|image|audio|video)token$/;
+const event = /^(?:[Oo][Nn][_.-]|on[A-Z])/;
+const assignment = /(?:^|[^a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)\s*=\s*[^=\s]/g;
+function credential(name: string): boolean {
+  const field = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return secret.test(field) && !tokenizer.test(field);
+}
 const hook =
-  /^(?:[a-z0-9]*(?:hook|callback)s?|on(?:train|test|validat(?:e|ion)|predict|fit|save|load|checkpoint|batch|epoch|step|before|after|exception|init)[a-z0-9]*|(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell)?(?:script|command)s?|exec(?:ute|utable)?|shell|entrypoint|(?:pre|post|on)(?:install|load|download|fetch|sync)|trustremotecode|remotecode|pythoncode|cmd)$/;
+  /^(?:[a-z0-9]*(?:hook|callback)s?|on(?:sanity|optimizer|eval|log|train|test|validat(?:e|ion)|predict|fit|save|load|checkpoint|batch|epoch|step|before|after|exception|init)[a-z0-9]*|(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell)?(?:script|command)s?|exec(?:ute|utable)?|shell|entrypoint|(?:pre|post|on)(?:install|load|download|fetch|sync)|trustremotecode|remotecode|pythoncode|cmd)$/;
 const localPath = /^(?:[/\\]|[a-zA-Z]:[/\\]|~[/\\])|(?:^|[/\\])\.\.(?:[/\\]|$)/;
 const auth =
-  /:\/\/[^/\s?#]*@|[?&;#](?:[^=&\s]*(?:token|signature|credential|secret|password|(?:api|access)[_-]?key(?:[_-]?id)?)|sig|key|auth|authorization|policy|key-pair-id)=/i;
+  /:\/\/[^/\s?#]*@|[?&;#](?:[^=&\s]*(?:token|signature|credential|secret|password|(?:api|access|auth|secret|account)[_-]?key(?:[_-]?id)?)|sig|key|auth|authorization|policy|key-pair-id)=/i;
 const badName = /[/\\:*?"<>|\p{Cc}]|[. ]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu;
 
 export function canonicalJson(value: unknown): string {
@@ -47,9 +55,9 @@ function decode(value: string) {
   }
 }
 
-export function checkLockValue(value: unknown): void {
+export function checkLockValue(value: unknown, safety = true): void {
   if (Array.isArray(value)) {
-    for (const item of value) checkLockValue(item);
+    for (const item of value) checkLockValue(item, safety);
   } else if (value && typeof value === "object") {
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null)
@@ -58,20 +66,26 @@ export function checkLockValue(value: unknown): void {
       const field = Object.getOwnPropertyDescriptor(value, key);
       if (typeof key !== "string" || !field?.enumerable || !("value" in field))
         throw new ProjectError("invalid_lock");
-      checkLockValue(key);
+      checkLockValue(key, safety);
       const name = key.toLowerCase().replace(/[^a-z0-9]/g, "");
       if (
-        secret.test(name) ||
-        hook.test(name) ||
-        (name === "entrypoints" && !(key === "entry_points" && Array.isArray(field.value)))
+        safety &&
+        (credential(name) ||
+          event.test(key) ||
+          hook.test(name) ||
+          (name === "entrypoints" && !(key === "entry_points" && Array.isArray(field.value))))
       )
         throw new ProjectError("unsafe_lock");
-      checkLockValue(field.value);
+      checkLockValue(field.value, safety);
     }
   } else if (typeof value === "string") {
     if (/\p{Cs}/u.test(value)) throw new ProjectError("invalid_lock");
+    if (!safety) return;
+    for (const match of value.matchAll(assignment)) {
+      if (credential(match[1] ?? "")) throw new ProjectError("unsafe_lock");
+    }
     // Decode URL spans only. Scientific descriptions can contain literal percentages.
-    for (const match of value.matchAll(/\b[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s]+/g)) {
+    for (const match of value.matchAll(/(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s]+/g)) {
       const url = decode(match[0]);
       if (auth.test(url) || localPath.test(url) || url.includes("\0") || /^file:/i.test(url))
         throw new ProjectError("unsafe_lock");

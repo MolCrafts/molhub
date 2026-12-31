@@ -86,3 +86,41 @@ class TestSnapshots:
     def test_missing_extensionless_path(self, tmp_path):
         with pytest.raises(SnapshotError, match="registry_source_missing"):
             Snapshots(tmp_path, tmp_path / "absent").status()
+
+    @pytest.mark.parametrize("operation", ["update", "rollback"])
+    def test_first_load_cannot_replace_published_generation(self, tmp_path, operation, monkeypatch):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event, Lock
+        from unittest.mock import MagicMock
+
+        ready, resume = Event(), Event()
+        mutex = Lock()
+        publication = MagicMock()
+        publication.__enter__.side_effect = mutex.acquire
+        publication.__exit__.side_effect = lambda *_: mutex.release()
+        monkeypatch.setattr("molhub.snapshots.Lock", lambda: publication)
+
+        def read_old():
+            ready.set()
+            assert resume.wait(5)
+            return Mock(registry={"a": 1}, metadata=Mock(revision="a" * 40))
+
+        store, http = Mock(), Mock()
+        store.current.side_effect = read_old
+        second = Mock(registry={"b": 2}, metadata=Mock(revision="b" * 40))
+        store.rollback.return_value = store.publish.return_value = second
+        http.read.side_effect = [Resource(b"b" * 40), Resource(b"{}")]
+        snapshots = Snapshots(tmp_path, origin="https://example.test", store=store, http=http)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            reader = pool.submit(lambda: snapshots.selected)
+            try:
+                assert ready.wait(5)
+                assert getattr(snapshots, operation)("b" * 40)["revision"] == "b" * 40
+                assert publication.__enter__.call_count == 1
+            finally:
+                resume.set()
+            assert reader.result() is snapshots.local
+        assert publication.__enter__.call_count == 2
+        assert snapshots.selected.registry is second.registry
+        assert snapshots.status()["revision"] == "b" * 40
+        assert http.read.call_count == (2 if operation == "update" else 0)
