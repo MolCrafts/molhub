@@ -185,5 +185,8 @@ Both parsing and resolution reject
 `db_secret` and `pre_train_script` while preserving `additional_special_token`
 and boolean `on_the_fly` settings. Embedded local paths, `local:///` locators,
 script-path fields and credentials supplied as command arguments or shell
-defaults also raise `unsafe_lock`. Admission precedes drift and refresh checks. Rejection preserves the old
+defaults also raise `unsafe_lock`. This includes serialized argument lists
+and shell fallbacks with or without a colon. A label such as
+`Training file: train.xyz` is preserved. A `file:` URI is rejected.
+Admission precedes drift and refresh checks. Rejection preserves the old
 lock bytes and modification time.

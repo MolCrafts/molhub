@@ -119,7 +119,10 @@ Phase 1 实现 intent、lock 和离线 status。当前封闭格式见
   禁止 on_、on- 或 onXxx 事件回调，以及 hook、callback、script、command 等执行字段，
   包括带阶段前缀的 pre_train_script、pre_train_script_path 及其连字符和驼峰写法。
   拒绝参数、引号或赋值中的绝对路径和目录穿越、local:/// 绝对定位符、
-  命令行凭据参数与 shell 凭据默认赋值。布尔型 on_the_fly 等预处理开关不构成事件回调。仅对 URL 片段
+  命令行凭据参数（含序列化参数列表）与 shell 凭据默认值（含 `${DB_SECRET-demo}`）。
+  保留 `Training file: train.xyz` 等说明文字和 `(eV /atom)` 等单位。
+  `file:` 后接空白可作标签，仍检查其余内容中的文件 URI、路径、凭据与签名链接。
+  布尔型 on_the_fly 等预处理开关不构成事件回调。仅对 URL 片段
   解码检查凭据和签名，不要求 URL 前有空格或单词边界。解析新候选时先校验并
   分离查询结果的结构，按坐标解析所有角色后才检查候选安全性。
   首次加载不能覆盖并发 update 或 rollback 已发布的 registry 和 revision。

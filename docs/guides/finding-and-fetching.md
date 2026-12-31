@@ -356,6 +356,12 @@ such as `db_secret=demo` and `password: demo`, and execution fields such as
 Checks also cover quoted arguments, shell defaults and script paths. For
 example, `checkpoint=/home/alice/best.pt`, `--output=../results`,
 `--token demo`, `${DB_SECRET:=demo}` and `pre_train_script_path` are unsafe.
+Serialized argument lists such as `["train", "--token", "demo"]` and
+shell fallbacks such as `${DB_SECRET-demo}` are checked too. Tokenizer
+arguments such as `["--mask-token","[MASK]"]` are allowed.
+A descriptive label such as `Training file: train.xyz` or
+`Training file: https://example.org/config.json` is preserved. A `file:`
+URI, absolute path or traversal after the label still fails admission.
 A machine-local locator such as `local:///mnt/data/qm9` cannot be shared.
 Use a portable, pinned remote locator instead. The checks inspect URL escapes
 even when a link immediately follows non-English

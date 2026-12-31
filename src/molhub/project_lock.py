@@ -35,7 +35,8 @@ _EVENT = re.compile(r"^(?:[Oo][Nn][_.-]|on[A-Z])")
 _ASSIGNMENT = re.compile(
     r"""(?<![a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)["']?\s*(?::?=|:(?!//))(?=\s*[^=\s])"""
 )
-_ARGUMENT = re.compile(r"""(?:^|[\s"'=,;])--?([a-zA-Z0-9_.-]+)(?=["']?\s+\S)""")
+_ARGUMENT = re.compile(r"""(?:^|[\s"'=,;])--?([a-zA-Z0-9_.-]+)(?=(?:["']\s*,\s*|["']?\s+)\S)""")
+_SHELL_EXPANSION = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*):?[-=+?]")
 # Preserve word boundaries for script (e.g. transcript is scientific evidence).
 _EXECUTION = re.compile(
     r"(?:^|[^a-z0-9])(?:scripts?|commands?|cmd|exec|execute|executable|shell|entrypoint)"
@@ -49,10 +50,12 @@ _HOOK = re.compile(
     r"(?:script|command)s?|exec(?:ute|utable)?|shell|entrypoint"
     r"|(?:pre|post|on)(?:install|load|download|fetch|sync)|trustremotecode|remotecode|pythoncode|cmd"
 )
+# Exclude only the unit expression from path detection, keeping surrounding prose.
+_ENERGY_UNIT = re.compile(r"\((?:[mkM]?eV|[mkM]?J|k?cal|Ha|Ry)[ \t]+/(?:atoms?|molecules?|mol)\)")
 # An option value may start after a quote or assignment, not just at byte zero.
 # Keep the two slashes of a remote scheme outside the path boundary.
 _PATH = re.compile(
-    r"""(?:^|[\s=,;"'(\[]|:(?!//))(?:[/\\](?!\s)|[a-zA-Z]:[/\\](?!/)|~[/\\]|file:|local:///)|"""
+    r"""(?:^|[\s=,;"'(\[]|:(?!//))(?:[/\\](?!\s)|[a-zA-Z]:[/\\](?!/)|~[/\\]|file:(?=\S)|local:///)|"""
     r"""(?:^|[/\\\s=,;:"'(\[])\.\.(?:[/\\\s,;"')\]]|$)""",
     re.I,
 )
@@ -116,7 +119,7 @@ class LockJson:
     def _unsafe_assignment(cls, text: str) -> bool:
         return any(
             cls._unsafe_field(match[1])
-            for pattern in (_ASSIGNMENT, _ARGUMENT)
+            for pattern in (_ASSIGNMENT, _ARGUMENT, _SHELL_EXPANSION)
             for match in pattern.finditer(text)
         )
 
@@ -151,7 +154,7 @@ class LockJson:
                     raise ProjectError("unsafe_lock")
             text = value
             if (
-                _PATH.search(text)
+                _PATH.search(_ENERGY_UNIT.sub("(unit)", text))
                 or re.search(r"(?:^|\s)bearer\s+\S", text, re.I)
                 or re.search(r"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----", text)
                 or "\0" in text

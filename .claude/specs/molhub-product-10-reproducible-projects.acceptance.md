@@ -72,6 +72,8 @@ ac-002、ac-003、ac-006 与 ac-009 的 lock 部分由
 `tests/test_project/test_locker.py` 和 `packages/typescript/test/project/locker.test.ts`。
 ac-008 已覆盖 lock 解析与发布前检查，包括带前缀的凭据、明文赋值与训练脚本。
 配置文本内的路径、local:///、脚本路径字段、凭据参数和 shell 默认值均有独立拒绝用例。
+紧凑和带空格的参数列表、含或不含冒号的 shell 默认值均须拒绝凭据。
+文件说明标签可保留，标签后的危险路径、文件 URI 和凭据仍拒绝。
 分词器符号、布尔预处理开关和百分数字面量须逐字节保留。sync 写入范围仍待验证。
 `regressions/project-lock.mjs` 验证 Node 快照不可篡改、离线状态不等待远程加载、
 失败后重试及回滚与更新交错。

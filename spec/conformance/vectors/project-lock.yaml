@@ -788,3 +788,87 @@ cases:
   new: checkpoint=/home/alice/models/best.pt
   missing: weights
   error: unknown_role
+- name: spaced token argv
+  action: admission
+  old: relu
+  new: '[\"train\", \"--token\", \"demo\"]'
+  error: unsafe_lock
+- name: compact password argv
+  action: admission
+  old: relu
+  new: '[\"train\",\"--password\",\"demo\"]'
+  error: unsafe_lock
+- name: single quoted API argv
+  action: admission
+  old: relu
+  new: '[''train'', ''--api-key'', ''demo'']'
+  error: unsafe_lock
+- name: shell secret fallback
+  action: admission
+  old: relu
+  new: ${DB_SECRET-demo}
+  error: unsafe_lock
+- name: shell password assignment
+  action: admission
+  old: relu
+  new: ${PASSWORD=demo}
+  error: unsafe_lock
+- name: shell tokenizer fallback
+  action: admission
+  old: relu
+  new: ${MASK_TOKEN-default}
+- name: tokenizer argv
+  action: admission
+  old: relu
+  new: '[\"--mask-token\",\"[MASK]\",\"--additional-special-token\",\"<atom>\"]'
+- name: training file label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: train.xyz'
+- name: supplementary file label
+  action: admission
+  old: Molecular potential
+  new: 'Supplementary file: config.json'
+- name: remote file label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: https://example.org/config.json'
+- name: scientific energy units
+  action: admission
+  old: Molecular potential
+  new: Energy per atom (eV /atom)
+- name: absolute path after label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: /home/alice/train.xyz'
+  error: unsafe_lock
+- name: traversal after label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: ../train.xyz'
+  error: unsafe_lock
+- name: file URI after label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: file:///home/alice/train.xyz'
+  error: unsafe_lock
+- name: relative file URI
+  action: admission
+  old: Molecular potential
+  new: file:train.xyz
+  error: unsafe_lock
+- name: signed URL after label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: https://example.org/config?token=demo'
+  error: unsafe_lock
+- name: credential after label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: train.xyz --token demo'
+  error: unsafe_lock
+- name: path after units
+  action: admission
+  old: Molecular potential
+  new: Energy (eV /atom) in /tmp/results
+  error: unsafe_lock

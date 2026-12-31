@@ -107,6 +107,11 @@ class TestLockJson:
             "checkpoint=/home/alice/models/best.pt",
             "--output=../results",
             "--password demo",
+            '["train", "--token", "demo"]',
+            '["--password","demo"]',
+            "${DB_SECRET-demo}",
+            "file:///home/me/run",
+            "Training file: ../train.xyz",
             "--token demo",
             "${DB_SECRET:=demo}",
             "local:///mnt/data/qm9",
@@ -126,6 +131,9 @@ class TestLockJson:
                 "mask_token": "[MASK]",
                 "on_the_fly": False,
                 "transcript": "50%Fe",
+                "description": "Training file: train.xyz",
+                "args": '["--mask-token","[MASK]"]',
+                "units": "Energy per atom (eV /atom)",
             }
         )
 

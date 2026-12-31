@@ -25,7 +25,8 @@ const tokenizer =
   /^(?:use|add)?(?:additional(?:special)?|mask|pad|cls|sep|unk|bos|eos|sos|special|decoderstart|start|end|blank|replacement|image|audio|video)token$/;
 const event = /^(?:[Oo][Nn][_.-]|on[A-Z])/;
 const assignment = /(?<![a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)["']?\s*(?::?=|:(?!\/\/))(?=\s*[^=\s])/g;
-const argument = /(?:^|[\s"'=,;])--?([a-zA-Z0-9_.-]+)(?=["']?\s+\S)/g;
+const argument = /(?:^|[\s"'=,;])--?([a-zA-Z0-9_.-]+)(?=(?:["']\s*,\s*|["']?\s+)\S)/g;
+const shellExpansion = /\$\{([A-Za-z_][A-Za-z0-9_]*):?[-=+?]/g;
 // Preserve word boundaries for script (e.g. transcript is scientific evidence).
 const execution =
   /(?:^|[^a-z0-9])(?:scripts?|commands?|cmd|exec|execute|executable|shell|entrypoint)(?:[_.-]?(?:path|file)s?)?$/i;
@@ -45,7 +46,7 @@ function unsafeField(name: string, value?: unknown): boolean {
 }
 
 function unsafeAssignment(text: string): boolean {
-  for (const pattern of [assignment, argument]) {
+  for (const pattern of [assignment, argument, shellExpansion]) {
     for (const match of text.matchAll(pattern)) {
       if (unsafeField(match[1] ?? "")) return true;
     }
@@ -53,9 +54,11 @@ function unsafeAssignment(text: string): boolean {
   return false;
 }
 
+// Exclude only the unit expression from path detection, keeping surrounding prose.
+const energyUnit = /\((?:[mkM]?eV|[mkM]?J|k?cal|Ha|Ry)[ \t]+\/(?:atoms?|molecules?|mol)\)/g;
 // Match argument boundaries without treating a remote scheme as an absolute path.
 const localPath =
-  /(?:^|[\s=,;"'(\[]|:(?!\/\/))(?:[\/\\](?!\s)|[a-zA-Z]:[\/\\](?!\/)|~[\/\\]|file:|local:\/\/\/)|(?:^|[\/\\\s=,;:"'(\[])\.\.(?:[\/\\\s,;"')\]]|$)/i;
+  /(?:^|[\s=,;"'(\[]|:(?!\/\/))(?:[\/\\](?!\s)|[a-zA-Z]:[\/\\](?!\/)|~[\/\\]|file:(?=\S)|local:\/\/\/)|(?:^|[\/\\\s=,;:"'(\[])\.\.(?:[\/\\\s,;"')\]]|$)/i;
 const auth =
   /:\/\/[^/\s?#]*@|[?&;#](?:[^=&\s]*(?:token|signature|credential|secret|password|(?:api|access|auth|secret|account)[_-]?key(?:[_-]?id)?)|sig|key|auth|authorization|policy|key-pair-id)=/i;
 const badName = /[/\\:*?"<>|\p{Cc}]|[. ]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu;
@@ -106,7 +109,7 @@ export function checkLockValue(value: unknown, safety = true): void {
     }
     const text = value;
     if (
-      localPath.test(text) ||
+      localPath.test(text.replace(energyUnit, "(unit)")) ||
       /(?:^|\s)bearer\s+\S/i.test(text) ||
       /-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----/.test(text) ||
       text.includes("\0")
