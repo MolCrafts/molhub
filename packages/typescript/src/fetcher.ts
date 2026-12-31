@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { open } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { open, stat } from "node:fs/promises";
 
 import { Digest } from "./digest.js";
 import {
@@ -44,7 +45,8 @@ export class Fetcher {
     if (expectedDigest != null && typeof expectedDigest !== "string")
       throw new InvalidDigest("Expected an algorithm:hex string.");
     const expected = expectedDigest == null ? undefined : Digest.parse(expectedDigest);
-    if (await this.store.has(key)) return this.store.pathFor(key);
+    const path = this.store.pathFor(key);
+    if ((await Fetcher.verify(path, expected, expectedSize)) === "verified") return path;
     if (this.offline || process.env.MOLHUB_OFFLINE === "1")
       throw new SnapshotError("offline_artifact", key);
     const reasons: Array<readonly [string, Error]> = [];
@@ -63,6 +65,24 @@ export class Fetcher {
       }
     }
     throw new AllLocatorsFailed(reasons);
+  }
+
+  /** Stream only when a digest was published. A size alone is valid evidence. */
+  static async verify(path: string, digest?: Digest, size?: number | null) {
+    try {
+      const info = await stat(path);
+      if (!info.isFile()) throw new Error("Expected a regular file");
+      if (!info.size || (size != null && info.size !== size)) return "size_mismatch";
+      if (digest) {
+        const hash = createHash(digest.algorithm);
+        for await (const chunk of createReadStream(path)) hash.update(chunk);
+        if (hash.digest("hex") !== digest.hex) return "digest_mismatch";
+      }
+      return "verified";
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return "missing";
+      throw error;
+    }
   }
 
   private async transfer(

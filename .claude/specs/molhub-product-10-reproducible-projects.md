@@ -123,7 +123,7 @@ Phase 1 实现 intent、lock 和离线 status。当前封闭格式见
   保留 `Training file: train.xyz` 等说明文字和 `(eV /atom)` 等单位。
   `file:` 后接空白可作标签，仍检查其余内容中的文件 URI、路径、凭据与签名链接。
   Markdown 行内代码的反引号与引号同样标记边界，检查其中的本地路径、目录穿越、
-  参数赋值和 Bearer 凭据。检查不改写安全文本及其原始定界符。
+  参数赋值和 Bearer 凭据。中英文标点、括号和 Markdown 强调标记同样是词法边界。检查不改写安全文本及其原始定界符。
   布尔型 on_the_fly 等预处理开关不构成事件回调。仅对 URL 片段
   解码检查凭据和签名，不要求 URL 前有空格或单词边界。解析新候选时先校验并
   分离查询结果的结构，按坐标解析所有角色后才检查候选安全性。
@@ -175,6 +175,13 @@ $MOLHUB_HOME/files/<kind>/<namespace>/<name>@<version>/<role>
 - 文件名冲突使用 coordinate/role 结构化目录，不扁平覆盖；
 - offline sync 只接受已有可验证 cache，并汇总 missing roles。
 
+两端 SyncPlan 只从已验证 lock 构建，按 coordinate、role 顺序输出
+{coordinate, role, path, state}。path 为 files/ 开头的相对路径，into 下省略 files/。
+写入前检查全部路径（含 tmp）、符号链接、NFC 和大小写冲突。
+最多四个并发角色，逐项报告完成。verify 和离线 sync 检查大小再检查已发布 digest。
+状态为 verified、missing、size_mismatch、digest_mismatch、all_locators_failed
+或 project_io_error。任意失败退出 1，保留成功项。复制到目标目录后复核临时文件再原子替换。
+
 ## Citation and provenance export
 
 `cite` 基于 lockfile 输出：
@@ -214,7 +221,7 @@ drift、sync plan 和 errors。
 - Python 与 Node project primitives + CLI init/add/remove/lock/status；
 - deterministic and drift fixtures。
 
-### Phase 2 — Sync and verify
+### Phase 2 — Sync and verify（已验证）
 
 - multi-role sync plan；
 - shared cache、offline、bounded concurrency、`--into`；
@@ -222,7 +229,7 @@ drift、sync plan 和 errors。
 
 ### Phase 3 — Node parity and citation
 
-- Node SDK/CLI parity（intent、lock、status 已验证）；
+- Node SDK/CLI parity（intent、lock、status、sync、verify 已验证）；
 - cross-language byte-identical locks（已验证）；
 - BibTeX/CSL/plain citation；
 - docs example from empty directory to offline reproduced cache。

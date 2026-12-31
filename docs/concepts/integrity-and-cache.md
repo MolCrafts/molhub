@@ -12,8 +12,10 @@ Direct callers can pass the published byte count to Python as
 `fetcher.fetch(locators, key, size=4)` or to Node as
 `await fetcher.fetch(locators, key, null, 4)` for a four-byte file without
 a digest. Caller-supplied sizes must be positive integers. Malformed caller
-metadata, including an empty digest, fails before cache lookup. A nonempty cache
-hit skips resolution, transfer and rechecking the stored bytes.
+metadata, including an empty digest, fails before cache lookup. Every cache hit checks for a
+nonempty file and verifies the supplied size and digest before skipping resolution
+and transfer. Offline mode refuses corrupt bytes. Online fetch only replaces
+them after a successful validated download.
 
 For Zenodo and Figshare, a named locator checks only the requested file. An
 empty companion file does not prevent that download. A malformed locator or

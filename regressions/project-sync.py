@@ -1,0 +1,185 @@
+"""Exercise both installed CLIs against a counting loopback source and a shared cache."""
+
+import json
+import os
+import subprocess
+import tempfile
+from collections import Counter
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Event, Lock, Thread
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+VECTORS = ROOT / "spec/conformance/vectors"
+DATA = yaml.safe_load((VECTORS / "project-lock.yaml").read_text())
+SYNC = yaml.safe_load((VECTORS / "project-sync.yaml").read_text())
+COMMANDS = (["molhub"], ["node", str(ROOT / "packages/typescript/dist/cli.js")])
+BODIES = {
+    "accepted": b"abc",
+    "digest": b"bad",
+    "size": b"abc",
+    "truncated": b"abc",
+    "valid": b"abc",
+    "weights": b"model",
+}
+FAILURES = {"accepted", "digest", "size", "truncated"}
+
+
+class Source(BaseHTTPRequestHandler):
+    calls = Counter()
+    active = peak = 0
+    gate = Event()
+    guard = Lock()
+    repair = False
+
+    def do_GET(self):
+        role = self.path[1:]
+        with Source.guard:
+            Source.calls[role] += 1
+            Source.active += 1
+            Source.peak = max(Source.peak, Source.active)
+            if Source.active == 4:
+                Source.gate.set()
+        try:
+            Source.gate.wait(3)
+            body = BODIES.get(role, b"")
+            if Source.repair and role in FAILURES:
+                body = b"abcd" if role == "size" else b"abc"
+            self.send_response(202 if role == "accepted" and not Source.repair else 200)
+            truncated = role == "truncated" and not Source.repair
+            self.send_header("Content-Length", str(len(body) + int(truncated)))
+            self.end_headers()
+            self.wfile.write(body)
+        finally:
+            with Source.guard:
+                Source.active -= 1
+
+    do_HEAD = do_GET
+
+
+def workflow(root, command, peer, url):
+    root.mkdir()
+    home = root / "home"
+    lock = root / "molhub.lock"
+    env = {
+        **os.environ,
+        "MOLHUB_HOME": str(home),
+        "MOLHUB_REGISTRY_URL": url + "/registry",
+        "MOLHUB_OFFLINE": "0",
+    }
+
+    def run(cli, *args, error=None, states=None):
+        result = subprocess.run(
+            [*cli, *args, "--json"], capture_output=True, cwd=root, env=env, timeout=20
+        )
+        failed = error is not None or bool(states and set(states.values()) - {"verified"})
+        assert result.returncode == int(failed), result
+        if error:
+            assert json.loads(result.stderr) == {"error": error}, result
+            return
+        expected = [{**row, "state": states.get(row["role"], "verified")} for row in plan]
+        assert (
+            result.stdout
+            == (json.dumps(expected, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+        ), result
+        assert not result.stderr, result
+
+    Source.calls.clear()
+    Source.gate.clear()
+    Source.peak = 0
+    Source.repair = False
+    run(command, "verify", error="lock_missing")
+    document = json.loads(DATA["golden"])
+    dataset, model = document["artifacts"]
+    dataset["selected_roles"] = sorted(set(BODIES) - {"weights"})
+    main = dataset["manifest"]["artifacts"][0]
+    files = []
+    for role in dataset["selected_roles"]:
+        item = {
+            **main,
+            "role": role,
+            "locators": [url + "/" + role],
+            "size": 4 if role == "size" else 3,
+        }
+        if role != "size":
+            item["digest"] = SYNC["digest"]
+        files.append(item)
+    dataset["manifest"]["artifacts"] = files
+    model["manifest"]["artifacts"][1]["locators"] = [url + "/weights"]
+    text = json.dumps(document)
+    plan = [
+        dict(
+            coordinate=row["coordinate"],
+            role=role,
+            path="files/" + row["coordinate"].replace(":", "/") + "/" + role,
+        )
+        for row in document["artifacts"]
+        for role in row["selected_roles"]
+    ]
+    lock.write_text(text.replace("config.json", "../config.json"))
+    run(command, "sync", error="unsafe_lock")
+    lock.write_text(text.replace('"accepted"', '"DIGEST"'))
+    run(command, "sync", error="unsafe_lock")
+    lock.write_text(text)
+    outside = root / "outside"
+    outside.mkdir()
+    out = root / "out"
+    out.mkdir()
+    (out / "model").symlink_to(outside)
+    run(command, "sync", "--into", "out", error="unsafe_destination")
+    run(command, "sync", "--into", "../elsewhere", error="unsafe_destination")
+    assert not home.exists() and not Source.calls and not list(outside.iterdir())
+    home.mkdir()
+    (home / "tmp").symlink_to(outside)
+    run(command, "sync", error="unsafe_destination")
+    (home / "tmp").unlink()
+    (home / "files").symlink_to(outside)
+    run(command, "sync", error="unsafe_destination")
+    (home / "files").unlink()
+    assert not Source.calls and not list(outside.iterdir())
+    cached = {row["role"]: home / row["path"] for row in plan}
+    cached["digest"].parent.mkdir(parents=True)
+    cached["digest"].write_bytes(b"old")
+    run(command, "sync", states=dict.fromkeys(FAILURES, "all_locators_failed"))
+    assert Source.peak == 4 and Source.calls == Counter(BODIES.keys()), Source.calls
+    assert cached["digest"].read_bytes() == b"old"
+    assert all(not cached[r].exists() for r in FAILURES - {"digest"})
+    assert not list((home / "tmp").iterdir())
+    for role in ("valid", "weights"):
+        assert cached[role].read_bytes() == BODIES[role]
+    before = Source.calls.copy()
+    failures = {**dict.fromkeys(FAILURES, "missing"), "digest": "digest_mismatch"}
+    run(peer, "verify", states=failures)
+    run(command, "sync", "--offline", states=failures)
+    assert Source.calls == before
+    Source.repair = True
+    run(command, "sync", states={})
+    assert Source.calls == before + Counter(FAILURES)
+    before = Source.calls.copy()
+    run(peer, "sync", states={})
+    run(peer, "verify", states={})
+    run(peer, "sync", "--offline", "--into", "reproduced", states={})
+    assert Source.calls == before and lock.read_text() == text
+    for row in plan:
+        role = row["role"]
+        copy = root / "reproduced" / row["path"].removeprefix("files/")
+        assert (
+            copy.read_bytes()
+            == cached[role].read_bytes()
+            == {"weights": b"model", "size": b"abcd"}.get(role, b"abc")
+        )
+        assert not copy.samefile(cached[role])
+    assert len([p for p in (root / "reproduced").rglob("*") if p.is_file()]) == len(plan)
+
+
+with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Source) as server:
+    Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        for i, cli in enumerate(COMMANDS):
+            workflow(
+                Path(tmp) / str(i), cli, COMMANDS[1 - i], f"http://127.0.0.1:{server.server_port}"
+            )
+    finally:
+        server.shutdown()

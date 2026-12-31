@@ -145,7 +145,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProjectLock } from "@molcrafts/molhub";
-import { FileStore, Molhub, ProjectLocker, ProjectManifest } from "@molcrafts/molhub/node";
+import { FileStore, Molhub, ProjectLocker, ProjectManifest, SyncPlan } from "@molcrafts/molhub/node";
 
 const dir = await mkdtemp(join(tmpdir(), "molhub-"));
 try {
@@ -160,6 +160,9 @@ try {
   const lock = await locker.lock(hub.snapshots);
   console.log(ProjectLock.parse(lock.toJson()).document);
   console.log(await locker.status(hub.snapshots, store));
+  const plan = new SyncPlan(lock, new FileStore(dir));
+  console.log(plan.plan(), await plan.verify());
+  console.log(await plan.sync({offline: true, into: join(dir, "inputs"), progress: console.log}));
 } finally {
   await rm(dir, { recursive: true });
 }
@@ -199,3 +202,7 @@ Checks also apply inside Markdown code spans and quoted text, including
 bearer credentials. Safe descriptions retain their original delimiters.
 Admission precedes drift and refresh checks. Rejection preserves the old
 lock bytes and modification time.
+
+Node exposes `SyncPlan`. Use `await plan.sync()` to fill the cache online.
+Supply a `fetcher` using the same store for custom sources.
+See [results and limits](../guides/finding-and-fetching.md#reproduce-selected-files-offline).

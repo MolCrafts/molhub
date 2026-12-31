@@ -21,12 +21,12 @@ criteria:
     summary: "Lock 可在 registry 离线时 sync"
     type: runtime
     pass_when: "仅凭 lockfile 和 source drivers 可 fetch selected roles；cache hit 的 offline sync 零网络，missing roles 有完整汇总"
-    status: pending
+    status: passed
   - id: ac-005
     summary: "Multi-artifact sync 保持 transport 安全"
     type: runtime
     pass_when: "bounded concurrent sync 中 202、截断、size/digest mismatch、单 role failure 不留下最终半文件，也不覆盖其他成功 cache entry"
-    status: pending
+    status: passed
   - id: ac-006
     summary: "Registry drift 被识别而非静默刷新"
     type: integrity
@@ -41,7 +41,7 @@ criteria:
     summary: "不受信任 lockfile 不能逃逸或执行代码"
     type: security
     pass_when: "path traversal、absolute filename、signed URL/token fields、unknown schema 和 plugin/model executable hooks 被拒绝；sync 只写 shared cache/explicit into root"
-    status: pending
+    status: passed
   - id: ac-009
     summary: "项目文件写入可恢复"
     type: runtime
@@ -76,6 +76,9 @@ ac-008 已覆盖 lock 解析与发布前检查，包括带前缀的凭据、明�
 文件说明标签可保留，标签后的危险路径、文件 URI 和凭据仍拒绝。
 Markdown 中的绝对路径、目录穿越、凭据参数和引号内的 Bearer 凭据分别验证。
 行内代码中的普通文件名、远程链接、分词参数和科学单位逐字节保留。
-分词器符号、布尔预处理开关和百分数字面量须逐字节保留。sync 写入范围仍待验证。
+分词器符号、布尔预处理开关和百分数字面量须逐字节保留。中文标点、括号和 Markdown 强调边界由 admission 用例覆盖。
+ac-004、ac-005 与 ac-008 的写入范围见 project-sync.yaml、regressions/pin-project-sync.py、
+regressions/project-sync.py 和两端 project 单测，覆盖并发、损坏缓存、传输失败、复制中断、
+符号链接与路径冲突。citation 仍待验证。
 `regressions/project-lock.mjs` 验证 Node 快照不可篡改、离线状态不等待远程加载、
 失败后重试及回滚与更新交错。

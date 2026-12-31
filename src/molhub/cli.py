@@ -70,6 +70,7 @@ from molhub.loader.naming import DatasetName
 from molhub.manifest import InvalidManifest
 from molhub.molhub import Molhub
 from molhub.project import ProjectError, ProjectFile, ProjectLocker, ProjectManifest
+from molhub.project.sync import SyncPlan
 from molhub.registry import UnknownArtifact
 from molhub.snapshot_errors import SnapshotError
 from molhub.sources import BlobStore, Digest, Fetcher, SourceError
@@ -404,6 +405,55 @@ def lock(
     except (ProjectError, SnapshotError, InvalidManifest) as exc:
         _project_failure(exc, structured)
         raise typer.Exit(1) from exc
+
+
+@app.command()
+def sync(
+    ctx: typer.Context,
+    into: Annotated[
+        Path | None, typer.Option("--into", help="Copy verified roles under this directory.")
+    ] = None,
+    home: _HomeOption = None,
+    offline: _Offline = False,
+    structured: _JsonOption = False,
+):
+    """Fetch locked roles or use only verified cache files with --offline."""
+    _locked_roles(home, structured, offline=offline or ctx.obj, into=into)
+
+
+@app.command()
+def verify(home: _HomeOption = None, offline: _Offline = False, structured: _JsonOption = False):
+    """Check every selected cache file offline against molhub.lock."""
+    _locked_roles(home, structured, offline=True, verify_only=True)
+
+
+def _locked_roles(
+    home: Path | None,
+    structured: bool,
+    *,
+    offline: bool,
+    into: Path | None = None,
+    verify_only: bool = False,
+):
+    def progress(row: dict[str, str]):
+        typer.echo(f"{row['coordinate']} {row['role']} {row['state']}", err=True)
+
+    try:
+        lock = ProjectLocker().read()
+        if lock is None:
+            raise ProjectError("lock_missing")
+        plan = SyncPlan(lock, BlobStore(home))
+        rows = (
+            plan.verify()
+            if verify_only
+            else plan.sync(offline=offline, into=into, progress=None if structured else progress)
+        )
+    except ProjectError as exc:
+        _project_failure(exc, structured)
+        raise typer.Exit(1) from exc
+    typer.echo(json.dumps(rows, ensure_ascii=False, separators=(",", ":")))
+    if any(row["state"] != "verified" for row in rows):
+        raise typer.Exit(1)
 
 
 @app.command()

@@ -436,7 +436,7 @@ See [ordering and change records](../guides/finding-and-fetching.md#browse-a-fam
 ```python
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from molhub import Molhub, ProjectLock, ProjectLocker, ProjectManifest
+from molhub import Molhub, ProjectLock, ProjectLocker, ProjectManifest, SyncPlan
 from molhub.sources import BlobStore
 
 with TemporaryDirectory() as folder:
@@ -449,6 +449,10 @@ with TemporaryDirectory() as folder:
     lock = locker.lock(snapshots)
     assert ProjectLock.parse(lock.to_json()).document == lock.document
     print(locker.status(snapshots, BlobStore()))
+    plan = SyncPlan(lock, BlobStore(folder))
+    print(plan.plan())
+    assert plan.verify()[0]["state"] == "missing"
+    print(plan.sync(offline=True, into=Path(folder) / "inputs", progress=print))
 ```
 
 `ProjectLock.parse` accepts UTF-8 bytes or text. Its `document` is a detached
@@ -478,3 +482,7 @@ Checks also apply inside Markdown code spans and quoted text, including
 bearer credentials. Safe descriptions retain their original delimiters.
 Admission precedes drift and
 refresh checks. Rejection leaves the previous lock and its mtime intact.
+
+Use `plan.sync()` to fill the shared cache online. Pass a `Fetcher` using
+the same store via `fetcher=` for custom drivers. The progress callback
+runs on worker threads. See [results and limits](../guides/finding-and-fetching.md#reproduce-selected-files-offline).

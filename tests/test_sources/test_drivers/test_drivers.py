@@ -20,7 +20,7 @@ class TestDriversConstruction:
 
     def test_discover_includes_the_builtin_schemes(self):
         schemes = set(Drivers.discover().schemes())
-        assert {"https", "zenodo", "figshare", "hf", "molhub"} <= schemes
+        assert {"http", "https", "zenodo", "figshare", "hf", "molhub"} <= schemes
 
     def test_discover_is_repeatable(self):
         assert set(Drivers.discover().schemes()) == set(Drivers.discover().schemes())

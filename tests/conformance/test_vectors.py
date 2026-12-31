@@ -18,6 +18,7 @@ from molhub.manifest import InvalidManifest, Manifest
 from molhub.project import ProjectError, ProjectLock, ProjectManifest
 from molhub.project.file import AtomicFile
 from molhub.project.status import ProjectStatus
+from molhub.project.sync import SyncPlan
 from molhub.registry import Registry, UnknownArtifact
 from molhub.snapshot_errors import SnapshotError
 from molhub.sources import (
@@ -252,7 +253,8 @@ PINNED_COUNTS = {
     "manifest.yaml": 49,
     "registry.yaml": 10,
     "project_intent.yaml": 39,
-    "project-lock.yaml": 155,
+    "project-lock.yaml": 170,
+    "project-sync.yaml": 4,
     "registry-snapshots.yaml": 25,
     "http-locators.yaml": 32,
     "fallback.yaml": 16,
@@ -499,3 +501,26 @@ def test_project_lock_vectors(case, tmp_path, monkeypatch):
         assert exc.code == case["error"]
     else:
         assert result is case["write"]
+
+
+@pytest.mark.parametrize("case", _cases("project-sync.yaml"))
+def test_project_sync(case, tmp_path):
+    fixture = _document("project-sync.yaml")
+    text = _document("project-lock.yaml")["golden"].replace("md5:" + "a" * 32, fixture["digest"])
+    plan = SyncPlan(ProjectLock.parse(text), BlobStore(tmp_path))
+    assert plan.plan() == fixture["plan"]
+    expected = []
+    for row, body, state in zip(fixture["plan"], case["bodies"], case["states"], strict=True):
+        if body is not None:
+            path = tmp_path / row["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body)
+        expected.append({**row, "state": state})
+    assert plan.verify() == expected
+    assert plan.sync(offline=True, into=tmp_path / "out") == expected
+    for row, body in zip(expected, case["bodies"], strict=True):
+        copy = tmp_path / "out" / row["path"].removeprefix("files/")
+        if row["state"] == "verified":
+            assert copy.read_text() == body
+        else:
+            assert not copy.exists()

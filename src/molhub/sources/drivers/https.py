@@ -27,13 +27,15 @@ class HttpsSource:
     """Fetches bytes over HTTP(S).
 
     Args:
+        scheme: Direct HTTP or HTTPS locator scheme.
         user_agent: Value sent as ``User-Agent``. Some scientific hosts reject
             the stdlib default.
     """
 
     scheme = "https"
 
-    def __init__(self, *, user_agent: str = _USER_AGENT) -> None:
+    def __init__(self, *, user_agent: str = _USER_AGENT, scheme: str = "https") -> None:
+        self.scheme = scheme
         self._user_agent = user_agent
 
     def resolve(self, locator: Locator) -> list[RemoteFile]:

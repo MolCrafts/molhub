@@ -943,3 +943,74 @@ cases:
   action: admission
   old: Molecular potential
   new: Energy `(eV /atom)` for `50%Fe`
+- name: Chinese path
+  action: admission
+  old: Molecular potential
+  new: '训练文件：/home/alice/train.xyz'
+  error: unsafe_lock
+- name: Chinese option
+  action: admission
+  old: Molecular potential
+  new: '训练，--token demo'
+  error: unsafe_lock
+- name: Chinese bearer
+  action: admission
+  old: Molecular potential
+  new: '令牌：Bearer demo'
+  error: unsafe_lock
+- name: bold path
+  action: admission
+  old: Molecular potential
+  new: 'Training file: **/home/alice/train.xyz**'
+  error: unsafe_lock
+- name: italic option
+  action: admission
+  old: Molecular potential
+  new: 'Use *--token demo*'
+  error: unsafe_lock
+- name: parenthesized option
+  action: admission
+  old: Molecular potential
+  new: 'run (--token demo)'
+  error: unsafe_lock
+- name: braced option
+  action: admission
+  old: Molecular potential
+  new: 'run {--password demo}'
+  error: unsafe_lock
+- name: underscore path
+  action: admission
+  old: Molecular potential
+  new: '__/home/alice/train.xyz__'
+  error: unsafe_lock
+- name: bold quoted argument
+  action: admission
+  old: Molecular potential
+  new: 'run **--api-key** demo'
+  error: unsafe_lock
+- name: CJK quoted credential
+  action: admission
+  old: Molecular potential
+  new: '命令「--token demo」'
+  error: unsafe_lock
+- name: nested emphasis traversal
+  action: admission
+  old: Molecular potential
+  new: '(**../weights.pt**)'
+  error: unsafe_lock
+- name: Chinese filename
+  action: admission
+  old: Molecular potential
+  new: '训练文件：**train.xyz**'
+- name: bold remote
+  action: admission
+  old: Molecular potential
+  new: 'Training file: **https://example.org/train.xyz**'
+- name: parenthesized tokenizer
+  action: admission
+  old: Molecular potential
+  new: '(--mask-token [MASK])'
+- name: scientific emphasis
+  action: admission
+  old: Molecular potential
+  new: '能量：**(eV /atom)** 50%Fe'

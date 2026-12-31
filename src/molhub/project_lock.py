@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import unicodedata
 from collections.abc import Callable
 from copy import deepcopy
 from decimal import Decimal
@@ -35,7 +36,11 @@ _EVENT = re.compile(r"^(?:[Oo][Nn][_.-]|on[A-Z])")
 _ASSIGNMENT = re.compile(
     r"""(?<![a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)["']?\s*(?::?=|:(?!//))(?=\s*[^=\s])"""
 )
-_ARGUMENT = re.compile(r"""(?:^|[\s"'=,;])--?([a-zA-Z0-9_.-]+)(?=(?:["']\s*,\s*|["']?\s+)\S)""")
+# Scan token starts once. Punctuation and Markdown quoting separate tokens,
+# except for internal name characters, path separators and remote scheme slashes.
+_BOUNDARY = re.compile(r"""(?<![\w./\\:-])|(?<=:)(?!//)""")
+_MARKUP = re.compile(r"""[\x60*~"'‘’“”]+|(?<!\w)_+|_+(?!\w)""")
+_ARGUMENT = re.compile(r"""(?:--?([a-zA-Z0-9_.-]+)|bearer)(?=(?:"?\s*,\s*|"?\s+)\S)""", re.I)
 _SHELL_EXPANSION = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*):?[-=+?]")
 # Preserve word boundaries for script (e.g. transcript is scientific evidence).
 _EXECUTION = re.compile(
@@ -52,13 +57,8 @@ _HOOK = re.compile(
 )
 # Exclude only the unit expression from path detection, keeping surrounding prose.
 _ENERGY_UNIT = re.compile(r"\((?:[mkM]?eV|[mkM]?J|k?cal|Ha|Ry)[ \t]+/(?:atoms?|molecules?|mol)\)")
-# An option value may start after a quote or assignment, not just at byte zero.
-# Keep the two slashes of a remote scheme outside the path boundary.
-_PATH = re.compile(
-    r"""(?:^|[\s=,;"'(\[]|:(?!//))(?:[/\\](?!\s)|[a-zA-Z]:[/\\](?!/)|~[/\\]|file:(?=\S)|local:///)|"""
-    r"""(?:^|[/\\\s=,;:"'(\[])\.\.(?:[/\\\s,;"')\]]|$)""",
-    re.I,
-)
+_PATH = re.compile(r"[/\\](?!\s)|[a-zA-Z]:[/\\](?!/)|file:(?=\S)|local:///", re.I)
+_PARENT = re.compile(r"(?<![\w.-])\.\.(?![\w.-])")
 _URL = re.compile(r"(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*://[^\s]+")
 _AUTH = re.compile(
     r"://[^/\s?#]*@|[?&;#](?:[^=&\s]*(?:token|signature|credential|secret|password|"
@@ -117,18 +117,23 @@ class LockJson:
 
     @classmethod
     def _unsafe_text(cls, value: str) -> bool:
-        # Treat Markdown delimiters as quotes only while scanning. Evidence stays verbatim.
-        text = re.sub(r"`+|[‘’“”]", '"', value)
+        # Fold delimiters only on the scanning view. Keep the original evidence.
+        text = _MARKUP.sub('"', _ENERGY_UNIT.sub("(unit)", value))
+        for start in _BOUNDARY.finditer(text):
+            if _PATH.match(text, start.start()):
+                return True
+            option = _ARGUMENT.match(text, start.start())
+            if option and (not option[1] or cls._unsafe_field(option[1])):
+                return True
         if (
-            _PATH.search(_ENERGY_UNIT.sub("(unit)", text))
-            or re.search(r"""(?:^|[\s"'=,;:(\[])bearer(?:["']\s*,\s*|["']?\s+)\S""", text, re.I)
+            _PARENT.search(text)
             or re.search(r"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----", text)
             or "\0" in text
         ):
             return True
         return any(
             cls._unsafe_field(match[1])
-            for pattern in (_ASSIGNMENT, _ARGUMENT, _SHELL_EXPANSION)
+            for pattern in (_ASSIGNMENT, _SHELL_EXPANSION)
             for match in pattern.finditer(text)
         )
 
@@ -181,6 +186,7 @@ class ProjectLock:
                 raise ProjectError("invalid_lock")
             entries = []
             paths = set()
+            exact = set()
             for row in document["artifacts"]:
                 pin = ProjectManifest.pin(row["coordinate"], stored=True)
                 manifest = deepcopy(row["manifest"])
@@ -200,9 +206,13 @@ class ProjectLock:
                     # Registry admission restricts roles to segments that the
                     # shared cache preserves verbatim. No lossy alias is valid.
                     key = prefix + "/" + file["role"]
-                    if key in paths:
+                    if key in exact:
                         raise ProjectError("invalid_lock")
-                    paths.add(key)
+                    exact.add(key)
+                    normalized = unicodedata.normalize("NFC", key).upper().lower()
+                    if normalized in paths:
+                        raise ProjectError("unsafe_lock")
+                    paths.add(normalized)
                     if any(
                         _BAD_NAME.search(unquote(name, errors="strict"))
                         for name in (file["filename"], file["role"])

@@ -90,6 +90,16 @@ class TestFetcherEvidence:
 
 
 class TestFetcherCache:
+    @pytest.mark.parametrize("bad", [b"x", b"bad bytes!"])
+    def test_rechecks_warm_size_and_digest_before_fetch(self, molhub_home, bad):
+        fake = FakeSource(bodies={"a": _GOOD})
+        fetcher = _fetcher(fake, molhub_home)
+        cached = fetcher.blobs.path_for(KEY)
+        cached.parent.mkdir(parents=True)
+        cached.write_bytes(bad)
+        assert fetcher.fetch(["fake://a"], KEY, size=len(_GOOD), digest=_MD5).read_bytes() == _GOOD
+        assert fake.fetch_calls == ["fake://a"]
+
     def test_second_fetch_makes_no_network_call(self, molhub_home):
         fake = FakeSource(bodies={"a": _GOOD})
         fetcher = _fetcher(fake, molhub_home)

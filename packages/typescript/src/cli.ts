@@ -16,6 +16,7 @@ import {
   ProjectManifest,
   type SearchQuery,
   SnapshotError,
+  SyncPlan,
   UnknownArtifact,
 } from "./node.js";
 
@@ -32,6 +33,8 @@ type Arguments = (
         | "fetch"
         | "versions"
         | "registry"
+        | "sync"
+        | "verify"
         | "lock"
         | "status"
         | "init"
@@ -56,6 +59,8 @@ type Arguments = (
 
 const USAGE = [
   "Usage (all commands accept --offline and --home path):",
+  "  molhub-js sync [--offline] [--into directory] [--json]  (fetch or copy verified locked roles)",
+  "  molhub-js verify [--json]  (check locked files offline)",
   "  molhub-js lock [--refresh] [--registry source] [--json]  (record immutable evidence)",
   "  molhub-js status [--registry source] [--json]  (offline project and cache differences)",
   "  molhub-js registry status [--check]",
@@ -88,7 +93,23 @@ try {
     offline: args.offline,
     ...(args.registry !== undefined ? { registry: args.registry } : {}),
   });
-  if (args.command === "registry") {
+  if (args.command === "sync" || args.command === "verify") {
+    const lock = await new ProjectLocker().read();
+    if (!lock) throw new ProjectError("lock_missing");
+    const plan = new SyncPlan(lock, store);
+    const results =
+      args.command === "verify"
+        ? await plan.verify()
+        : await plan.sync({
+            offline: args.offline,
+            ...(args.into !== undefined ? { into: args.into } : {}),
+            progress: ({ coordinate, role, state }) => {
+              if (!args.json) console.error(`${coordinate} ${role} ${state}`);
+            },
+          });
+    console.log(JSON.stringify(results));
+    if (results.some((row) => row.state !== "verified")) process.exitCode = 1;
+  } else if (args.command === "registry") {
     let status: Awaited<ReturnType<typeof hub.snapshots.status>>;
     if (args.action === "status" && !args.value)
       status = await hub.snapshots.status({ check: args.check });
@@ -274,6 +295,8 @@ function parseArguments(argv: readonly string[]): Arguments {
     command !== "search" &&
     command !== "info" &&
     command !== "fetch" &&
+    command !== "sync" &&
+    command !== "verify" &&
     command !== "lock" &&
     command !== "status" &&
     command !== "init" &&
@@ -311,7 +334,9 @@ function parseArguments(argv: readonly string[]): Arguments {
     }
     if (
       token === "--json" &&
-      (command === "lock" ||
+      (command === "sync" ||
+        command === "verify" ||
+        command === "lock" ||
         command === "status" ||
         command === "search" ||
         command === "versions" ||
@@ -321,7 +346,8 @@ function parseArguments(argv: readonly string[]): Arguments {
       continue;
     }
     if (!token.startsWith("--")) {
-      if (command === "lock" || command === "status") throw new Error(USAGE);
+      if (command === "sync" || command === "verify" || command === "lock" || command === "status")
+        throw new Error(USAGE);
       if (command === "compare" && value !== undefined && right === undefined) {
         right = token;
         continue;
@@ -356,7 +382,7 @@ function parseArguments(argv: readonly string[]): Arguments {
     if (next === "" && token !== "--role") throw new Error(`${token} requires a value.`);
     if (token === "--revision" && action === "update") revision = next;
     else if (token === "--home") home = next;
-    else if (token === "--registry") registry = next;
+    else if (token === "--registry" && command !== "sync" && command !== "verify") registry = next;
     else if (token === "--role" && command === "add") roles.push(next);
     else if (command === "search") {
       if (key === "kind") {
@@ -371,7 +397,7 @@ function parseArguments(argv: readonly string[]): Arguments {
       )
         filters.inspectable = next;
       else throw new Error(`Invalid search option ${token} ${next}.`);
-    } else if (token === "--into" && command === "fetch") into = next;
+    } else if (token === "--into" && (command === "fetch" || command === "sync")) into = next;
     else throw new Error(`Unknown option ${token} for ${command}.`);
   }
   const options = {

@@ -436,3 +436,34 @@ for locked selections. `present` checks only nonempty regular files and any
 declared size. `missing` and `size_mismatch` require attention. This command
 does no digest verification, downloading or repair. A broken cache directory
 or inaccessible file gives `project_io_error`. Only absent files are `missing`.
+
+## Reproduce selected files offline
+
+After locking the example above, run the first command while connected.
+Carry the lock and the same cache to the offline machine. Point
+`MOLHUB_HOME` or `--home` at that cache. Either CLI can use the other's files.
+
+```sh
+molhub sync
+molhub-js verify --json
+molhub-js sync --offline --into inputs
+```
+
+The copy at `inputs/dataset/molcrafts/qm9@v2/main` is independent of the
+cache. Sync uses the selected roles in the lock alone, with up to four
+workers. It checks nonempty bytes, size and any published digest before
+reuse or replacement. A size alone cannot detect same-length damage.
+Verify and offline sync never contact a source or registry. Online sync
+tries mirrors in lock order for missing or invalid files. Independent
+successes survive failures. Copies replace existing files atomically.
+
+Stdout lists coordinate, role, cache-relative path and state in lock order.
+Sync prints completions to stderr unless given `--json`. Any failure exits 1.
+Look for `missing`, `size_mismatch`, `digest_mismatch`, `all_locators_failed`
+or `project_io_error` among the `verified` results. With `--json`, failures
+before processing give an error object on stderr. These include `lock_missing`,
+`unsafe_lock` for case or Unicode normalization collisions and
+`unsafe_destination` for symlinks, parent segments in the output path or
+an output root inside cache files or staging. Use directories you control
+and keep their structure stable during sync. Lock admission also checks
+paths and credentials inside emphasis, parentheses and non-English punctuation.

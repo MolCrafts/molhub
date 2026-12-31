@@ -80,3 +80,8 @@ preserve the replaced bytes exactly.
 4. Compare retained evidence before checking refresh. Neither `registry_drift`
    nor `refresh_required` nor any admission error changes existing bytes or mtime.
    Cache I/O errors use `project_io_error` and cannot be reported as missing.
+
+`project-sync.yaml` selects the lock golden's roles with a known MD5 fixture.
+`regressions/pin-project-sync.py` checks the plan and offline results independently.
+Both SDKs return planned or completed rows in lock order. Offline errors are
+per role. `regressions/project-sync.py` checks both CLI directions and atomic repair.

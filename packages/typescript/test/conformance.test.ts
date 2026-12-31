@@ -3,7 +3,7 @@ import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ProjectLock as BrowserLock } from "../src/browser.js";
-import { ProjectLock } from "../src/node.js";
+import { ProjectLock, SyncPlan } from "../src/node.js";
 import { AtomicFile } from "../src/project/file.js";
 import { ProjectStatus } from "../src/project/status.js";
 
@@ -83,7 +83,8 @@ const pinnedCounts: Record<string, number> = {
   "registry-snapshots.yaml": 25,
   "http-locators.yaml": 32,
   "project_intent.yaml": 39,
-  "project-lock.yaml": 155,
+  "project-lock.yaml": 170,
+  "project-sync.yaml": 4,
 };
 
 function checkCoverage(corpus: string[], tests: string[]) {
@@ -607,6 +608,41 @@ describe("portable project locks", () => {
           expect.objectContaining({ code: row.error }),
         );
       else expect(lock.replaces(original, row.refresh)).toBe(row.write);
+    });
+  }
+});
+
+describe("selected project roles", () => {
+  const file = "project-sync.yaml";
+  const fixture = vector(file);
+  for (const example of cases(file)) {
+    register(file, example.name, async () => {
+      const home = await temporaryDirectory();
+      const text = vector("project-lock.yaml").golden.replaceAll(
+        `md5:${"a".repeat(32)}`,
+        fixture.digest,
+      );
+      const plan = new SyncPlan(ProjectLock.parse(text), new FileStore(home));
+      expect(plan.plan()).toEqual(fixture.plan);
+      const expected = fixture.plan.map((row: VectorCase, i: number) => ({
+        ...row,
+        state: example.states[i],
+      }));
+      for (const [i, row] of expected.entries()) {
+        const body = example.bodies[i];
+        if (body === null) continue;
+        const target = path.join(home, row.path);
+        await fs.mkdir(path.dirname(target), { recursive: true });
+        await writeFile(target, body);
+      }
+      expect(await plan.verify()).toEqual(expected);
+      const into = path.join(home, "out");
+      expect(await plan.sync({ offline: true, into })).toEqual(expected);
+      for (const [i, row] of expected.entries()) {
+        const copy = readFile(path.join(into, row.path.slice(6)), "utf8");
+        if (row.state === "verified") expect(await copy).toBe(example.bodies[i]);
+        else await expect(copy).rejects.toMatchObject({ code: "ENOENT" });
+      }
     });
   }
 });

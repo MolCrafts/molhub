@@ -61,7 +61,7 @@ In a new directory, run `molhub init` and `molhub add qm9@v2 --role main`
 to record the selection in `molhub.toml`. The [project guide](docs/guides/finding-and-fetching.md#project-intent)
 covers Python and Node. Editing intent does not download artifacts or change a lockfile.
 Run `molhub lock` to record the evidence in `molhub.lock` and `molhub status` to inspect
-local differences offline. Node offers the same commands under `molhub-js`.
+local differences offline. Use [sync and verify](docs/guides/finding-and-fetching.md#reproduce-selected-files-offline) to reproduce selected files. Node offers the same commands under `molhub-js`.
 
 ## Building molhub
 

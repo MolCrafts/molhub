@@ -1,0 +1,20 @@
+description: Use project-lock.yaml golden with both md5 placeholders set to the published abc digest.
+digest: md5:900150983cd24fb0d6963f7d28e17f72
+plan:
+  - {coordinate: 'dataset:molcrafts/qm9@v2', role: main, path: files/dataset/molcrafts/qm9@v2/main, state: planned}
+  - {coordinate: 'dataset:molcrafts/qm9@v2', role: '', path: files/dataset/molcrafts/qm9@v2/, state: planned}
+  - {coordinate: 'dataset:molcrafts/qm9@v2', role: '🧪', path: files/dataset/molcrafts/qm9@v2/🧪, state: planned}
+  - {coordinate: 'model:acme/mace@1', role: weights, path: files/model/acme/mace@1/weights, state: planned}
+cases:
+  - name: selected files in scalar order
+    bodies: [abcdef, abc, abc, model]
+    states: [verified, verified, verified, verified]
+  - name: every missing role
+    bodies: [null, null, null, null]
+    states: [missing, missing, missing, missing]
+  - name: mixed corrupt and missing
+    bodies: [short, bad, null, model]
+    states: [size_mismatch, digest_mismatch, missing, verified]
+  - name: zero length and size only
+    bodies: [fedcba, '', abc, '']
+    states: [verified, size_mismatch, verified, size_mismatch]

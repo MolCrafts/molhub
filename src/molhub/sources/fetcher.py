@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from collections.abc import Sequence
 from pathlib import Path
+from stat import S_ISREG
 
 from molhub.snapshot_errors import SnapshotError
 from molhub.sources.blobs import BlobStore
@@ -58,7 +59,7 @@ class Fetcher:
         """Return a local path holding the artifact's bytes.
 
         Tries each locator in order and returns as soon as one succeeds. A file
-        already in the cache short-circuits the whole thing without any network
+        already in the cache matching the evidence needs no network
         access.
 
         Args:
@@ -87,7 +88,7 @@ class Fetcher:
             raise InvalidDigest("Expected a digest or an algorithm:hex string.")
         expected = Digest.parse(digest) if isinstance(digest, str) else digest
         cached = self._blobs.path_for(key)
-        if self._blobs.has(key):
+        if self.verify(cached, expected, size) == "verified":
             return cached
         if offline or os.getenv("MOLHUB_OFFLINE") == "1":
             raise SnapshotError("offline_artifact", key)
@@ -100,6 +101,22 @@ class Fetcher:
             except (SourceError, OSError) as error:
                 reasons.append((str(candidate), error))
         raise AllLocatorsFailed(reasons)
+
+    @staticmethod
+    def verify(path: Path, digest: Digest | None, size: int | None) -> str:
+        """Check a regular file against every supplied fact without contacting a source."""
+        try:
+            info = path.stat()
+            if not S_ISREG(info.st_mode):
+                raise OSError("Expected a regular file")
+            received = info.st_size
+            if not received or size is not None and received != size:
+                return "size_mismatch"
+            if digest and not Digest.of_file(path, algorithm=digest.algorithm).matches(digest):
+                return "digest_mismatch"
+        except FileNotFoundError:
+            return "missing"
+        return "verified"
 
     def _fetch_one(
         self, locator: Locator, key: str, expected: Digest | None, size: int | None = None
