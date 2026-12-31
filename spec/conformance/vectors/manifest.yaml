@@ -52,3 +52,135 @@ cases:
           locators: [zenodo://123/two.xyz]
           size: 4
     expect: { error: duplicate_role }
+  - name: reject boolean size
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: true }
+    expect: { error: invalid_manifest }
+  - name: reject fractional size
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: 4.9 }
+    expect: { error: invalid_manifest }
+  - name: reject string size
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: "4" }
+    expect: { error: invalid_manifest }
+  - name: reject zero size
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: 0 }
+    expect: { error: invalid_manifest }
+  - name: reject negative size
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: -1 }
+    expect: { error: invalid_manifest }
+  - name: reject null size
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: null, digest: "md5:0123456789abcdef0123456789abcdef" }
+    expect: { error: invalid_manifest }
+  - name: reject null digest
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: 4, digest: null }
+    expect: { error: invalid_manifest }
+  - name: reject empty digest
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: 4, digest: "" }
+    expect: { error: invalid_manifest }
+  - name: reject malformed digest
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: 4, digest: "md5:123" }
+    expect: { error: invalid_manifest }
+  - name: accept integral numeric size
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: 4096.0 }
+    expect: { valid: true }
+  - name: accept largest safe byte count
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: 9007199254740991 }
+    expect: { valid: true }
+  - name: reject unsafe byte count
+    document:
+      kind: dataset
+      namespace: molcrafts
+      name: example
+      version: v1
+      title: Example
+      doi: 10.0000/example
+      artifacts:
+        - { role: main, filename: example.xyz, locators: [zenodo://123/example.xyz], size: 9007199254740992 }
+    expect: { error: invalid_manifest }

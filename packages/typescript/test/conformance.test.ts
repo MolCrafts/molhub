@@ -42,13 +42,36 @@ function requireText(file: string): string {
   return fs.readFileSync(file, "utf8");
 }
 
-function cases(name: string): VectorCase[] {
-  return vector(name).cases;
+const pinnedCounts: Record<string, number> = {
+  "cache_layout.yaml": 3,
+  "coordinate.yaml": 6,
+  "digest.yaml": 4,
+  "fallback.yaml": 16,
+  "manifest.yaml": 15,
+  "registry.yaml": 3,
+};
+const registered = new Map<string, string[]>();
+
+function cases(file: string): VectorCase[] {
+  return vector(file).cases.map((row: VectorCase) => ({ ...row, file }));
+}
+
+function register(row: VectorCase, check: () => void | Promise<void>) {
+  it(row.name, check);
+  const names = registered.get(row.file) ?? [];
+  names.push(row.name);
+  registered.set(row.file, names);
+}
+
+function checkCoverage(file: string, corpus: string[], tests: string[]) {
+  expect(corpus.length, file).toBe(pinnedCounts[file]);
+  expect(new Set(corpus).size, file).toBe(corpus.length);
+  expect(tests, file).toEqual(corpus);
 }
 
 describe("coordinate conformance", () => {
   for (const testCase of cases("coordinate.yaml")) {
-    it(testCase.name, () => {
+    register(testCase, () => {
       const expected = testCase.expect;
       if (expected.error) {
         expect(expected.error).toBe("invalid_coordinate");
@@ -71,7 +94,7 @@ describe("coordinate conformance", () => {
 
 describe("digest conformance", () => {
   for (const testCase of cases("digest.yaml")) {
-    it(testCase.name, async () => {
+    register(testCase, async () => {
       const expected = testCase.expect;
       if (expected.error) {
         expect(expected.error).toBe("invalid_digest");
@@ -89,7 +112,7 @@ describe("digest conformance", () => {
 
 describe("cache-layout conformance", () => {
   for (const testCase of cases("cache_layout.yaml")) {
-    it(testCase.name, async () => {
+    register(testCase, async () => {
       const root = await temporaryDirectory();
       const relative = path
         .relative(root, new FileStore(root).pathFor(testCase.key))
@@ -103,7 +126,7 @@ describe("cache-layout conformance", () => {
 describe("manifest conformance", () => {
   const validator = new ManifestValidator();
   for (const testCase of cases("manifest.yaml")) {
-    it(testCase.name, () => {
+    register(testCase, () => {
       const result = validator.validate(testCase.document);
       if (testCase.expect.valid) {
         expect(result.ok).toBe(true);
@@ -122,8 +145,8 @@ describe("manifest conformance", () => {
 describe("registry conformance", () => {
   const document = vector("registry.yaml");
   const registry = new Registry(document.registry as MolhubRegistry);
-  for (const testCase of document.cases) {
-    it(testCase.name, () => {
+  for (const testCase of cases("registry.yaml")) {
+    register(testCase, () => {
       if (testCase.action === "resolve") {
         expect(registry.resolve(testCase.coordinate).coordinate).toBe(testCase.expect.coordinate);
         return;
@@ -136,7 +159,7 @@ describe("registry conformance", () => {
 
 describe("fallback conformance", () => {
   for (const testCase of cases("fallback.yaml")) {
-    it(testCase.name, async () => {
+    register(testCase, async () => {
       const root = await temporaryDirectory();
       const store = new FileStore(root);
       const key = "dataset/molcrafts/example@v1/main";
@@ -146,33 +169,57 @@ describe("fallback conformance", () => {
         await writeFile(cached, testCase.cached_body_utf8, "utf8");
       }
 
-      let calls = 0;
+      const resolutions: string[] = [];
+      const transfers: string[] = [];
       const source: Source = {
         scheme: "mock",
         async resolve(locator) {
-          return [{ url: locator.toString(), filename: locator.path }];
+          const url = locator.toString();
+          resolutions.push(url);
+          return [{ url, filename: locator.path, size: testCase.responses[url].remote_size }];
         },
       };
       const fetcher = new Fetcher({
         sources: new Sources([source]),
         store,
         fetch: async (input) => {
-          calls += 1;
+          transfers.push(String(input));
           const response = testCase.responses[String(input)];
+          if (response.interrupted) {
+            return new Response(
+              new ReadableStream({
+                start(controller) {
+                  controller.enqueue(new TextEncoder().encode(response.body_utf8));
+                },
+                pull(controller) {
+                  controller.error(new Error("interrupted stream"));
+                },
+              }),
+            );
+          }
           return new Response(response.body_utf8, { status: response.status });
         },
       });
 
+      const transfer = fetcher.fetch(testCase.locators, key, testCase.digest, testCase.size);
       if (testCase.expect.error) {
         expect(testCase.expect.error).toBe("all_locators_failed");
-        await expect(fetcher.fetch(testCase.locators, key, testCase.digest)).rejects.toThrow(
-          AllLocatorsFailed,
-        );
+        await expect(transfer).rejects.toThrow(AllLocatorsFailed);
+        await expect(transfer).rejects.toMatchObject({
+          reasons: testCase.locators.map((url: string) => [url, expect.any(Error)]),
+        });
       } else {
-        const result = await fetcher.fetch(testCase.locators, key, testCase.digest);
-        expect(await readFile(result, "utf8")).toBe(testCase.expect.body_utf8);
+        const result = await transfer;
+        expect(path.relative(root, result)).toBe(
+          path.join("files", "dataset", "molcrafts", "example@v1", "main"),
+        );
+        expect(await readFile(result)).toEqual(Buffer.from(testCase.expect.body_utf8));
       }
-      expect(calls).toBe(testCase.expect.network_calls);
+      const attempted = testCase.locators.slice(0, testCase.expect.network_calls);
+      expect(resolutions).toEqual(testCase.expect.resolutions ?? attempted);
+      expect(transfers).toHaveLength(testCase.expect.network_calls);
+      expect(transfers).toEqual(testCase.expect.transfers ?? attempted);
+      expect(await countFiles(path.join(root, "tmp"))).toBe(0);
       expect(await countFiles(path.join(root, "files"))).toBe(testCase.expect.files_written);
     });
   }
@@ -180,8 +227,26 @@ describe("fallback conformance", () => {
 
 it("collects every language-neutral vector case", async () => {
   const names = (await readdir(vectorRoot)).filter((name) => name.endsWith(".yaml"));
-  const expected = names.reduce((total, name) => total + cases(name).length, 0);
-  expect(expected).toBe(24);
+  expect(Object.keys(pinnedCounts).sort()).toEqual(names.sort());
+  expect([...registered.keys()].sort()).toEqual(names);
+  for (const file of names) {
+    const corpus = vector(file).cases.map((row: VectorCase) => row.name);
+    checkCoverage(file, corpus, registered.get(file) ?? []);
+  }
+});
+
+it("detects a deleted case even when every remaining case is registered", () => {
+  const file = "fallback.yaml";
+  const reduced = cases(file)
+    .slice(1)
+    .map((row) => row.name);
+  expect(() => checkCoverage(file, reduced, reduced)).toThrow();
+});
+
+it("detects a missing registration even when the complete file was read", () => {
+  const file = "fallback.yaml";
+  const corpus = cases(file).map((row) => row.name);
+  expect(() => checkCoverage(file, corpus, corpus.slice(1))).toThrow();
 });
 
 it("the runner rejects an intentionally wrong expectation", () => {
@@ -202,7 +267,8 @@ async function countFiles(root: string): Promise<number> {
   try {
     const entries = await readdir(root, { withFileTypes: true, recursive: true });
     return entries.filter((entry) => entry.isFile()).length;
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return 0;
   }
 }
