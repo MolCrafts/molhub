@@ -189,10 +189,7 @@ describe("registry conformance", () => {
         return;
       }
       expect(testCase.action).toBe("search");
-      const result = registry.search({
-        kind: testCase.kind,
-        query: testCase.query,
-      });
+      const result = registry.search({ kind: testCase.kind, query: testCase.query });
       expect(result.map((entry) => entry.coordinate)).toEqual(testCase.expect.coordinates);
     });
   }
@@ -259,13 +256,7 @@ describe("fallback conformance", () => {
         async resolve(locator) {
           const url = locator.toString();
           resolutions.push(url);
-          return [
-            {
-              url,
-              filename: locator.path,
-              size: testCase.responses[url].remote_size,
-            },
-          ];
+          return [{ url, filename: locator.path, size: testCase.responses[url].remote_size }];
         },
       };
       const fetcher = new Fetcher({
@@ -360,10 +351,7 @@ async function temporaryDirectory(): Promise<string> {
 
 async function countFiles(root: string): Promise<number> {
   try {
-    const entries = await readdir(root, {
-      withFileTypes: true,
-      recursive: true,
-    });
+    const entries = await readdir(root, { withFileTypes: true, recursive: true });
     return entries.filter((entry) => entry.isFile()).length;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -437,9 +425,7 @@ describe("HTTP locator admission", () => {
       }
       const browser = new Browser({ registry });
       if (item.error) {
-        await expect(browser.search()).rejects.toMatchObject({
-          code: item.error,
-        });
+        await expect(browser.search()).rejects.toMatchObject({ code: item.error });
         expect(() => new Registry(registry)).toThrow(item.error);
         expect(validator.validate(authored).ok).toBe(false);
       } else {
