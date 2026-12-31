@@ -185,9 +185,10 @@ class TestExtensibility:
 
 
 class TestFamilyNavigation:
-    def test_access_exposes_the_injected_registry_without_fetching(self):
+    def test_access_exposes_the_injected_registry_without_fetching(self, tmp_path):
         registry = Mock(spec=Registry)
         fetcher = Mock()
+        fetcher.blobs.root = tmp_path
         hub = Molhub(registry, fetcher=fetcher)
         assert hub.registry is registry
         fetcher.fetch.assert_not_called()

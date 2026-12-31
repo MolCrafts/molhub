@@ -141,19 +141,11 @@ export class SnapshotStore {
       old.alias_modified === reply.modified
     )
       return current;
-    const metadata = {
-      ...old,
-      alias,
-      alias_etag: reply.etag,
-      alias_modified: reply.modified,
-    };
+    const metadata = { ...old, alias, alias_etag: reply.etag, alias_modified: reply.modified };
     const directory = join(this.root, current.generation);
     const temp = join(directory, crypto.randomUUID());
     try {
-      await writeFile(temp, JSON.stringify(metadata), {
-        flag: "wx",
-        flush: true,
-      });
+      await writeFile(temp, JSON.stringify(metadata), { flag: "wx", flush: true });
       await this.replace(temp, join(directory, "metadata.json"));
       return { ...current, metadata };
     } catch {

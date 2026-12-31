@@ -42,18 +42,13 @@ const NUMERIC_OVERFLOW = new yaml.Type("!numeric-overflow", {
 });
 
 // Keep the default dumper's quoting of dates for other YAML consumers.
-export const YAML_OUTPUT_SCHEMA = yaml.DEFAULT_SCHEMA.extend({
-  implicit: [NUMERIC_OVERFLOW],
-});
+export const YAML_OUTPUT_SCHEMA = yaml.DEFAULT_SCHEMA.extend({ implicit: [NUMERIC_OVERFLOW] });
 
 // Keep YAML merges, but treat plain dates as text rather than JS Date instances.
 const MANIFEST_YAML = yaml.CORE_SCHEMA.extend({
   implicit: [
     NUMERIC_OVERFLOW,
-    new yaml.Type("tag:yaml.org,2002:merge", {
-      kind: "scalar",
-      resolve: (text) => text === "<<",
-    }),
+    new yaml.Type("tag:yaml.org,2002:merge", { kind: "scalar", resolve: (text) => text === "<<" }),
   ],
 });
 
@@ -221,11 +216,7 @@ export class ManifestValidator {
           )?.[1];
         if (!revision || !COMMIT.test(revision))
           return [
-            {
-              code: "unpinned_locator",
-              path,
-              message: "Pin Hugging Face to a commit revision.",
-            },
+            { code: "unpinned_locator", path, message: "Pin Hugging Face to a commit revision." },
           ];
       }
       if (!/(^|\.)(github|githubusercontent)\.com$/.test(host)) return [];
