@@ -55,9 +55,9 @@ to combine defaults from two anchors. Earlier sources win conflicts and explicit
 fields override inherited values. Sources may themselves use merges. A quoted
 `"<<"` is a literal string key. Repeating the merge key is invalid.
 
-Explicit scalar tags follow YAML
-core rules. `!!int 012` means decimal 12, `0o12` means octal 12 (decimal 10), and
-`!!bool 0` is invalid. Quote overflowing numbers such as `"1e999"` to store them as text.
+Explicit scalar tags follow YAML core rules even for defaults overridden by
+another source or an explicit field. `!!int 012` means decimal 12, `0o12` means
+octal 12 (decimal 10), and `!!bool 0` is invalid. Quote overflowing numbers such as `"1e999"` to store them as text.
 Each artifact role must be a unique, nonempty string.
 In Python the artifact mapping key must equal the file's declared role.
 

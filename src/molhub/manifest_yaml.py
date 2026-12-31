@@ -62,9 +62,10 @@ class ManifestLoader(yaml.SafeLoader):
             return self.DEFAULT_SCALAR_TAG
         return super().resolve(kind, value, implicit)
 
-    def construct_scalar(self, node: yaml.ScalarNode) -> str:
-        """Validate explicit tags before PyYAML's YAML 1.1 constructors see them."""
-        value = super().construct_scalar(node)
+    def compose_scalar_node(self, anchor: str | None) -> yaml.ScalarNode:
+        """Validate every scalar before a merge can discard an overridden default."""
+        node = super().compose_scalar_node(anchor)
+        value = node.value
         tag = node.tag.removeprefix("tag:yaml.org,2002:")
         if tag == "int" and (self._decimal.fullmatch(value) or self._based.fullmatch(value)):
             # The inherited constructor treats a leading zero as octal.
@@ -73,18 +74,19 @@ class ManifestLoader(yaml.SafeLoader):
                 float(number)
             except OverflowError as error:
                 raise yaml.YAMLError(f"!!int overflow at {node.start_mark}") from error
-            return str(number)
+            node.value = str(number)
+            return node
         if tag == "float":
             if self._special.fullmatch(value):
-                return value
+                return node
             if self._real.fullmatch(value):
                 if not math.isfinite(float(value)):
                     raise yaml.YAMLError(f"!!float overflow at {node.start_mark}")
-                return value
+                return node
         elif tag == "bool" and self._boolean.fullmatch(value):
-            return value
+            return node
         elif tag == "null" and self._null.fullmatch(value):
-            return value
+            return node
         elif tag in ("str", "merge"):
-            return value
+            return node
         raise yaml.YAMLError(f"invalid !!{tag} scalar at {node.start_mark}")

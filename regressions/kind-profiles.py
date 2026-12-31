@@ -60,9 +60,18 @@ EXPECTED = {
 }
 
 if __name__ == "__main__":
-    worker = pickle.loads(pickle.dumps(QM9(hub=Molhub())))
+    hub = Molhub(SOURCE)
+    worker = pickle.loads(pickle.dumps(QM9(hub=hub)))
+    assert isinstance(worker, QM9)
     assert worker.source_id == "dataset:molcrafts/qm9@v2"
-    assert str(worker._hub.resolve(worker.source_id).coordinate) == "dataset:molcrafts/qm9@v2"
+
+    restored_hub = pickle.loads(pickle.dumps(hub))
+    restored = restored_hub.resolve(PIN)
+    assert str(restored.coordinate) == PIN
+    assert isinstance(restored.profile, ModelProfile)
+    assert json.dumps(restored.profile.to_mapping(), sort_keys=True) == json.dumps(
+        MODEL, sort_keys=True
+    )
 
     template = (SOURCE / "model/lab/demo/v1.yaml").read_text()
     for case in json.loads((ROOT / "spec/conformance/profile-yaml.json").read_text()):
@@ -79,7 +88,6 @@ if __name__ == "__main__":
                 parsed.to_mapping()["hyperparameters"], sort_keys=True
             ) == json.dumps(case["expect"], sort_keys=True), case
 
-    hub = Molhub(SOURCE)
     profile = hub.resolve(PIN).profile
     assert isinstance(profile, ModelProfile)
     assert profile.to_mapping() == MODEL
