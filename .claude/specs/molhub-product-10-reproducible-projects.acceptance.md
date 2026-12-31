@@ -74,6 +74,9 @@ ac-007 由 `spec/conformance/vectors/project-cite.yaml` 和 `regressions/project
 验证。两端 SDK 和 CLI 与独立 golden 逐字节一致，空项目、同 DOI 多版本、缺失 DOI
 或 revision、Unicode 和转义均覆盖。双 CLI 在没有 intent、registry 和缓存且禁网时
 验证默认及三种指定格式、错误码和零请求。
+ac-007 的科学标题用例覆盖 `CCSD(T)/CBS benchmark`、`XYZ (Å)/kcal`
+和 U+0085 换行。两端 lock 解析与生成保留安全标题，拒绝跨行凭据和夹带路径。
+两条 CLI 对跨行 token 在所有格式下均须报 unsafe_lock，标准输出为空，错误消息不含凭据值。
 ac-008 已覆盖 lock 解析与发布前检查，包括带前缀的凭据、明文赋值与训练脚本。
 配置文本内的路径、local:///、脚本路径字段、凭据参数和 shell 默认值均有独立拒绝用例。
 紧凑和带空格的参数列表、含或不含冒号的 shell 默认值均须拒绝凭据。

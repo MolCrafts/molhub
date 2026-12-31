@@ -54,6 +54,10 @@ _HOOK = re.compile(
     r"(?:script|command)s?|exec(?:ute|utable)?|shell|entrypoint"
     r"|(?:pre|post|on)(?:install|load|download|fetch|sync)|trustremotecode|remotecode|pythoncode|cmd"
 )
+# Use the union of Python and ECMAScript whitespace on the scanning view.
+_SPACE = re.compile(r"[\s\ufeff]")
+# Only an attached, single basis/unit token can continue a parenthesized term.
+_SCIENTIFIC_SLASH = re.compile(r"""(\([\w,+-]+\))/(?=[\w+-]+(?:$|[\s,;:)"'‘’“”\x60*]))""")
 # Exclude only the unit expression from path detection, keeping surrounding prose.
 _ENERGY_UNIT = re.compile(r"\((?:[mkM]?eV|[mkM]?J|k?cal|Ha|Ry)[ \t]+/(?:atoms?|molecules?|mol)\)")
 _PATH = re.compile(r"[/\\](?!\s)|[a-zA-Z]:[/\\](?!/)|file:(?=\S)|local:///", re.I)
@@ -117,7 +121,8 @@ class LockJson:
     @classmethod
     def _unsafe_text(cls, value: str) -> bool:
         # Fold delimiters only on the scanning view. Keep the original evidence.
-        text = _MARKUP.sub('"', _ENERGY_UNIT.sub("(unit)", value))
+        text = _SCIENTIFIC_SLASH.sub(r"\1 ", value)
+        text = _MARKUP.sub('"', _ENERGY_UNIT.sub("(unit)", text))
         for start in _BOUNDARY.finditer(text):
             if _PATH.match(text, start.start()):
                 return True
@@ -153,11 +158,12 @@ class LockJson:
             value.encode("utf-8")
             if not safety:
                 return
-            if cls._unsafe_text(value):
+            scan = _SPACE.sub(" ", value)
+            if cls._unsafe_text(scan):
                 raise ProjectError("unsafe_lock")
             # Decode only URL spans. A literal percentage in prose is not a URL escape.
-            for match in _URL.finditer(value):
-                url = unquote(match[0], errors="strict")
+            for match in _URL.finditer(scan):
+                url = _SPACE.sub(" ", unquote(match[0], errors="strict"))
                 if _AUTH.search(url) or cls._unsafe_text(url):
                     raise ProjectError("unsafe_lock")
         elif value is not None and (

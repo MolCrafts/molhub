@@ -32,7 +32,9 @@ def check(root, command):
             lock.write_bytes(case["input"].encode())
         expected = case["expect"]
         formats = (
-            [case.get("format")] if "error" in expected else [None, "plain", "bibtex", "csl-json"]
+            [case.get("format")]
+            if "error" in expected and "forbidden" not in case
+            else [None, "plain", "bibtex", "csl-json"]
         )
         for fmt in formats:
             args = [*command, "cite"]
@@ -42,6 +44,8 @@ def check(root, command):
             assert b"guard active" in run.stderr and b"network attempt" not in run.stderr, run
             if "error" in expected:
                 assert run.returncode and not run.stdout, run
+                if "forbidden" in case:
+                    assert case["forbidden"].encode() not in run.stderr, run
                 assert run.stderr.splitlines()[1].split(b":")[0] == expected["error"].encode(), run
             else:
                 assert run.returncode == 0 and run.stdout == expected[fmt or "plain"].encode(), run

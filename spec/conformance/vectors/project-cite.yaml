@@ -69,3 +69,26 @@ cases:
     input: *empty
     format: html
     expect: {error: invalid_format}
+  - name: scientific multiline title
+    input: |
+      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"artifacts":[{"coordinate":"dataset:lab/qm@1","selected_roles":["data"],"manifest":{"coordinate":"dataset:lab/qm@1","kind":"dataset","namespace":"lab","name":"qm","version":"1","title":"CCSD(T)/CBS benchmark\u0085XYZ (Å)/kcal","description":"","license":"MIT","doi":"10.1234/qm","targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"data","filename":"qm.xyz","format":"xyz","media_type":null,"size":1,"locators":["zenodo://3/qm.xyz"]}]}}]}
+    expect:
+      plain: |
+        Title: CCSD(T)/CBS benchmark XYZ (Å)/kcal
+        Version: 1
+        DOI: 10.1234/qm
+        Note: CCSD(T)/CBS benchmark XYZ (Å)/kcal (dataset:lab/qm@1, version 1) | Source revision: unavailable
+      bibtex: |
+        @misc{molhub1,
+          title = {CCSD(T)/CBS benchmark XYZ (Å)/kcal},
+          version = {1},
+          doi = {10.1234/qm},
+          note = {CCSD(T)/CBS benchmark XYZ (Å)/kcal (dataset:lab/qm@1, version 1) | Source revision: unavailable}
+        }
+      csl-json: |
+        [{"DOI":"10.1234/qm","id":"molhub1","note":"CCSD(T)/CBS benchmark XYZ (Å)/kcal (dataset:lab/qm@1, version 1) | Source revision: unavailable","title":"CCSD(T)/CBS benchmark XYZ (Å)/kcal","type":"dataset","version":"1"}]
+  - name: next line credential
+    input: |
+      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"artifacts":[{"coordinate":"dataset:lab/qm@1","selected_roles":["data"],"manifest":{"coordinate":"dataset:lab/qm@1","kind":"dataset","namespace":"lab","name":"qm","version":"1","title":"Training --token\u0085demo","description":"","license":"MIT","doi":"10.1234/qm","targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"data","filename":"qm.xyz","format":"xyz","media_type":null,"size":1,"locators":["zenodo://3/qm.xyz"]}]}}]}
+    forbidden: demo
+    expect: {error: unsafe_lock}

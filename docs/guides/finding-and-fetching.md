@@ -404,6 +404,12 @@ Markdown backticks and quotation marks count as boundaries. For example,
 `` checkpoint=`../weights.pt` `` and `` `--token demo` `` are rejected, as are
 quoted bearer credentials. Safe inline code such as `` `train.xyz` `` retains
 its original formatting.
+Scientific titles such as `CCSD(T)/CBS benchmark` and `XYZ (Å)/kcal` retain
+their slashes. A path such as `/home/alice/train.xyz` elsewhere in the same
+title still fails admission. Credential checks treat Unicode whitespace,
+including next line (U+0085), as a separator. The lock preserves benign
+line breaks and citations display each break as a space.
+
 A descriptive label such as `Training file: train.xyz` or
 `Training file: https://example.org/config.json` is preserved. A `file:`
 URI, absolute path or traversal after the label still fails admission.

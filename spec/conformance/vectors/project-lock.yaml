@@ -1014,3 +1014,50 @@ cases:
   action: admission
   old: Molecular potential
   new: '能量：**(eV /atom)** 50%Fe'
+- name: basis slash
+  action: admission
+  old: QM9
+  new: CCSD(T)/CBS benchmark
+- name: unit slash
+  action: admission
+  old: QM9
+  new: XYZ (Å)/kcal
+- name: multiline title
+  action: admission
+  old: QM9
+  new: "CCSD(T)/CBS benchmark\u0085XYZ (Å)/kcal"
+- name: next line option
+  action: admission
+  old: QM9
+  new: "Training --token\u0085demo"
+  error: unsafe_lock
+- name: next line bearer
+  action: admission
+  old: QM9
+  new: "Training Bearer\u0085demo"
+  error: unsafe_lock
+- name: next line assignment
+  action: admission
+  old: QM9
+  new: "Training password\u0085=\u0085demo"
+  error: unsafe_lock
+- name: Unicode quoted argument
+  action: admission
+  old: QM9
+  new: "CCSD(T)/CBS **--api-key**\u2028demo"
+  error: unsafe_lock
+- name: path after method
+  action: admission
+  old: QM9
+  new: CCSD(T)/home/alice/train.xyz
+  error: unsafe_lock
+- name: path after basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/CBS benchmark **/tmp/results**
+  error: unsafe_lock
+- name: traversal after unit
+  action: admission
+  old: QM9
+  new: XYZ (Å)/kcal ../weights.pt
+  error: unsafe_lock
