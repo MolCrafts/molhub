@@ -208,7 +208,9 @@ def _catalog_error(
 
 @app.command()
 def versions(
-    family: str | None = None, registry: _RegistryOption = None, structured: _JsonOption = False
+    family: Annotated[Optional[str], typer.Argument(help="Full kind:namespace/name.")] = None,
+    registry: _RegistryOption = None,
+    structured: _JsonOption = False,
 ) -> None:
     """List family heads or all pins for KIND:NAMESPACE/NAME without downloading."""
     catalog = _hub(registry).registry

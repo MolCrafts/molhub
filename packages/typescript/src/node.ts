@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { Catalog } from "./catalog.js";
 
+import { Catalog } from "./catalog.js";
 import { type ArtifactKind, Coordinate } from "./coordinate.js";
 import { Fetcher, type FetcherOptions } from "./fetcher.js";
 import { BoundedJsonReader } from "./json-response.js";
@@ -52,9 +52,7 @@ async function loadRegistry(
 ): Promise<Registry> {
   if (typeof input !== "string") return new Registry(input);
   if (/^https?:\/\//.test(input)) {
-    const response = await fetcher(input, {
-      headers: { accept: "application/json" },
-    });
+    const response = await fetcher(input, { headers: { accept: "application/json" } });
     if (!response.ok) throw new Error(`Registry ${input} returned HTTP ${response.status}.`);
     return new Registry(
       (await new BoundedJsonReader(32 * 1024 * 1024).read(response)) as MolhubRegistry,

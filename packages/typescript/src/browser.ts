@@ -19,9 +19,7 @@ async function loadRegistry(
   fetcher: typeof globalThis.fetch,
 ): Promise<Registry> {
   if (typeof input !== "string") return new Registry(input);
-  const response = await fetcher(input, {
-    headers: { accept: "application/json" },
-  });
+  const response = await fetcher(input, { headers: { accept: "application/json" } });
   if (!response.ok) throw new Error(`Registry ${input} returned HTTP ${response.status}.`);
   return new Registry(
     (await new BoundedJsonReader(32 * 1024 * 1024).read(response)) as MolhubRegistry,

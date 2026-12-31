@@ -134,10 +134,7 @@ describe("registry conformance", () => {
         return;
       }
       expect(testCase.action).toBe("search");
-      const result = registry.search({
-        kind: testCase.kind,
-        query: testCase.query,
-      });
+      const result = registry.search({ kind: testCase.kind, query: testCase.query });
       expect(result.map((entry) => entry.coordinate)).toEqual(testCase.expect.coordinates);
     });
   }
@@ -250,10 +247,7 @@ async function temporaryDirectory(): Promise<string> {
 
 async function countFiles(root: string): Promise<number> {
   try {
-    const entries = await readdir(root, {
-      withFileTypes: true,
-      recursive: true,
-    });
+    const entries = await readdir(root, { withFileTypes: true, recursive: true });
     return entries.filter((entry) => entry.isFile()).length;
   } catch {
     return 0;

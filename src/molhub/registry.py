@@ -164,6 +164,7 @@ class Registry:
 
     def family(self, unversioned: str, head: str | None = None) -> ArtifactFamily | None:
         """Look up a full family ID, returning None if absent. A head must exist."""
+        # Validate with the coordinate grammar, but reject shorthand expansion.
         if Coordinate.parse(f"{unversioned}@0").unversioned != unversioned:
             raise InvalidCoordinate("Expected kind:namespace/name.")
         labels = [

@@ -11,16 +11,19 @@ import {
   UnknownArtifact,
 } from "./node.js";
 
-interface Arguments {
-  readonly command: "search" | "info" | "fetch" | "versions" | "compare";
-  readonly right: string | undefined;
+type Arguments = (
+  | { readonly command: "compare"; readonly value: string; readonly right: string }
+  | {
+      readonly command: "search" | "info" | "fetch" | "versions";
+      readonly value: string | undefined;
+    }
+) & {
   readonly json: boolean;
-  readonly value: string | undefined;
   readonly registry: string | undefined;
   readonly kind: ArtifactKind | undefined;
   readonly into: string | undefined;
   readonly files: boolean;
-}
+};
 
 const USAGE = [
   "Usage:",
@@ -51,8 +54,6 @@ try {
         }
     }
   } else if (args.command === "compare") {
-    if (args.value === undefined || args.right === undefined)
-      throw new Error("compare requires two coordinates.");
     const diff = await hub.compare(args.value, args.right);
     if (args.json) console.log(JSON.stringify(diff));
     else {
@@ -181,5 +182,11 @@ function parseArguments(argv: readonly string[]): Arguments {
     } else if (token === "--into" && command === "fetch") into = next;
     else throw new Error(`Unknown option ${token} for ${command}.`);
   }
-  return { command, right, json, value, registry, kind, into, files };
+  const options = { json, registry, kind, into, files };
+  if (command === "compare") {
+    if (value === undefined || right === undefined)
+      throw new Error("compare requires two coordinates.");
+    return { command, value, right, ...options };
+  }
+  return { command, value, ...options };
 }

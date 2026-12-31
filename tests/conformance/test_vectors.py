@@ -32,8 +32,13 @@ def _document(name: str) -> dict[str, Any]:
     return yaml.safe_load((VECTOR_ROOT / name).read_text(encoding="utf-8"))
 
 
+_registered: dict[str, list[str]] = {}
+
+
 def _cases(name: str) -> list[pytest.param]:
-    return [pytest.param(case, id=case["name"]) for case in _document(name)["cases"]]
+    cases = _document(name)["cases"]
+    _registered[name] = [case["name"] for case in cases]
+    return [pytest.param(case, id=case["name"]) for case in cases]
 
 
 @pytest.mark.parametrize("case", _cases("coordinate.yaml"))
@@ -186,20 +191,10 @@ def test_fallback_vectors(case: dict[str, Any], tmp_path: Path) -> None:
 
 
 def test_every_vector_case_is_collected() -> None:
-    expected = sum(len(_document(path.name)["cases"]) for path in VECTOR_ROOT.glob("*.yaml"))
-    collected = sum(
-        len(_cases(name))
-        for name in (
-            "coordinate.yaml",
-            "digest.yaml",
-            "cache_layout.yaml",
-            "manifest.yaml",
-            "registry.yaml",
-            "family_versions.yaml",
-            "fallback.yaml",
-        )
-    )
-    assert collected == expected
+    assert _registered == {
+        path.name: [case["name"] for case in _document(path.name)["cases"]]
+        for path in VECTOR_ROOT.glob("*.yaml")
+    }
 
 
 def test_runner_rejects_an_intentionally_wrong_expectation() -> None:
