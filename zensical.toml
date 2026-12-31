@@ -5,7 +5,7 @@ site_author = "MolCrafts"
 site_url = "https://docs.molcrafts.org/molhub/"
 docs_dir = "docs"
 site_dir = "site"
-copyright = "Copyright &copy; 2026 MolCrafts"
+copyright = "Copyright &copy; 2024-2026 MolCrafts"
 
 nav = [
   { "Home" = "index.md" },

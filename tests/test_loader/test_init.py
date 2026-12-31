@@ -169,6 +169,10 @@ class TestLoadDataset:
         dataset = molhub.load("themol/mbis", revision="1", registry=registry, hub=hub)
         assert len(dataset) == 6
 
+    def test_it_takes_a_versioned_coordinate(self, registry, hub, molhub_home):
+        dataset = molhub.load("themol/mbis@1", registry=registry, hub=hub)
+        assert len(dataset) == 6
+
 
 class TestNoDatasetBuilderOnThePublicSurface:
     """Discovery is ``molhub info`` / ``UnknownSplit``, not a second type."""

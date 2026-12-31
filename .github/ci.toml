@@ -1,0 +1,79 @@
+# The checks of this repository: MolCrafts/molcrafts-ci/docs/ci.md.
+[tools]
+python = "3.12"
+node = "26"
+
+# Checked out as ../<name>, here and in deploy.yml and release.yml. molpy and
+# molrec: a version tag, never a branch. molhub-registry is the database.
+[partners]
+molpy = "MolCrafts/molpy@0.20.1-dev.1"
+molrec = "MolCrafts/molrec@0.2.0-dev.1"
+molhub-registry = "MolCrafts/molhub-registry@dev"
+
+[check.python]
+paths = ["src/*", "tests/*", "docs/*", "spec/*", "README.md", "pyproject.toml"]
+python = ["3.12", "3.13", "3.14"]
+setup = ".github/scripts/setup-python.sh"
+cache = [".ci-cache"]
+run = [
+  "uv run --extra dev ty check src/",
+  "uv run --extra dev pytest -q --cov=src/molhub --cov-report=json:.ci-out/coverage.json --junitxml=.ci-out/junit.xml",
+]
+junit = ".ci-out/junit.xml"
+coverage = ".ci-out/coverage.json"
+
+# The registry database: data-only, every manifest valid, read models build.
+[check.registry]
+setup = "npm ci"
+run = [
+  'npm run registry:layout -- "$PWD/../molhub-registry"',
+  'npm run registry:validate -- "$PWD/../molhub-registry/artifacts"',
+  'npm run registry:build -- "$PWD/../molhub-registry/artifacts" "$PWD/../molhub-registry/dist"',
+]
+
+# `npm run check` without its lint, which is a commit hook. The tests compare
+# the TypeScript packages with the Python one.
+[check.node]
+paths = ["apps/*", "packages/*", "scripts/*", "spec/*", "src/*", "tests/conformance/*", "vendor/*", "package*.json"]
+setup = ".github/scripts/setup-python.sh && npm ci"
+cache = [".ci-cache"]
+run = [
+  "npm run contract:check",
+  "npm run build --workspace @molcrafts/molhub",
+  "npm run typecheck --workspaces --if-present",
+  "npm run test --workspaces --if-present",
+  "npm run cli:parity",
+  "npm run cache:parity",
+]
+
+# The site and the Worker as they are deployed, then the Inspector in a browser.
+[check.web]
+paths = ["apps/*", "packages/*", "scripts/*", "spec/*", "src/*", "vendor/*", "package*.json"]
+setup = ".github/scripts/setup-python.sh && npm ci && npx playwright install --with-deps chromium"
+cache = [".ci-cache"]
+run = [
+  "npm run build --workspace @molcrafts/molhub",
+  "npm run deploy:dry --workspace @molcrafts/molhub-api",
+  "npm run build --workspace @molcrafts/molhub-web",
+  "test -s apps/web/dist/client/index.html",
+  "npm run test:e2e --workspace @molcrafts/molhub-web",
+]
+
+# `npm run docs:check` without its pytest, which is in `python`.
+[check.docs]
+paths = [
+  "docs/*", "packages/*", "scripts/*", "spec/*", "src/*", "typedoc.json", "zensical.toml", "*.md",
+  ".claude/*",
+]
+setup = ".github/scripts/setup-python.sh && npm ci"
+cache = [".ci-cache"]
+run = ["npm run docs:snippets", "npm run docs:architecture", "npm run docs:build"]
+
+[check.package]
+paths = ["packages/*", "apps/*", "scripts/*", "src/*", "pyproject.toml", "package*.json"]
+setup = ".github/scripts/setup-python.sh && npm ci"
+cache = [".ci-cache"]
+run = ["npm run security:audit", "npm run package:audit"]
+
+[check.lint]
+run = "uvx pre-commit run --all-files --show-diff-on-failure"

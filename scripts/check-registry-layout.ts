@@ -20,8 +20,9 @@ const repositoryFiles = execFileSync(
 
 const exactFiles = new Set([
 	".gitignore",
+	".pre-commit-config.yaml",
 	".github/CODEOWNERS",
-	".github/release.toml",
+	".github/ci.toml",
 	"CLAUDE.md",
 	"LICENSE",
 	"LICENSE.md",

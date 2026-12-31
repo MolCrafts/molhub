@@ -7,11 +7,7 @@ import { Locator } from "./locator.js";
 import type { ManifestDocument, RegistryArtifact, RegistryEntry } from "./types.js";
 
 export type ManifestIssueCode =
-  | "schema"
-  | "missing_doi"
-  | "duplicate_role"
-  | "unpinned_locator"
-  | "unknown_scheme";
+  "schema" | "missing_doi" | "duplicate_role" | "unpinned_locator" | "unknown_scheme";
 
 export interface ManifestIssue {
   readonly code: ManifestIssueCode;

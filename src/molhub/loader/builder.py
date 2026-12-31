@@ -897,12 +897,14 @@ class DatasetBuilder:
 
     Args:
         name: The dataset in HuggingFace spelling, ``"themol/mbis"`` or
-            ``"qm9"``. Not a coordinate: the version is *revision*.
-        revision: Which version to pin. ``None`` takes the newest the registry
-            declares, and refuses when they do not order. ``polymer-tg`` also
-            refuses: its revisions are Zenodo's ``v1``–``v7``, one record each.
+            ``"qm9"``, or a coordinate, ``"themol/mbis@1"``, whose version is
+            then the revision.
+        revision: Which version to pin, when *name* carries none. ``None`` takes
+            the newest the registry declares, and refuses when they do not
+            order. ``polymer-tg`` also refuses: its revisions are Zenodo's
+            ``v1``–``v7``, one record each.
         registry: Where manifests come from; ``None`` loads the configured or
-            bundled registry.
+            built-in catalog.
         hub: Where bytes come from; ``None`` constructs a
             :class:`~molhub.molhub.Molhub`. Nothing is fetched until a split is
             actually opened (or, for a declared-split dataset, counted).
@@ -917,7 +919,7 @@ class DatasetBuilder:
     #: dataset absent from it is still describable — prose, features and size
     #: come from the manifest — it simply declares no splits.
     #:
-    #: Every key is a coordinate the bundled registry can address. A row for one
+    #: Every key is a coordinate the built-in catalog can address. A row for one
     #: nobody publishes is a promise molhub cannot keep — it could only ever
     #: resolve to :class:`~molhub.registry.UnknownArtifact` — and this table is
     #: what a reader consults to find out what is loadable, so

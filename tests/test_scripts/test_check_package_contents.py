@@ -20,7 +20,7 @@ That command is a promise about the *installed* package. If
 dataset becomes unopenable for a pip-installed user, and the refusal that was
 supposed to rescue them names a module that is not there. The audit is the one
 place that can catch it before a release, and it was checking ``cli.py``, the
-manifest schema and one bundled registry file but not the derivation the
+manifest schema and one built-in catalog file but not the derivation the
 product's own error messages promise.
 
 The list is read out of the script's source rather than by running it: the

@@ -125,10 +125,9 @@ def _describe(hub: Molhub, name: str, home: Path | None) -> DatasetInfo:
     The argument is accepted in either spelling a user is likely to type — the
     HuggingFace one (``themol/mbis``) and the coordinate one
     (``dataset:themol/mbis@1``) — because the two verbs beside this one have
-    always taken the second and the Python API takes the first. The ``@version``
-    is split off here rather than inside
-    :class:`~molhub.loader.naming.DatasetName`, which refuses it on purpose so
-    that one name has one spelling on that path.
+    always taken the second and the Python API takes the first.
+    :class:`~molhub.loader.naming.DatasetName` reads both, the second through
+    :meth:`~molhub.coordinate.Coordinate.parse`, so nothing is split here.
 
     What describing costs is announced on stderr before it is spent — by the
     builder itself, so a notebook calling the same path is warned too, and so
@@ -153,11 +152,9 @@ def _describe(hub: Molhub, name: str, home: Path | None) -> DatasetInfo:
             therefore its own — cannot be read. Each of those is something the
             reader can act on, and a traceback would bury it.
     """
-    text, separator, revision = name.partition("@")
     try:
         builder = DatasetBuilder(
-            text,
-            revision=revision if separator else None,
+            name,
             registry=hub.registry,
             hub=hub,
             home=home,

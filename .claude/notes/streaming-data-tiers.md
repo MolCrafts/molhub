@@ -125,6 +125,5 @@ Environment of record: molpy/molrs >= 0.13 (b8e61a9) — no 0.12 workarounds.
 Open routes: molnex `streaming-data-tiers-04-scheduler-integration` (consume
 ReadyBlocks metadata → TaskMixtureBatchSampler plan → VisitOrder back to
 eviction); `/mol:fix` for L1 `BlobStore.temp_path` fixed `.part` +
-`Fetcher` unverified cache hits; `uv.lock` relock (pulls torch/nvidia —
-operator decision); upstream molrs: register `FrameMeta` with
+`Fetcher` unverified cache hits; upstream molrs: register `FrameMeta` with
 `collections.abc.Mapping`.

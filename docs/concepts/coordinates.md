@@ -25,8 +25,10 @@ The dataset loader adds one step *in front of* that. `load_dataset("themol/mbis"
 names an artifact, not a version, and its `revision=` argument is molhub's
 `@version` in HuggingFace spelling — never a git sha. Leaving `revision` out
 means "the newest the registry declares", decided by a numeric-aware natural
-order (`2` before `10`, `v2` before `v3`). Two rules therefore apply in two
-places:
+order (`2` before `10`, `v2` before `v3`). A name that already carries
+`@version` is a coordinate and is read by the same `Coordinate.parse`:
+`load("themol/mbis@1")` is `load("themol/mbis", revision="1")`. Two rules
+therefore apply in two places:
 
 - **A coordinate is always fully pinned.** Nothing resolves `latest`, and no
   API hands back an unversioned coordinate.

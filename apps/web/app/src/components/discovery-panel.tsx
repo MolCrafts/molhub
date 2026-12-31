@@ -93,7 +93,7 @@ export function DiscoveryPanel({ entries, filters, onChange }: DiscoveryPanelPro
         </div>
 
         <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="flex gap-1 overflow-x-auto" aria-label="Artifact type">
+          <div role="group" className="flex gap-1 overflow-x-auto" aria-label="Artifact type">
             {kinds.map((kind) => (
               <button
                 key={kind.label}

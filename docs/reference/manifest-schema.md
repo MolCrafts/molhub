@@ -1,7 +1,7 @@
 # Manifest schema
 
 The canonical schema is
-[`spec/manifest.schema.yaml`](https://github.com/MolCrafts/molhub/blob/main/spec/manifest.schema.yaml).
+[`spec/manifest.schema.yaml`](https://github.com/MolCrafts/molhub/blob/master/spec/manifest.schema.yaml).
 It validates the authored document; the generated registry envelope has a separate schema.
 
 Required identity fields are kind, namespace, name, version, and title. Each artifact

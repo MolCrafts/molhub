@@ -1,11 +1,10 @@
+import mokoUrl from "@brand/moko.svg";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import { useState } from "react";
-
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import mokoUrl from "@brand/moko.svg";
 
 const links = [
   { label: "Registry", to: "/explore" },

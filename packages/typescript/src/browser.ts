@@ -35,7 +35,7 @@ async function loadRegistry(
   );
 }
 
-export { Coordinate, type ArtifactKind } from "./coordinate.js";
+export { type ArtifactKind, Coordinate } from "./coordinate.js";
 export { ManifestValidator, serializeManifest } from "./manifest.js";
 export { Registry, type SearchQuery } from "./registry.js";
 export type * from "./types.js";

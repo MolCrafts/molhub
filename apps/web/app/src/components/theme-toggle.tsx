@@ -2,7 +2,7 @@ import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { type Theme, currentTheme, preferredTheme, toggleTheme } from "@/lib/theme";
+import { currentTheme, preferredTheme, type Theme, toggleTheme } from "@/lib/theme";
 
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = useState<Theme>("light");

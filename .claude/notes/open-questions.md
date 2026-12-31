@@ -52,7 +52,7 @@ mypy 抓不住。**（诚实的边界：`frame.meta.update(...)` 那条静默失
 `ty check src/` 现在**全绿**——它报出的两个真 bug（`Coordinate.coerce` 与
 `Locator.coerce` 在 `cls` 上做 `isinstance` 收窄，子类调用会把已解析对象送进
 字符串分支炸在 `text.strip()`）已修。仅对 `huggingface.py` 关掉
-`unresolved-import`，因为 `huggingface_hub` 是有意的可选 extra、lint 环境不装它。
+`import-not-found`，因为 `huggingface_hub` 是有意的可选 extra、lint 环境不装它。
 
 待决只剩两问：**(1)** 要不要接进 CI 门禁；**(2)** 若接，放哪个环境。注意
 `[tool.tox.env.lint]` 是 `skip_install = true`，把 `ty` 放进去能否解析到 molpy

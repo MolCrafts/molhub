@@ -706,7 +706,7 @@ class TestCacheCoverage:
         ledger.append(block, BlockState.REMOTE, size_bytes=384)
 
     def _invoke(self, home):
-        """Run against the bundled registry — the roster's production source."""
+        """Run against the built-in catalog — the roster's production source."""
         return runner.invoke(app, ["cache", "coverage", "--home", str(home)])
 
     def test_a_missing_roster_exits_nonzero(self, tmp_path):
