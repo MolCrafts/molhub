@@ -57,12 +57,11 @@ class SyncPlan:
         """List selected roles and portable paths without reading the cache."""
         return [role.report("planned") for role in self._roles]
 
-    def _preflight(self, into: Path | None, online: bool) -> set[str]:
+    def _preflight(self, into: Path | None, online: bool) -> tuple[set[str], bool]:
         blocked: set[str] = set()
         root = self._store.root
         Destination.check(root, directory=True)
-        if online:
-            Destination.check(root / "tmp", directory=True)
+        staging = online and Destination.check(root / "tmp", directory=True)
         if into is not None:
             if ".." in into.parts:
                 raise ProjectError("unsafe_destination")
@@ -78,7 +77,7 @@ class SyncPlan:
                 Destination.separate(root, into / role.key)
                 if not Destination.check(into / role.key):
                     blocked.add(role.key)
-        return blocked
+        return blocked, staging
 
     def verify(self) -> list[dict[str, str]]:
         """Inspect all selected roles offline, without writing anything."""
@@ -109,15 +108,17 @@ class SyncPlan:
     ) -> list[dict[str, str]]:
         if into is not None:
             into = into.absolute()
-        blocked = self._preflight(into, fetcher is not None)
+        blocked, staging = self._preflight(into, fetcher is not None)
 
         def process(role: _Role) -> dict[str, str]:
             path = self._store.path_for(role.key)
             try:
                 if role.key in blocked:
                     state = "project_io_error"
-                elif fetcher is None:
+                elif fetcher is None or not staging:
                     state = Fetcher.verify(path, role.digest, role.size)
+                    if fetcher is not None and state != "verified":
+                        state = "project_io_error"
                 else:
                     fetcher.fetch(role.locators, role.key, digest=role.digest, size=role.size)
                     state = "verified"

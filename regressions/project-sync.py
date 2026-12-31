@@ -164,6 +164,25 @@ def workflow(root, command, peer, url):
         assert cached[role].read_bytes() == BODIES[role]
     before = Source.calls.copy()
     failures = {**dict.fromkeys(FAILURES, "missing"), "digest": "digest_mismatch"}
+    # Inability to stage is local to roles needing a transfer. The size-only
+    # and digest-checked cache hits must still be copied without any requests.
+    staging = home / "tmp"
+    staging.rmdir()
+    staging.write_bytes(b"stale")
+    run(command, "sync", "--into", "warm", states=dict.fromkeys(FAILURES, "project_io_error"))
+    run(command, "verify", states=failures)
+    run(command, "sync", "--offline", states=failures)
+    assert Source.calls == before and staging.read_bytes() == b"stale"
+    assert cached["digest"].read_bytes() == b"old"
+    assert {
+        p.relative_to(root / "warm").as_posix(): p.read_bytes()
+        for p in (root / "warm").rglob("*")
+        if p.is_file()
+    } == {
+        "dataset/molcrafts/qm9@v2/valid": b"abc",
+        "model/acme/mace@1/weights": b"model",
+    }
+    staging.unlink()
     cached["accepted"].mkdir()
     run(peer, "verify", states={**failures, "accepted": "project_io_error"})
     cached["accepted"].rmdir()

@@ -87,5 +87,8 @@ ac-005 通过本地 HTTP 服务核对 UTF-8 文件名、查询与已有转义的
 ac-008 双 CLI 对缺失路径段后经 .. 折叠到符号链接的缓存根及空 --into 均报
 unsafe_destination，未创建外部文件。锁用例保留科学单位、基组及远程路径，
 拒绝中文标点分隔的凭据和 URL 编码的穿越。
+ac-004、ac-005 的暂存目录阻塞用例见两端 sync 单测和 `regressions/project-sync.py`，
+同时检查缓存命中、损坏项、缺失项、零请求和独立复制。ac-008 的共享 admission
+用例覆盖复合单位、成对基组括号、Unicode 标点、含 %20 的权重定位符及相邻危险文本。
 `regressions/project-lock.mjs` 验证 Node 快照不可篡改、离线状态不等待远程加载、
 失败后重试及回滚与更新交错。

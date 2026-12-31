@@ -1175,3 +1175,88 @@ cases:
   old: Molecular potential
   new: 'https://example.org/set(v2)/weights.pt?args=--token%EF%BC%8Cdemo'
   error: unsafe_lock
+- name: compound force unit
+  action: admission
+  old: Molecular potential
+  new: 'Forces (kcal/mol)/Å'
+- name: compound energy per atom
+  action: admission
+  old: Molecular potential
+  new: 'Energy (kJ/mol)/atom'
+- name: bracketed basis pair
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/cc-pV[D,T]Z'
+- name: bracketed basis range
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/cc-pV[TQ]Z'
+- name: braced basis pair
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/cc-pV{T,Q}Z'
+- name: bracketed method
+  action: admission
+  old: Molecular potential
+  new: '[CCSD(T)/CBS]'
+- name: ideographic basis separator
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/CBS、MP2'
+- name: en dash basis qualifier
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/CBS–quality'
+- name: remote space before parenthesized component
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://data.example.org/training%20set(v2)/weights.pt'
+- name: remote space before underscore suffix
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://data.example.org/training%20set_/weights.pt'
+- name: compound unit path
+  action: admission
+  old: Molecular potential
+  new: 'Energy (kJ/mol)/home/alice/train.xyz'
+  error: unsafe_lock
+- name: bracketed basis path
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/cc-pV[D,T]Z/home/alice/train.xyz'
+  error: unsafe_lock
+- name: braced basis traversal
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/cc-pV{T,Q}Z/../weights.pt'
+  error: unsafe_lock
+- name: unbalanced basis
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/cc-pV[D,T}Z'
+  error: unsafe_lock
+- name: credential beside scientific punctuation
+  action: admission
+  old: Molecular potential
+  new: '[CCSD(T)/CBS]、--token「demo」'
+  error: unsafe_lock
+- name: traversal after encoded space
+  action: admission
+  old: Molecular potential
+  new: 'https://data.example.org/training%20set(v2)/%2e%2e/weights.pt'
+  error: unsafe_lock
+- name: credential after encoded space
+  action: admission
+  old: Molecular potential
+  new: 'https://data.example.org/training%20set(v2)/weights.pt?%74oken=demo'
+  error: unsafe_lock
+- name: local path beside encoded space
+  action: admission
+  old: Molecular potential
+  new: 'https://data.example.org/training%20set(v2)/weights.pt **/tmp/results**'
+  error: unsafe_lock
+- name: encoded absolute query after space
+  action: admission
+  old: Molecular potential
+  new: 'https://data.example.org/training%20set(v2)/weights.pt?file_name=%2Fhome%2Falice%2Ftrain.xyz'
+  error: unsafe_lock

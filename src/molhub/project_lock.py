@@ -59,11 +59,12 @@ _HOOK = re.compile(
 )
 # Use the union of Python and ECMAScript whitespace on the scanning view.
 _SPACE = re.compile(r"[\s\ufeff]")
-# Inspect the attached basis/unit token before folding closing punctuation.
-# Match only through the separator, leaving the suffix and later paths visible.
+# Only the separator is exempt. Require a complete unit/basis token,
+# including paired groups, before a boundary other than a path separator.
 _SCIENTIFIC_SLASH = re.compile(
-    r"(\([\w,+-]+\))/(?=[\w+-]+(?:\([\w,+-]+\)[\w+-]*)*"
-    r"""[.!?。！？]*(?:$|[\s,;:，；：)"'‘’“”」』\x60*]))"""
+    r"(\([\w,+-]+(?:/[\w,+-]+)*\))/(?=[\w+-]+"
+    r"(?:(?:\([\w,+-]+\)|\[[\w,+-]+\]|\{[\w,+-]+\})[\w+-]*)*"
+    r"\.*(?![\w./\\(\[{+-]))"
 )
 # Exclude only the unit expression from path detection, keeping surrounding prose.
 _ENERGY_UNIT = re.compile(r"\((?:[mkM]?eV|[mkM]?J|k?cal|Ha|Ry)[ \t]+/(?:atoms?|molecules?|mol)\)")
@@ -129,9 +130,19 @@ class LockJson:
         )
 
     @classmethod
+    def _scan_url(cls, match: re.Match[str]) -> str:
+        """Mark remote separators before decoding can introduce whitespace."""
+        raw = match[0]
+        marked = _REMOTE_PATH.sub(lambda m: m[1] + m[2].replace("/", "|"), raw)
+        if _AUTH.search(unquote(raw, errors="strict")):
+            raise ProjectError("unsafe_lock")
+        if "%" in marked and cls._unsafe_text(_SPACE.sub(" ", unquote(marked, errors="strict"))):
+            raise ProjectError("unsafe_lock")
+        return marked
+
+    @classmethod
     def _unsafe_text(cls, value: str) -> bool:
         # Fold delimiters only on the scanning view. Keep the original evidence.
-        value = _REMOTE_PATH.sub(lambda m: m[1] + m[2].replace("/", "|"), value)
         text = _SCIENTIFIC_SLASH.sub(r"\1 ", value)
         text = "".join(
             '"' if unicodedata.category(char) in {"Pi", "Pf", "Ps", "Pe"} else char
@@ -173,14 +184,10 @@ class LockJson:
             value.encode("utf-8")
             if not safety:
                 return
-            scan = _SPACE.sub(" ", value)
+            # Percentages in ordinary scientific prose are not URL escapes.
+            scan = _URL.sub(cls._scan_url, _SPACE.sub(" ", value))
             if cls._unsafe_text(scan):
                 raise ProjectError("unsafe_lock")
-            # Decode only URL spans. A literal percentage in prose is not a URL escape.
-            for match in _URL.finditer(scan):
-                url = _SPACE.sub(" ", unquote(match[0], errors="strict"))
-                if _AUTH.search(url) or cls._unsafe_text(url):
-                    raise ProjectError("unsafe_lock")
         elif value is not None and (
             type(value) not in (int, float, bool) or not math.isfinite(value)
         ):

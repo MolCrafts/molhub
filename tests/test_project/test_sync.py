@@ -37,6 +37,29 @@ class TestSyncPlan:
         assert sorted(done, key=lambda r: r["role"]) == rows
         assert fetcher.fetch.call_count == 2
 
+    @pytest.mark.parametrize("cold", [None, b"short"])
+    def test_blocked_staging_reuses_only_verified_roles(self, selection, tmp_path, cold):
+        plan, fetcher = selection
+        staging = tmp_path / "tmp"
+        staging.write_bytes(b"stale")
+        warm, other = [tmp_path / row["path"] for row in plan.plan()]
+        warm.parent.mkdir(parents=True)
+        warm.write_bytes(b"warm")
+        if cold is not None:
+            other.write_bytes(cold)
+        done = []
+        target = tmp_path / "out"
+        rows = plan.sync(fetcher=fetcher, into=target, progress=done.append)
+        assert [row["state"] for row in rows] == ["verified", "project_io_error"]
+        assert sorted(done, key=lambda row: row["role"]) == rows
+        fetcher.fetch.assert_not_called()
+        assert (target / "dataset/org/demo@1/a").read_bytes() == b"warm"
+        assert not (target / "dataset/org/demo@1/b").exists()
+        assert staging.read_bytes() == b"stale"
+        expected = "missing" if cold is None else "size_mismatch"
+        assert [row["state"] for row in plan.verify()] == ["verified", expected]
+        assert plan.sync(offline=True) == plan.verify()
+
     def test_preflight_last_target(self, selection, tmp_path):
         plan, fetcher = selection
         target = tmp_path / "out/dataset/org/demo@1/b"

@@ -405,7 +405,9 @@ Markdown backticks and quotation marks count as boundaries. For example,
 quoted bearer credentials. Safe inline code such as `` `train.xyz` `` retains
 its original formatting.
 Scientific titles such as `Energy (eV)/atom` and `CCSD(T)/6-31G(d)` retain
-their slashes. Remote paths such as `https://data.example.org/set(v2)/weights.pt`
+their slashes. Compound units such as `Forces (kcal/mol)/Å` and basis sets
+such as `CCSD(T)/cc-pV[D,T]Z` and `CCSD(T)/cc-pV{T,Q}Z` also work.
+Remote paths such as `https://data.example.org/training%20set(v2)/weights.pt`
 and `https://repo.example.org/models_v2_/best.pt` are preserved. Decoded
 traversal and credentials are rejected. Unicode whitespace, Chinese quotation
 marks and fullwidth commas can separate a credential option from its value.
@@ -460,7 +462,10 @@ Supply a nonempty directory after `--into`. An empty value, even from a shell
 variable, gives `unsafe_destination` before any copies or downloads. Both
 clients collapse dot segments in the cache root before checking for symlinks.
 An ordinary file blocking a cache directory produces `project_io_error`
-for the affected roles. Other verified roles can still be copied.
+for the affected roles. If a file blocks `$MOLHUB_HOME/tmp`, online sync
+still verifies and copies good cache entries. Roles needing a download report
+`project_io_error` without contacting mirrors. Offline sync and verify do not
+use the staging directory.
 HTTP requests encode Unicode paths and queries as UTF-8 percent escapes,
 preserving existing escapes and the published mirror order.
 

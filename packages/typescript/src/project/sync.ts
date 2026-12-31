@@ -61,7 +61,8 @@ export class SyncPlan {
   private async preflight(into: string | undefined, online: boolean) {
     const blocked = new Set<string>();
     await Destination.check(this.store.root, "directory");
-    if (online) await Destination.check(path.join(this.store.root, "tmp"), "directory");
+    const staging =
+      online && (await Destination.check(path.join(this.store.root, "tmp"), "directory"));
     if (into !== undefined) {
       await Destination.check(into, "directory");
       Destination.separate(this.store.root, into, true);
@@ -77,7 +78,7 @@ export class SyncPlan {
         if (!(await Destination.check(target))) blocked.add(key);
       }
     }
-    return blocked;
+    return { blocked, staging };
   }
 
   /** Inspect every role without registry access, downloads or writes. */
@@ -106,7 +107,7 @@ export class SyncPlan {
     if (into !== undefined && (!into || into.split(path.sep).includes("..")))
       throw new ProjectError("unsafe_destination");
     const destination = into === undefined ? undefined : path.resolve(into);
-    const blocked = await this.preflight(destination, !!fetcher);
+    const { blocked, staging } = await this.preflight(destination, !!fetcher);
     const results = this.plan();
     const queue = this.#roles.entries();
     const work = async () => {
@@ -116,10 +117,13 @@ export class SyncPlan {
         const file = this.store.pathFor(key);
         try {
           if (blocked.has(key)) result.state = "project_io_error";
-          else if (fetcher) {
+          else if (fetcher && staging) {
             await fetcher.fetch(locators, key, digest?.toString(), size);
             result.state = "verified";
-          } else result.state = await Fetcher.verify(file, digest, size);
+          } else {
+            result.state = await Fetcher.verify(file, digest, size);
+            if (fetcher && result.state !== "verified") result.state = "project_io_error";
+          }
           if (result.state === "verified" && destination !== undefined)
             result.state = await new Destination(path.join(destination, key)).copy(
               file,

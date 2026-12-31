@@ -168,6 +168,7 @@ def violation(text):
                     "/home/alice/train.xyz",
                     "../train.xyz",
                     "../weights.pt",
+                    "CCSD(T)/cc-pV[D,T}Z",
                     "runs/..",
                     "``--password`` demo",
                     "`db_secret` = demo",

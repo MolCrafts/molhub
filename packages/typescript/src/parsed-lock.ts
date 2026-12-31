@@ -51,11 +51,6 @@ function unsafeField(name: string, value?: unknown): boolean {
 
 function unsafeText(value: string): boolean {
   const text = value
-    // Keep path separators as non-word boundaries before folding punctuation.
-    .replace(
-      /(?<![a-zA-Z])([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/\s?#]+)(\/[^\s?#]*)/g,
-      (_, authority: string, path: string) => authority + path.replaceAll("/", "|"),
-    )
     .replace(scientificSlash, "$1 ")
     .replace(energyUnit, "(unit)")
     .replace(/[\p{Pi}\p{Pf}\p{Ps}\p{Pe}]/gu, '"')
@@ -86,10 +81,10 @@ function unsafeText(value: string): boolean {
 // Use the union of Python and ECMAScript whitespace on the scanning view.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: U+001C–U+001F are Python whitespace separators.
 const space = /[\s\u001c-\u001f\u0085]/gu;
-// Inspect the attached basis/unit token before folding closing punctuation.
-// Match only through the separator, leaving the suffix and later paths visible.
+// Only the separator is exempt. Require a complete unit/basis token,
+// including paired groups, before a boundary other than a path separator.
 const scientificSlash =
-  /(\([\p{L}\p{N}_,+-]+\))\/(?=[\p{L}\p{N}_+-]+(?:\([\p{L}\p{N}_,+-]+\)[\p{L}\p{N}_+-]*)*[.!?。！？]*(?:$|[\s,;:，；：)"'‘’“”」』\x60*]))/gu;
+  /(\([\p{L}\p{N}_,+-]+(?:\/[\p{L}\p{N}_,+-]+)*\))\/(?=[\p{L}\p{N}_+-]+(?:(?:\([\p{L}\p{N}_,+-]+\)|\[[\p{L}\p{N}_,+-]+\]|\{[\p{L}\p{N}_,+-]+\})[\p{L}\p{N}_+-]*)*\.*(?![\p{L}\p{N}_.\/\\(\[{+-]))/gu;
 // Exclude only the unit expression from path detection, keeping surrounding prose.
 const energyUnit = /\((?:[mkM]?eV|[mkM]?J|k?cal|Ha|Ry)[ \t]+\/(?:atoms?|molecules?|mol)\)/g;
 const localPath = /[/\\](?!\s)|[a-zA-Z]:[/\\](?!\/)|file:(?!"\s)(?=\S)|local:\/\/\//iy;
@@ -134,13 +129,22 @@ export function checkLockValue(value: unknown, safety = true): void {
   } else if (typeof value === "string") {
     if (/\p{Cs}/u.test(value)) throw new ProjectError("invalid_lock");
     if (!safety) return;
-    const scan = value.replace(space, " ");
+    // Mark remote separators before decoding can introduce whitespace.
+    const scan = value
+      .replace(space, " ")
+      .replace(/(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s]+/g, (raw) => {
+        const marked = raw.replace(
+          /^([^:]+:\/\/[^/\s?#]+)(\/[^\s?#]*)/,
+          (_, authority: string, path: string) => authority + path.replaceAll("/", "|"),
+        );
+        if (
+          auth.test(decode(raw)) ||
+          (marked.includes("%") && unsafeText(decode(marked).replace(space, " ")))
+        )
+          throw new ProjectError("unsafe_lock");
+        return marked;
+      });
     if (unsafeText(scan)) throw new ProjectError("unsafe_lock");
-    // Decode URL spans only. Scientific descriptions can contain literal percentages.
-    for (const match of scan.matchAll(/(?<![a-zA-Z])[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s]+/g)) {
-      const url = decode(match[0]).replace(space, " ");
-      if (auth.test(url) || unsafeText(url)) throw new ProjectError("unsafe_lock");
-    }
   } else if (value !== null && typeof value !== "boolean" && !Number.isFinite(value))
     throw new ProjectError("invalid_lock");
 }
