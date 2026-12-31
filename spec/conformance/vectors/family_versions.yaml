@@ -1,0 +1,801 @@
+description: Family navigation and pinned registry comparisons
+registry:
+  entries:
+  - coordinate: dataset:molcrafts/a-b@A
+    kind: dataset
+    namespace: molcrafts
+    name: a-b
+    version: A
+    title: Old
+    description: null
+    license: null
+    doi: null
+    targets:
+      graph_level: []
+      atom_level: []
+    artifacts:
+    - role: main
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+  - coordinate: dataset:molcrafts/a-b@z
+    kind: dataset
+    namespace: molcrafts
+    name: a-b
+    version: z
+    title: Old
+    description: null
+    license: null
+    doi: null
+    targets:
+      graph_level: []
+      atom_level: []
+    artifacts:
+    - role: main
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+  - coordinate: dataset:molcrafts/a@01
+    kind: dataset
+    namespace: molcrafts
+    name: a
+    version: '01'
+    title: Old
+    description: null
+    license: null
+    doi: null
+    targets:
+      graph_level: []
+      atom_level: []
+    artifacts:
+    - role: main
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+  - coordinate: dataset:molcrafts/a@1.10
+    kind: dataset
+    namespace: molcrafts
+    name: a
+    version: '1.10'
+    title: Old
+    description: null
+    license: null
+    doi: null
+    targets:
+      graph_level: []
+      atom_level: []
+    artifacts:
+    - role: main
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+  - coordinate: dataset:molcrafts/a@1.2
+    kind: dataset
+    namespace: molcrafts
+    name: a
+    version: '1.2'
+    title: Old
+    description: null
+    license: null
+    doi: null
+    targets:
+      graph_level: []
+      atom_level: []
+    artifacts:
+    - role: main
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+  - coordinate: dataset:molcrafts/a@10
+    kind: dataset
+    namespace: molcrafts
+    name: a
+    version: '10'
+    title: New
+    description: null
+    license: MIT
+    doi: null
+    targets:
+      graph_level:
+      - energy
+      atom_level:
+      - forces
+    artifacts:
+    - role: main
+      filename: b.csv
+      format: csv
+      media_type: text/csv
+      size: null
+      locators:
+      - zenodo://2/a.bin
+      - zenodo://1/a.bin
+      digest: md5:12345678901234567890123456789012
+    - role: 
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+  - coordinate: dataset:molcrafts/a@2
+    kind: dataset
+    namespace: molcrafts
+    name: a
+    version: '2'
+    title: Old
+    description: ' '
+    license: null
+    doi: 10.1234/old
+    targets:
+      graph_level: []
+      atom_level: []
+    artifacts:
+    - role: main
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+    - role: 😀
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+  - coordinate: dataset:molcrafts/a@beta
+    kind: dataset
+    namespace: molcrafts
+    name: a
+    version: beta
+    title: Old
+    description: null
+    license: null
+    doi: null
+    targets:
+      graph_level: []
+      atom_level: []
+    artifacts:
+    - role: main
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+  - coordinate: dataset:molcrafts/a@v10
+    kind: dataset
+    namespace: molcrafts
+    name: a
+    version: v10
+    title: Old
+    description: null
+    license: null
+    doi: null
+    targets:
+      graph_level: []
+      atom_level: []
+    artifacts:
+    - role: main
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+  - coordinate: dataset:molcrafts/a@v2
+    kind: dataset
+    namespace: molcrafts
+    name: a
+    version: v2
+    title: Old
+    description: ''
+    license: ''
+    doi: null
+    targets:
+      graph_level: []
+      atom_level: []
+    artifacts:
+    - role: main
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+  - coordinate: dataset:other/a@9007199254740992
+    kind: dataset
+    namespace: other
+    name: a
+    version: '9007199254740992'
+    title: Old
+    description: null
+    license: null
+    doi: null
+    targets:
+      graph_level: []
+      atom_level: []
+    artifacts:
+    - role: main
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+  - coordinate: dataset:other/a@9007199254740993
+    kind: dataset
+    namespace: other
+    name: a
+    version: '9007199254740993'
+    title: Old
+    description: null
+    license: null
+    doi: null
+    targets:
+      graph_level: []
+      atom_level: []
+    artifacts:
+    - role: main
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+  - coordinate: model:molcrafts/a@beta
+    kind: model
+    namespace: molcrafts
+    name: a
+    version: beta
+    title: Old
+    description: null
+    license: null
+    doi: null
+    targets:
+      graph_level: []
+      atom_level: []
+    artifacts:
+    - role: main
+      filename: a.bin
+      format: bin
+      media_type: application/octet-stream
+      size: 8
+      locators:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      digest: null
+cases:
+- name: all families
+  action: families
+  expect:
+  - family: dataset:molcrafts/a
+    head: v10
+    head_coordinate: dataset:molcrafts/a@v10
+    basis: numeric
+    versions:
+    - label: beta
+      coordinate: dataset:molcrafts/a@beta
+      superseded: false
+    - label: '01'
+      coordinate: dataset:molcrafts/a@01
+      superseded: true
+    - label: '1.2'
+      coordinate: dataset:molcrafts/a@1.2
+      superseded: true
+    - label: '1.10'
+      coordinate: dataset:molcrafts/a@1.10
+      superseded: true
+    - label: '2'
+      coordinate: dataset:molcrafts/a@2
+      superseded: true
+    - label: v2
+      coordinate: dataset:molcrafts/a@v2
+      superseded: true
+    - label: '10'
+      coordinate: dataset:molcrafts/a@10
+      superseded: false
+    - label: v10
+      coordinate: dataset:molcrafts/a@v10
+      superseded: false
+  - family: dataset:molcrafts/a-b
+    head: z
+    head_coordinate: dataset:molcrafts/a-b@z
+    basis: fallback
+    versions:
+    - label: A
+      coordinate: dataset:molcrafts/a-b@A
+      superseded: false
+    - label: z
+      coordinate: dataset:molcrafts/a-b@z
+      superseded: false
+  - family: dataset:other/a
+    head: '9007199254740993'
+    head_coordinate: dataset:other/a@9007199254740993
+    basis: numeric
+    versions:
+    - label: '9007199254740992'
+      coordinate: dataset:other/a@9007199254740992
+      superseded: true
+    - label: '9007199254740993'
+      coordinate: dataset:other/a@9007199254740993
+      superseded: false
+  - family: model:molcrafts/a
+    head: beta
+    head_coordinate: model:molcrafts/a@beta
+    basis: fallback
+    versions:
+    - label: beta
+      coordinate: model:molcrafts/a@beta
+      superseded: false
+- name: mixed versions
+  action: family
+  family: dataset:molcrafts/a
+  expect:
+    family: dataset:molcrafts/a
+    head: v10
+    head_coordinate: dataset:molcrafts/a@v10
+    basis: numeric
+    versions:
+    - label: beta
+      coordinate: dataset:molcrafts/a@beta
+      superseded: false
+    - label: '01'
+      coordinate: dataset:molcrafts/a@01
+      superseded: true
+    - label: '1.2'
+      coordinate: dataset:molcrafts/a@1.2
+      superseded: true
+    - label: '1.10'
+      coordinate: dataset:molcrafts/a@1.10
+      superseded: true
+    - label: '2'
+      coordinate: dataset:molcrafts/a@2
+      superseded: true
+    - label: v2
+      coordinate: dataset:molcrafts/a@v2
+      superseded: true
+    - label: '10'
+      coordinate: dataset:molcrafts/a@10
+      superseded: false
+    - label: v10
+      coordinate: dataset:molcrafts/a@v10
+      superseded: false
+- name: ordered labels
+  action: versions
+  family: dataset:molcrafts/a
+  expect:
+  - beta
+  - '01'
+  - '1.2'
+  - '1.10'
+  - '2'
+  - v2
+  - '10'
+  - v10
+- name: search stays canonical
+  action: search
+  expect:
+  - dataset:molcrafts/a-b@A
+  - dataset:molcrafts/a-b@z
+  - dataset:molcrafts/a@01
+  - dataset:molcrafts/a@1.10
+  - dataset:molcrafts/a@1.2
+  - dataset:molcrafts/a@10
+  - dataset:molcrafts/a@2
+  - dataset:molcrafts/a@beta
+  - dataset:molcrafts/a@v10
+  - dataset:molcrafts/a@v2
+  - dataset:other/a@9007199254740992
+  - dataset:other/a@9007199254740993
+  - model:molcrafts/a@beta
+- name: override 2
+  action: family
+  family: dataset:molcrafts/a
+  head: '2'
+  expect:
+    family: dataset:molcrafts/a
+    head: '2'
+    head_coordinate: dataset:molcrafts/a@2
+    basis: override
+    versions:
+    - label: beta
+      coordinate: dataset:molcrafts/a@beta
+      superseded: false
+    - label: '01'
+      coordinate: dataset:molcrafts/a@01
+      superseded: true
+    - label: '1.2'
+      coordinate: dataset:molcrafts/a@1.2
+      superseded: true
+    - label: '1.10'
+      coordinate: dataset:molcrafts/a@1.10
+      superseded: true
+    - label: '2'
+      coordinate: dataset:molcrafts/a@2
+      superseded: true
+    - label: v2
+      coordinate: dataset:molcrafts/a@v2
+      superseded: true
+    - label: '10'
+      coordinate: dataset:molcrafts/a@10
+      superseded: false
+    - label: v10
+      coordinate: dataset:molcrafts/a@v10
+      superseded: false
+- name: override beta
+  action: family
+  family: dataset:molcrafts/a
+  head: beta
+  expect:
+    family: dataset:molcrafts/a
+    head: beta
+    head_coordinate: dataset:molcrafts/a@beta
+    basis: override
+    versions:
+    - label: beta
+      coordinate: dataset:molcrafts/a@beta
+      superseded: false
+    - label: '01'
+      coordinate: dataset:molcrafts/a@01
+      superseded: true
+    - label: '1.2'
+      coordinate: dataset:molcrafts/a@1.2
+      superseded: true
+    - label: '1.10'
+      coordinate: dataset:molcrafts/a@1.10
+      superseded: true
+    - label: '2'
+      coordinate: dataset:molcrafts/a@2
+      superseded: true
+    - label: v2
+      coordinate: dataset:molcrafts/a@v2
+      superseded: true
+    - label: '10'
+      coordinate: dataset:molcrafts/a@10
+      superseded: false
+    - label: v10
+      coordinate: dataset:molcrafts/a@v10
+      superseded: false
+- name: missing override
+  action: family
+  family: dataset:molcrafts/a
+  head: '11'
+  expect:
+    error: unknown_artifact
+- name: missing family
+  action: family
+  family: dataset:molcrafts/ax
+  expect: null
+- name: missing labels
+  action: versions
+  family: dataset:molcrafts/ax
+  expect: []
+- name: pinned family
+  action: family
+  family: dataset:molcrafts/a@2
+  expect:
+    error: invalid_coordinate
+- name: short family
+  action: versions
+  family: a
+  expect:
+    error: invalid_coordinate
+- name: 2 to 10
+  action: compare
+  left: a@2
+  right: dataset:molcrafts/a@10
+  expect:
+    left: dataset:molcrafts/a@2
+    right: dataset:molcrafts/a@10
+    changes:
+    - path:
+      - title
+      operation: changed
+      before: Old
+      after: New
+    - path:
+      - description
+      operation: removed
+      before: ' '
+      after: null
+    - path:
+      - license
+      operation: added
+      before: null
+      after: MIT
+    - path:
+      - doi
+      operation: removed
+      before: 10.1234/old
+      after: null
+    - path:
+      - targets
+      - graph_level
+      operation: changed
+      before: []
+      after:
+      - energy
+    - path:
+      - targets
+      - atom_level
+      operation: changed
+      before: []
+      after:
+      - forces
+    - path:
+      - artifacts
+      - main
+      - filename
+      operation: changed
+      before: a.bin
+      after: b.csv
+    - path:
+      - artifacts
+      - main
+      - format
+      operation: changed
+      before: bin
+      after: csv
+    - path:
+      - artifacts
+      - main
+      - media_type
+      operation: changed
+      before: application/octet-stream
+      after: text/csv
+    - path:
+      - artifacts
+      - main
+      - size
+      operation: removed
+      before: 8
+      after: null
+    - path:
+      - artifacts
+      - main
+      - locators
+      operation: changed
+      before:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+      after:
+      - zenodo://2/a.bin
+      - zenodo://1/a.bin
+    - path:
+      - artifacts
+      - main
+      - digest
+      operation: added
+      before: null
+      after: md5:12345678901234567890123456789012
+    - path:
+      - artifacts
+      - 
+      operation: added
+      before: null
+      after:
+        role: 
+        filename: a.bin
+        format: bin
+        media_type: application/octet-stream
+        size: 8
+        locators:
+        - zenodo://1/a.bin
+        - zenodo://2/a.bin
+        digest: null
+    - path:
+      - artifacts
+      - 😀
+      operation: removed
+      before:
+        role: 😀
+        filename: a.bin
+        format: bin
+        media_type: application/octet-stream
+        size: 8
+        locators:
+        - zenodo://1/a.bin
+        - zenodo://2/a.bin
+        digest: null
+      after: null
+- name: 10 to 2
+  action: compare
+  left: a@10
+  right: dataset:molcrafts/a@2
+  expect:
+    left: dataset:molcrafts/a@10
+    right: dataset:molcrafts/a@2
+    changes:
+    - path:
+      - title
+      operation: changed
+      before: New
+      after: Old
+    - path:
+      - description
+      operation: added
+      before: null
+      after: ' '
+    - path:
+      - license
+      operation: removed
+      before: MIT
+      after: null
+    - path:
+      - doi
+      operation: added
+      before: null
+      after: 10.1234/old
+    - path:
+      - targets
+      - graph_level
+      operation: changed
+      before:
+      - energy
+      after: []
+    - path:
+      - targets
+      - atom_level
+      operation: changed
+      before:
+      - forces
+      after: []
+    - path:
+      - artifacts
+      - main
+      - filename
+      operation: changed
+      before: b.csv
+      after: a.bin
+    - path:
+      - artifacts
+      - main
+      - format
+      operation: changed
+      before: csv
+      after: bin
+    - path:
+      - artifacts
+      - main
+      - media_type
+      operation: changed
+      before: text/csv
+      after: application/octet-stream
+    - path:
+      - artifacts
+      - main
+      - size
+      operation: added
+      before: null
+      after: 8
+    - path:
+      - artifacts
+      - main
+      - locators
+      operation: changed
+      before:
+      - zenodo://2/a.bin
+      - zenodo://1/a.bin
+      after:
+      - zenodo://1/a.bin
+      - zenodo://2/a.bin
+    - path:
+      - artifacts
+      - main
+      - digest
+      operation: removed
+      before: md5:12345678901234567890123456789012
+      after: null
+    - path:
+      - artifacts
+      - 
+      operation: removed
+      before:
+        role: 
+        filename: a.bin
+        format: bin
+        media_type: application/octet-stream
+        size: 8
+        locators:
+        - zenodo://1/a.bin
+        - zenodo://2/a.bin
+        digest: null
+      after: null
+    - path:
+      - artifacts
+      - 😀
+      operation: added
+      before: null
+      after:
+        role: 😀
+        filename: a.bin
+        format: bin
+        media_type: application/octet-stream
+        size: 8
+        locators:
+        - zenodo://1/a.bin
+        - zenodo://2/a.bin
+        digest: null
+- name: 2 to 2
+  action: compare
+  left: a@2
+  right: dataset:molcrafts/a@2
+  expect:
+    left: dataset:molcrafts/a@2
+    right: dataset:molcrafts/a@2
+    changes: []
+- name: v2 to beta
+  action: compare
+  left: a@v2
+  right: dataset:molcrafts/a@beta
+  expect:
+    left: dataset:molcrafts/a@v2
+    right: dataset:molcrafts/a@beta
+    changes: []
+- name: a vs a@2
+  action: compare
+  left: a
+  right: a@2
+  expect:
+    error: invalid_coordinate
+- name: a@99 vs a
+  action: compare
+  left: a@99
+  right: a
+  expect:
+    error: unknown_artifact
+- name: a@2 vs a@99
+  action: compare
+  left: a@2
+  right: a@99
+  expect:
+    error: unknown_artifact
+- name: a@2 vs model:molcrafts/a@beta
+  action: compare
+  left: a@2
+  right: model:molcrafts/a@beta
+  expect:
+    error: family_mismatch

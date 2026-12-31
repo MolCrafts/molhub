@@ -6,7 +6,9 @@ the same files; neither runner owns or rewrites them.
 
 Stable error codes used by the vectors:
 
-- `invalid_coordinate`
+- `invalid_coordinate` (including malformed family IDs)
+- `unknown_artifact` (missing pin or head override)
+- `family_mismatch` (resolved pins in different families)
 - `invalid_digest`
 - `invalid_manifest`
 - `duplicate_role`
@@ -18,5 +20,5 @@ of this contract.
 
 The shared cases cover coordinate normalization, digest parsing and hashing,
 the complete cache-relative path, manifest validation, registry resolution and
-search ordering, and ordered source fallback. Driver discovery and browser/Node
+search ordering, family navigation and pinned comparisons, and ordered source fallback. Driver discovery and browser/Node
 module boundaries remain language-specific and are covered by their own tests.
