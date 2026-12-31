@@ -74,6 +74,7 @@ function unsafeText(value: string): boolean {
 }
 
 // Use the union of Python and ECMAScript whitespace on the scanning view.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: U+001C–U+001F are Python whitespace separators.
 const space = /[\s\u001c-\u001f\u0085]/gu;
 // Only an attached, single basis/unit token can continue a parenthesized term.
 const scientificSlash = /(\([\p{L}\p{N}_,+-]+\))\/(?=[\p{L}\p{N}_+-]+(?:$|[\s,;:)"'‘’“”\x60*]))/gu;
