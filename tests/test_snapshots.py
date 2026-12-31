@@ -1,5 +1,7 @@
 """Selection and validator scope with a fake distribution."""
 
+import pickle
+from datetime import UTC
 from unittest.mock import Mock
 
 import pytest
@@ -10,6 +12,12 @@ from molhub.snapshots import Snapshots
 
 
 class TestSnapshots:
+    def test_default_clock_survives_worker_serialization(self, tmp_path):
+        snapshots = Snapshots(tmp_path, {"entries": []}, offline=True)
+        restored = pickle.loads(pickle.dumps(snapshots))
+        assert restored.clock().tzinfo is UTC
+        assert restored.http.offline is True
+
     def test_precedence(self, tmp_path, monkeypatch):
         monkeypatch.setenv("MOLHUB_REGISTRY_URL", "https://example.test/registry")
         monkeypatch.setenv("MOLHUB_REGISTRY_JSON", str(tmp_path / "missing.json"))

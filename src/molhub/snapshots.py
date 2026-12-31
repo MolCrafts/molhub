@@ -3,6 +3,7 @@
 import os
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +27,7 @@ class Snapshots:
         offline: bool = False,
         http: SnapshotHTTP | None = None,
         store: SnapshotStore | None = None,
-        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        clock: Callable[[], datetime] | None = None,
     ):
         self.json_path = False
         if source is None:
@@ -43,7 +44,7 @@ class Snapshots:
         ).rstrip("/")
         self.store = store or SnapshotStore(home / "registry")
         self.http = http or SnapshotHTTP(offline)
-        self.clock = clock
+        self.clock = partial(datetime.now, UTC) if clock is None else clock
         self.remote = source if isinstance(source, str) and "://" in source else None
         self._registry: Registry | None = None
         self._meta: Metadata | None = None

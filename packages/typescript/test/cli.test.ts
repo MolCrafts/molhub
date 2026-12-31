@@ -2,6 +2,7 @@ import { expect, it, rs } from "@rstest/core";
 
 const { resolve, fetch } = rs.hoisted(() => ({ resolve: rs.fn(), fetch: rs.fn() }));
 rs.mock("../src/node.js", () => ({
+  FileStore: rs.fn(),
   Molhub: class {
     resolve = resolve;
     fetch = fetch;
