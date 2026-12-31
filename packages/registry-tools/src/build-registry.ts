@@ -2,7 +2,7 @@ import { ManifestValidator } from "@molcrafts/molhub/core";
 
 import { RegistryBuilder } from "./lib/builder.js";
 import { JsonSchema } from "./lib/json-schema.js";
-import { ARTIFACTS_DIR, DIST_DIR, REGISTRY_SCHEMA, commandPath } from "./lib/repo.js";
+import { ARTIFACTS_DIR, commandPath, DIST_DIR, REGISTRY_SCHEMA } from "./lib/repo.js";
 
 const source = commandPath(process.argv[2], ARTIFACTS_DIR);
 const output = commandPath(process.argv[3], DIST_DIR);

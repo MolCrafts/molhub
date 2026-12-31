@@ -1,7 +1,6 @@
 import type { ValidateFunction } from "ajv";
-
-import { Coordinate } from "./coordinate.js";
 import type { ArtifactKind } from "./coordinate.js";
+import { Coordinate } from "./coordinate.js";
 import { InvalidManifest, UnknownArtifact } from "./errors.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
 import type { MolhubRegistry, RegistryEntry } from "./types.js";

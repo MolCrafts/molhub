@@ -1,5 +1,5 @@
 import type { RegistryEntry } from "@/types/registry";
-import { type Snippet, demonstrationRole, quote } from "./snippet";
+import { demonstrationRole, quote, type Snippet } from "./snippet";
 
 /**
  * The Python snippet: `Molhub().resolve()` then `Molhub().fetch()`.

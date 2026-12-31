@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import { type ArtifactKind, Coordinate } from "./coordinate.js";
+import { Coordinate } from "./coordinate.js";
 import { Fetcher, type FetcherOptions } from "./fetcher.js";
 import { BoundedJsonReader } from "./json-response.js";
 import { Registry, type SearchQuery } from "./registry.js";
@@ -69,7 +69,7 @@ async function loadRegistry(
   return new Registry(JSON.parse(await readFile(input, "utf8")) as MolhubRegistry);
 }
 
-export { Coordinate, type ArtifactKind } from "./coordinate.js";
+export { type ArtifactKind, Coordinate } from "./coordinate.js";
 export { Digest, digestBytes } from "./digest.js";
 export * from "./errors.js";
 export { Fetcher, type FetcherOptions } from "./fetcher.js";
@@ -81,9 +81,9 @@ export {
   FigshareSource,
   HuggingFaceSource,
   MolhubSource,
-  Sources,
-  ZenodoSource,
   type RemoteFile,
   type Source,
+  Sources,
+  ZenodoSource,
 } from "./source.js";
 export type * from "./types.js";

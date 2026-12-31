@@ -1,4 +1,4 @@
-import { type Page, type TestInfo, expect, test } from "@playwright/test";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
 
 interface ProbeApp {
   readonly isRunning: boolean;

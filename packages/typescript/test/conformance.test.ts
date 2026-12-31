@@ -1,4 +1,4 @@
-import { readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -9,6 +9,7 @@ import {
   AllLocatorsFailed,
   Coordinate,
   Digest,
+  digestBytes,
   Fetcher,
   FileStore,
   InvalidCoordinate,
@@ -18,7 +19,6 @@ import {
   Registry,
   type Source,
   Sources,
-  digestBytes,
 } from "../src/node.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: each YAML file intentionally has a different data-only shape.

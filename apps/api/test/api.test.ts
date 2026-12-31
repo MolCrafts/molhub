@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "@rstest/core";
 
-import { type TestWorker, startWorker } from "./support/worker.js";
+import { startWorker, type TestWorker } from "./support/worker.js";
 
 // The bundled worker in workerd, as a client calls the deployed API.
 let worker: TestWorker;

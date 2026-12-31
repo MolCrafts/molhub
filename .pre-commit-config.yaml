@@ -53,7 +53,7 @@ repos:
         language: node
         # Unpinned, pre-commit installs a prerelease of Node that it cannot parse.
         language_version: "26.15.1"
-        additional_dependencies: ["@biomejs/biome@1.9.4"]
+        additional_dependencies: ["@biomejs/biome@2.6.12"]
         files: ^apps/api/(src/|test/|rstest\.config\.ts$)
       - <<: *biome
         id: biome-web

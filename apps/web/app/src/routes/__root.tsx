@@ -1,10 +1,9 @@
-import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
+import mokoUrl from "@brand/moko.svg";
+import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { THEME_BOOTSTRAP } from "@/lib/theme";
-import mokoUrl from "@brand/moko.svg";
 import "@/styles/tailwind.css";
 
 export const Route = createRootRoute({
