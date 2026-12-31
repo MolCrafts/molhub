@@ -51,8 +51,9 @@ def main() -> None:
         else:
             raise AssertionError("An unknown pin resolved")
         fetcher.fetch.assert_not_called()
+        expected_diff = next(case["expect"] for case in data["cases"] if case["name"] == "2 to 10")
         subprocess.run(
-            ["node", "regressions/family-versions.mjs", str(snapshot)],
+            ["node", "regressions/family-versions.mjs", str(snapshot), json.dumps(expected_diff)],
             cwd=ROOT,
             env=env,
             check=True,

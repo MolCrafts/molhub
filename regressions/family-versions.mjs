@@ -5,6 +5,7 @@ import { Molhub as Browser } from "@molcrafts/molhub";
 import { Coordinate, Molhub as Node, Registry } from "@molcrafts/molhub/node";
 
 const document = JSON.parse(readFileSync(process.argv[2], "utf8"));
+const expected = JSON.parse(process.argv[3]);
 let calls = 0;
 const options = {
   registry: document,
@@ -32,7 +33,7 @@ for (const client of [new Browser(options), node]) {
   await assert.rejects(client.resolve(id), { code: "invalid_coordinate" });
   await assert.rejects(client.resolve("a@missing"), /beta, 01, 1\.2, 1\.10, 2, v2, 10, v10/);
 
-  const original = structuredClone(await client.compare("a@2", "a@10"));
+  const entries = structuredClone(document.entries);
   const diff = await client.compare("a@2", "a@10");
   for (const change of diff.changes) {
     for (const value of [change.before, change.after]) {
@@ -43,7 +44,8 @@ for (const client of [new Browser(options), node]) {
       }
     }
   }
-  assert.deepEqual(await client.compare("a@2", "a@10"), original);
+  assert.deepEqual({ ...(await client.compare("a@2", "a@10")) }, expected);
+  assert.deepEqual(document.entries, entries);
   const file = (await client.resolve("a@2")).artifacts[0];
   assert.deepEqual(file.locators, ["zenodo://1/a.bin", "zenodo://2/a.bin"]);
 }
