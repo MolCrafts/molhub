@@ -27,10 +27,11 @@ class ManifestLoader(yaml.SafeLoader):
                 self.DEFAULT_SCALAR_TAG,
                 "tag:yaml.org,2002:merge",
             ):
-                raise yaml.YAMLError(f"expected a string key at {key.start_mark}")
-            if key.value in seen:
-                raise yaml.YAMLError(f"duplicate key {key.value!r} at {key.start_mark}")
-            seen.add(key.value)
+                raise yaml.YAMLError(f"Manifest keys must be strings at {key.start_mark}")
+            name = "<<" if key.tag == "tag:yaml.org,2002:merge" else key.value
+            if name in seen:
+                raise yaml.YAMLError(f"duplicate key {name!r} at {key.start_mark}")
+            seen.add(name)
         return node
 
     def resolve(self, kind: Any, value: Any, implicit: Any) -> str:

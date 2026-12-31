@@ -37,7 +37,6 @@ THREEBPA_DOWNLOAD_HUMANIZED = "1.2 MiB"
 #: Written here rather than imported from ``tests/test_loader``: what a CLI test
 #: needs from it is the declared *sizes*, and those are this file's fixture.
 THREEBPA_MANIFEST = (
-    "schema_version: 1\n"
     "kind: dataset\n"
     "namespace: molcrafts\n"
     "name: 3bpa\n"
@@ -911,6 +910,20 @@ class TestInfoOnAWholeViewDataset:
         the beginning; describing a dataset that now downloads is not the place
         to start printing stack frames at users."""
         assert "Traceback" not in runner.invoke(app, ["info", "qm9@v2", *idx]).output
+
+
+@pytest.mark.parametrize("verb", ["add", "remove"])
+def test_project_edit_errors(verb, monkeypatch):
+    class Missing:
+        def read(self):
+            from molhub.project import ProjectError
+
+            raise ProjectError("project_missing")
+
+    monkeypatch.setattr("molhub.cli.ProjectFile", Missing)
+    result = runner.invoke(app, [verb, "qm9@v2"])
+    assert result.exit_code == 1
+    assert result.stderr.strip() == "project_missing"
 
 
 class TestFamilyCommands:

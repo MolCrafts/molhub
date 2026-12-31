@@ -46,6 +46,7 @@ from molhub.loader import (
 )
 from molhub.manifest import Artifact, Manifest
 from molhub.molhub import Molhub
+from molhub.project import ProjectError, ProjectFile, ProjectManifest
 from molhub.registry import Registry, UnknownArtifact
 
 __all__ = [
@@ -72,6 +73,9 @@ __all__ = [
     "UnknownArtifact",
     "Artifact",
     "Manifest",
+    "ProjectError",
+    "ProjectFile",
+    "ProjectManifest",
     "Registry",
     "ArtifactFamily",
     "FamilyVersion",

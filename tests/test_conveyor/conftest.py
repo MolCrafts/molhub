@@ -123,7 +123,6 @@ def manifest_yaml(*, artifacts: str = DEFAULT_ARTIFACTS) -> str:
     """
     return (
         "# Fixture in the shape scripts/generate_themol_manifests.py emits.\n"
-        "schema_version: 1\n"
         "kind: dataset\n"
         "namespace: themol\n"
         "name: mbis\n"

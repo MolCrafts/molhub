@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "@rstest/core";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import yaml from "js-yaml";
 
 import { serializeManifest, toRegistryEntry } from "../src/manifest.js";
@@ -17,6 +18,8 @@ import {
   InvalidDigest,
   ManifestValidator,
   type MolhubRegistry,
+  ProjectError,
+  ProjectManifest,
   Registry,
   type Source,
   Sources,
@@ -54,6 +57,7 @@ const pinnedCounts: Record<string, number> = {
   "family_versions.yaml": 31,
   "manifest.yaml": 15,
   "registry.yaml": 3,
+  "project_intent.yaml": 39,
 };
 const registered = new Map<string, string[]>();
 
@@ -352,3 +356,36 @@ async function countFiles(root: string): Promise<number> {
     return 0;
   }
 }
+
+describe("project intent", () => {
+  const { roles, schema_cases } = vector("project_intent.yaml");
+  const lookup = (pin: string) => roles[pin];
+  const schema = yaml.load(
+    requireText(path.join(vectorRoot, "../../project-intent.schema.yaml")),
+  ) as object;
+  const validate = new Ajv2020().compile(schema);
+  it("checks decoded intent against the schema", () => {
+    for (const row of schema_cases) expect(validate(row.document)).toBe(row.valid);
+  });
+  for (const row of cases("project_intent.yaml")) {
+    register(row, async () => {
+      let resolved: ProjectManifest;
+      try {
+        let project = ProjectManifest.parse(row.input);
+        if ("add" in row) project = project.add(row.add, row.roles);
+        if ("remove" in row) project = project.remove(row.remove);
+        resolved = await project.resolve(lookup);
+      } catch (error) {
+        if (!(error instanceof ProjectError)) throw error;
+        expect(error.code).toBe(row.expect.error);
+        return;
+      }
+      expect(resolved.entries).toEqual(row.expect.entries);
+      expect(resolved.toToml()).toBe(row.expect.toml);
+      expect((await ProjectManifest.parse(resolved.toToml()).resolve(lookup)).entries).toEqual(
+        resolved.entries,
+      );
+      expect(validate({ schema_version: 1, artifacts: resolved.entries })).toBe(true);
+    });
+  }
+});

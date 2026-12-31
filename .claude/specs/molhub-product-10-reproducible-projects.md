@@ -1,6 +1,6 @@
 ---
 slug: molhub-product-10-reproducible-projects
-status: proposed
+status: in-progress
 created: 2026-08-09
 chain: molhub-product
 position: 10
@@ -76,7 +76,17 @@ roles = ["weights"]
 - coordinate 必须 canonical 且含 version，不允许 version range/`latest`；
 - roles 明确列出；缺省 roles 的便利输入在写盘前展开为明确列表，避免未来 manifest 新增
   role 时 `sync` 悄悄多下载；
-- duplicate coordinate/role 被规范化或拒绝，输出顺序 deterministic；
+- 手写重复 coordinate 或 role 和单次 add 重复 role 均拒绝。跨次 add 取并集，重复选择幂等。
+  省略 roles（含 add 无 --role）选择当前全部，空数组非法。remove 可删除失效坐标，
+  写入前验证全部保留项；
+- 仅命令行和 SDK 编辑参数允许 pinned 简写。拒绝 latest（大小写无关）、通配符
+  （含独立或点分段 x/X）和范围（含双点），其余合法 version label 保持不变；
+- 仅支持 UTF-8、LF/CRLF、空格/tab、# 行尾注释、裸键、字面 schema_version = 1、
+  [[artifacts]]、单行单引号 literal 或双引号 basic 字符串和可跨行带尾逗号的字符串数组。
+  basic 转义限于 `\b \t \n \f \r \" \\ \uHHHH \UHHHHHHHH`，仅 Unicode scalar。
+  初始化只写 schema_version 行。重写按 Unicode scalar 排序 coordinate 和 role，
+  按示例字段顺序、双引号、表前空行、LF 和一个结尾换行，不保留注释；
+- 先检查完整语法与结构，再检查坐标、重复和 registry。错误码见 spec/conformance/README.md；
 - intent 不保存 locator、digest 或 registry URL，这些属于 resolution result；
 - 一个项目可以引用 dataset/model/plugin，但不因 kind 自动执行 artifact。
 
@@ -177,12 +187,10 @@ drift、sync plan 和 errors。
 - Python/Node CLI 对同一 fixture 生成 byte-identical lockfile；
 - future bindings 可以只实现 parse/verify，不强制实现 filesystem sync。
 
-## Migration and safety
+## Current format and safety
 
-- lock schema 有独立 version，不等于 manifest/registry/package version；
-- parser 对未知 breaking version fail loud，并保留原文件；
-- migration 是显式命令/备份写入，不原地丢字段；
-- `add/remove/lock` 使用 temp + atomic rename，崩溃不截断项目文件；
+- 1.0 前只读写当前结构，schema_version 为文档数据，不做版本分派、迁移或备份；
+- init 用同目录临时文件同步后无覆盖发布。`add/remove/lock` 使用 temp + atomic rename，崩溃不截断项目文件；
 - 默认不执行 model/plugin、不运行 post-install hooks；
 - lockfile 可来自不受信任仓库，因此 paths/filenames 不能逃逸目标目录。
 

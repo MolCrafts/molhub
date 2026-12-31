@@ -256,7 +256,6 @@ def _threebpa_manifest_yaml() -> str:
         for role, size in THREEBPA_SIZES.items()
     )
     return (
-        "schema_version: 1\n"
         "kind: dataset\n"
         "namespace: molcrafts\n"
         "name: 3bpa\n"
