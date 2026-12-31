@@ -14,7 +14,10 @@ type Citation = Readonly<
   } & ({ DOI: string } | { URL: string })
 >;
 
+// BibTeX counts braces even when preceded by a backslash.
 const tex: Record<string, string> = {
+  "{": "\\textbraceleft{}",
+  "}": "\\textbraceright{}",
   "\\": "\\textbackslash{}",
   "~": "\\textasciitilde{}",
   "^": "\\textasciicircum{}",

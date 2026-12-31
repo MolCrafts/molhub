@@ -193,7 +193,7 @@ note 以 ` | ` 连接每项的 `title (coordinate, version version值)` 和
 
 UTF-8 输出以一个 LF 结束。plain 每行一个标签 Title、Version、DOI 或 URL、
 Note，冒号加空格。BibTeX 用 @misc，同序小写字段，花括号包值，
-`#$%&_{}` 加反斜线，反斜线、波浪号、脱字符分别写成
+`#$%&_` 加反斜线，左右花括号写成 `\textbraceleft{}`、`\textbraceright{}`，反斜线、波浪号、脱字符分别写成
 `\textbackslash{}`、`\textasciitilde{}`、`\textasciicircum{}`。
 两者组间空一行，空项目仅 LF。CSL-JSON 是按键码点排序的紧凑数组，
 字段 id、type、title、version、note 和 DOI 或 URL，空项目为 `[]` 加 LF。

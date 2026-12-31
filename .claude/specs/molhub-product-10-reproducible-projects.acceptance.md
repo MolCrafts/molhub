@@ -36,7 +36,7 @@ criteria:
     summary: "Citation 离线且可追溯"
     type: runtime
     pass_when: "从 lockfile 离线生成 plain/BibTeX/CSL，包含 coordinate/version/DOI/source revision；无 DOI 时不伪造"
-    status: pending
+    status: passed
   - id: ac-008
     summary: "不受信任 lockfile 不能逃逸或执行代码"
     type: security
@@ -70,6 +70,10 @@ ac-002、ac-003、ac-006 与 ac-009 的 lock 部分由
 `regressions/pin-project-lock.py` 和双 CLI 用例 `regressions/project-lock.py` 验证。
 两端 conformance 在替换前后注入故障，临时文件写入失败见
 `tests/test_project/test_locker.py` 和 `packages/typescript/test/project/locker.test.ts`。
+ac-007 由 `spec/conformance/vectors/project-cite.yaml` 和 `regressions/project-cite.py`
+验证。两端 SDK 和 CLI 与独立 golden 逐字节一致，空项目、同 DOI 多版本、缺失 DOI
+或 revision、Unicode 和转义均覆盖。双 CLI 在没有 intent、registry 和缓存且禁网时
+验证默认及三种指定格式、错误码和零请求。
 ac-008 已覆盖 lock 解析与发布前检查，包括带前缀的凭据、明文赋值与训练脚本。
 配置文本内的路径、local:///、脚本路径字段、凭据参数和 shell 默认值均有独立拒绝用例。
 紧凑和带空格的参数列表、含或不含冒号的 shell 默认值均须拒绝凭据。

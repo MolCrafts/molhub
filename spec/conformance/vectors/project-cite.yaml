@@ -2,25 +2,25 @@
 cases:
   - name: shared DOI and escaping
     input: |
-      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"artifacts":[{"coordinate":"dataset:lab/a@1_a","selected_roles":["b","z"],"manifest":{"coordinate":"dataset:lab/a@1_a","kind":"dataset","namespace":"lab","name":"a","version":"1_a","title":"α \"水\"\r\n#$%&_{}\\~^","description":"","license":"MIT","doi":"10.1234/ABC_d","targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"a","filename":"a.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/a.txt","https://example.org/b"]},{"role":"b","filename":"b.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/b.txt","https://example.org/b"]},{"role":"z","filename":"z.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/z.txt","https://example.org/b"]}]}},{"coordinate":"dataset:lab/a@2","selected_roles":["b","z"],"manifest":{"coordinate":"dataset:lab/a@2","kind":"dataset","namespace":"lab","name":"a","version":"2","title":"Second","description":"","license":"MIT","doi":"10.1234/abc_D","targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"a","filename":"a.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/a.txt","https://example.org/b"]},{"role":"b","filename":"b.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/b.txt","https://example.org/b"]},{"role":"z","filename":"z.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/z.txt","https://example.org/b"]}]}}]}
+      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"artifacts":[{"coordinate":"dataset:lab/a@1_a","selected_roles":["b","z"],"manifest":{"coordinate":"dataset:lab/a@1_a","kind":"dataset","namespace":"lab","name":"a","version":"1_a","title":"α \"水\"\r\n#$%&_{}x\\~^","description":"","license":"MIT","doi":"10.1234/ABC_d","targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"a","filename":"a.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/a.txt","https://example.org/b"]},{"role":"b","filename":"b.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/b.txt","https://example.org/b"]},{"role":"z","filename":"z.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/z.txt","https://example.org/b"]}]}},{"coordinate":"dataset:lab/a@2","selected_roles":["b","z"],"manifest":{"coordinate":"dataset:lab/a@2","kind":"dataset","namespace":"lab","name":"a","version":"2","title":"Second","description":"","license":"MIT","doi":"10.1234/abc_D","targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"a","filename":"a.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/a.txt","https://example.org/b"]},{"role":"b","filename":"b.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/b.txt","https://example.org/b"]},{"role":"z","filename":"z.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/z.txt","https://example.org/b"]}]}}]}
     expect:
       plain: |
-        Title: α "水" #$%&_{}\~^
+        Title: α "水" #$%&_{}x\~^
         Version: 1_a
         DOI: 10.1234/ABC_d
-        Note: α "水" #$%&_{}\~^ (dataset:lab/a@1_a, version 1_a) | Second (dataset:lab/a@2, version 2) | Source revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        Note: α "水" #$%&_{}x\~^ (dataset:lab/a@1_a, version 1_a) | Second (dataset:lab/a@2, version 2) | Source revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       bibtex: |
         @misc{molhub1,
-          title = {α "水" \#\$\%\&\_\{\}\textbackslash{}\textasciitilde{}\textasciicircum{}},
+          title = {α "水" \#\$\%\&\_\textbraceleft{}\textbraceright{}x\textbackslash{}\textasciitilde{}\textasciicircum{}},
           version = {1\_a},
           doi = {10.1234/ABC\_d},
-          note = {α "水" \#\$\%\&\_\{\}\textbackslash{}\textasciitilde{}\textasciicircum{} (dataset:lab/a@1\_a, version 1\_a) | Second (dataset:lab/a@2, version 2) | Source revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+          note = {α "水" \#\$\%\&\_\textbraceleft{}\textbraceright{}x\textbackslash{}\textasciitilde{}\textasciicircum{} (dataset:lab/a@1\_a, version 1\_a) | Second (dataset:lab/a@2, version 2) | Source revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
         }
       csl-json: |
-        [{"DOI":"10.1234/ABC_d","id":"molhub1","note":"α \"水\" #$%&_{}\\~^ (dataset:lab/a@1_a, version 1_a) | Second (dataset:lab/a@2, version 2) | Source revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","title":"α \"水\" #$%&_{}\\~^","type":"dataset","version":"1_a"}]
+        [{"DOI":"10.1234/ABC_d","id":"molhub1","note":"α \"水\" #$%&_{}x\\~^ (dataset:lab/a@1_a, version 1_a) | Second (dataset:lab/a@2, version 2) | Source revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","title":"α \"水\" #$%&_{}x\\~^","type":"dataset","version":"1_a"}]
   - name: separate absent DOIs
     input: |
-      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"artifacts":[{"coordinate":"model:lab/a@1","selected_roles":["b","z"],"manifest":{"coordinate":"model:lab/a@1","kind":"model","namespace":"lab","name":"a","version":"1","title":"M🧪","description":"","license":"MIT","doi":null,"targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"a","filename":"a.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/a.txt","https://example.org/b"]},{"role":"b","filename":"b.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/b.txt","https://example.org/b"]},{"role":"z","filename":"z.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/z.txt","https://example.org/b"]}]}},{"coordinate":"plugin:lab/a@2","selected_roles":["b","z"],"manifest":{"coordinate":"plugin:lab/a@2","kind":"plugin","namespace":"lab","name":"a","version":"2","title":"Tool","description":"","license":"MIT","doi":null,"targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"a","filename":"a.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/a.txt","https://example.org/b"]},{"role":"b","filename":"b.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/b.txt","https://example.org/b"]},{"role":"z","filename":"z.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/z.txt","https://example.org/b"]}]}}]}
+      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"artifacts":[{"coordinate":"model:lab/a@1","selected_roles":["b","z"],"manifest":{"coordinate":"model:lab/a@1","kind":"model","namespace":"lab","name":"a","version":"1","title":"M🧪","description":"","license":"MIT","doi":null,"targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"a","filename":"a.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/a.txt","https://example.org/b"]},{"role":"b","filename":"b.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/b.txt","https://example.org/b"]},{"role":"z","filename":"z.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/z.txt","https://example.org/b"]}]}},{"coordinate":"plugin:lab/a@2","selected_roles":["b","z"],"manifest":{"coordinate":"plugin:lab/a@2","kind":"plugin","namespace":"lab","name":"a","version":"2","title":"Tool}","description":"","license":"MIT","doi":null,"targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"a","filename":"a.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/a.txt","https://example.org/b"]},{"role":"b","filename":"b.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/b.txt","https://example.org/b"]},{"role":"z","filename":"z.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/z.txt","https://example.org/b"]}]}}]}
     expect:
       plain: |
         Title: M🧪
@@ -28,10 +28,10 @@ cases:
         URL: zenodo://3/b.txt
         Note: M🧪 (model:lab/a@1, version 1) | Source revision: unavailable | Access via declared upstream locator
 
-        Title: Tool
+        Title: Tool}
         Version: 2
         URL: zenodo://3/b.txt
-        Note: Tool (plugin:lab/a@2, version 2) | Source revision: unavailable | Access via declared upstream locator
+        Note: Tool} (plugin:lab/a@2, version 2) | Source revision: unavailable | Access via declared upstream locator
       bibtex: |
         @misc{molhub1,
           title = {M🧪},
@@ -41,13 +41,13 @@ cases:
         }
 
         @misc{molhub2,
-          title = {Tool},
+          title = {Tool\textbraceright{}},
           version = {2},
           url = {zenodo://3/b.txt},
-          note = {Tool (plugin:lab/a@2, version 2) | Source revision: unavailable | Access via declared upstream locator}
+          note = {Tool\textbraceright{} (plugin:lab/a@2, version 2) | Source revision: unavailable | Access via declared upstream locator}
         }
       csl-json: |
-        [{"URL":"zenodo://3/b.txt","id":"molhub1","note":"M🧪 (model:lab/a@1, version 1) | Source revision: unavailable | Access via declared upstream locator","title":"M🧪","type":"software","version":"1"},{"URL":"zenodo://3/b.txt","id":"molhub2","note":"Tool (plugin:lab/a@2, version 2) | Source revision: unavailable | Access via declared upstream locator","title":"Tool","type":"software","version":"2"}]
+        [{"URL":"zenodo://3/b.txt","id":"molhub1","note":"M🧪 (model:lab/a@1, version 1) | Source revision: unavailable | Access via declared upstream locator","title":"M🧪","type":"software","version":"1"},{"URL":"zenodo://3/b.txt","id":"molhub2","note":"Tool} (plugin:lab/a@2, version 2) | Source revision: unavailable | Access via declared upstream locator","title":"Tool}","type":"software","version":"2"}]
   - name: empty
     input: &empty |
       {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"artifacts":[]}

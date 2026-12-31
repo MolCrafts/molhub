@@ -14,7 +14,7 @@ it("detaches evidence and folds only ASCII in DOI groups", () => {
   }));
   const document = {
     registry: { source_revision: null },
-    artifacts,
+    artifacts: [...artifacts].reverse(),
   } as LockDocument;
   const citation = new ProjectCitation({ document });
   for (const pin of artifacts) pin.manifest.title = "changed";

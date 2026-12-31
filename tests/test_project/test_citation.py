@@ -20,7 +20,9 @@ class TestProjectCitation:
             )
             for i, suffix in enumerate(["É", "é", "É"])
         ]
-        lock = SimpleNamespace(document=dict(registry=dict(source_revision=None), artifacts=pins))
+        lock = SimpleNamespace(
+            document=dict(registry=dict(source_revision=None), artifacts=pins[::-1])
+        )
         citation = ProjectCitation(lock)
         pins[0]["manifest"]["title"] = "changed"
         records = json.loads(citation.render("csl-json"))

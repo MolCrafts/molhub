@@ -10,7 +10,10 @@ from molhub.project_lock import LockJson, ProjectLock
 _ASCII_FOLD = str.maketrans(ascii_uppercase, ascii_lowercase)
 _TEX = str.maketrans(
     {
-        **{char: "\\" + char for char in "#$%&_{}"},
+        **{char: "\\" + char for char in "#$%&_"},
+        # BibTeX counts braces even when preceded by a backslash.
+        "{": r"\textbraceleft{}",
+        "}": r"\textbraceright{}",
         "\\": r"\textbackslash{}",
         "~": r"\textasciitilde{}",
         "^": r"\textasciicircum{}",

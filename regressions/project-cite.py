@@ -19,12 +19,12 @@ def check(root, command):
         os.environ,
         MOLHUB_HOME=str(root / "home"),
         MOLHUB_REGISTRY="http://127.0.0.1:1/",
-        PYTHONPATH=str(root.parent) + os.pathsep + os.environ["PYTHONPATH"],
+        PYTHONPATH=str(root.parent) + os.pathsep + os.environ.get("PYTHONPATH", ""),
         NODE_OPTIONS=f"--require={root.parent / 'deny.cjs'}",
     )
     for case in [*CASES, dict(name="directory", expect={"error": "project_io_error"})]:
         if case["name"] == "directory":
-            lock.unlink()
+            lock.unlink(missing_ok=True)
             lock.mkdir()
         elif case["input"] is None:
             lock.unlink(missing_ok=True)
