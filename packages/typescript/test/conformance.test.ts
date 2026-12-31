@@ -84,7 +84,7 @@ const pinnedCounts: Record<string, number> = {
   "http-locators.yaml": 32,
   "project_intent.yaml": 39,
   "project-cite.yaml": 7,
-  "project-lock.yaml": 155,
+  "project-lock.yaml": 170,
 };
 
 function checkCoverage(corpus: string[], tests: string[]) {

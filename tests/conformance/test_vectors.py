@@ -254,7 +254,7 @@ PINNED_COUNTS = {
     "registry.yaml": 10,
     "project_intent.yaml": 39,
     "project-cite.yaml": 7,
-    "project-lock.yaml": 155,
+    "project-lock.yaml": 170,
     "registry-snapshots.yaml": 25,
     "http-locators.yaml": 32,
     "fallback.yaml": 16,
