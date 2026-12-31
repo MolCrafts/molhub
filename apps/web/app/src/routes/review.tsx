@@ -338,7 +338,11 @@ function Check({
   label,
   value,
   caution = false,
-}: { label: string; value: string; caution?: boolean }) {
+}: {
+  label: string;
+  value: string;
+  caution?: boolean;
+}) {
   return (
     <div className="rounded-control border border-border p-3">
       <p className="text-subtle-foreground text-xs">{label}</p>

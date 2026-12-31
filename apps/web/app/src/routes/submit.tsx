@@ -23,11 +23,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   type ArtifactDraft,
-  DEFAULT_MANIFEST_DRAFT,
-  type ManifestDraft,
   buildManifestDocument,
   buildManifestYaml,
   createArtifactDraft,
+  DEFAULT_MANIFEST_DRAFT,
+  type ManifestDraft,
   manifestCoordinate,
   validateManifestDraft,
 } from "@/lib/manifest-builder";
@@ -308,6 +308,7 @@ function SubmitPage() {
                         </Button>
                       </div>
                       {artifact.locators.map((locator, locatorIndex) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: the locators are plain strings and may repeat
                         <div key={`${artifact.id}-locator-${locatorIndex}`} className="flex gap-2">
                           <Input
                             aria-label={`File ${artifactIndex + 1} locator ${locatorIndex + 1}`}
@@ -484,7 +485,11 @@ function FormSection({
   number,
   title,
   children,
-}: { number: string; title: string; children: ReactNode }) {
+}: {
+  number: string;
+  title: string;
+  children: ReactNode;
+}) {
   return (
     <fieldset className="rounded-panel border border-border bg-surface p-4 sm:p-5">
       <legend className="sr-only">{title}</legend>
@@ -503,7 +508,13 @@ function Field({
   hint,
   className,
   children,
-}: { label: string; htmlFor: string; hint?: string; className?: string; children: ReactNode }) {
+}: {
+  label: string;
+  htmlFor: string;
+  hint?: string;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
     <div className={cn("min-w-0", className)}>
       <label htmlFor={htmlFor} className="font-medium text-sm">

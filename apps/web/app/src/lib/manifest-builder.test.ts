@@ -2,8 +2,8 @@ import { describe, expect, it } from "@rstest/core";
 import { load } from "js-yaml";
 
 import {
-  DEFAULT_MANIFEST_DRAFT,
   buildManifestYaml,
+  DEFAULT_MANIFEST_DRAFT,
   manifestCoordinate,
   validateManifestDraft,
 } from "@/lib/manifest-builder";
