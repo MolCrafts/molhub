@@ -1061,3 +1061,54 @@ cases:
   old: QM9
   new: XYZ (Å)/kcal ../weights.pt
   error: unsafe_lock
+- name: closing CJK quote
+  action: admission
+  old: Molecular potential
+  new: 'run 「--token」 demo'
+  error: unsafe_lock
+- name: fullwidth assignment
+  action: admission
+  old: Molecular potential
+  new: '配置：password：demo'
+  error: unsafe_lock
+- name: bold file label
+  action: admission
+  old: Molecular potential
+  new: 'Training **file:** train.xyz'
+- name: polarized basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/6-31G(d) benchmark
+- name: augmented basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/aug-cc-pV(T+d)Z benchmark
+- name: sentence final basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/CBS.
+- name: absolute path adjoining basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/6-31G(d)/home/alice/train.xyz
+  error: unsafe_lock
+- name: traversal adjoining basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/aug-cc-pV(T+d)Z/../weights.pt
+  error: unsafe_lock
+- name: path following period
+  action: admission
+  old: QM9
+  new: CCSD(T)/CBS. **/tmp/results**
+  error: unsafe_lock
+- name: credential following basis
+  action: admission
+  old: QM9
+  new: "CCSD(T)/6-31G(d) 「--token」\u0085demo"
+  error: unsafe_lock
+- name: case colliding cache role
+  action: admission
+  old: config
+  new: WEIGHTS
+  error: unsafe_lock

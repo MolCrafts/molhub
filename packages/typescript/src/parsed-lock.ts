@@ -24,7 +24,8 @@ const secret =
 const tokenizer =
   /^(?:use|add)?(?:additional(?:special)?|mask|pad|cls|sep|unk|bos|eos|sos|special|decoderstart|start|end|blank|replacement|image|audio|video)token$/;
 const event = /^(?:[Oo][Nn][_.-]|on[A-Z])/;
-const assignment = /(?<![a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)["']?\s*(?::?=|:(?!\/\/))(?=\s*[^=\s])/g;
+const assignment =
+  /(?<![a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)["']?\s*(?::?=|[：:](?!\/\/))(?=\s*[^=\s])/g;
 // Keep the same lexical boundaries as LockJson, including Unicode letters and numbers.
 const boundary = /(?<![\p{L}\p{N}_.\/\\:-])|(?<=:)(?!\/\/)/gu;
 const markup = /[\x60*~"'‘’“”]+|(?<![\p{L}\p{N}_])_+|_+(?![\p{L}\p{N}_])/gu;
@@ -52,6 +53,7 @@ function unsafeText(value: string): boolean {
   const text = value
     .replace(scientificSlash, "$1 ")
     .replace(energyUnit, "(unit)")
+    .replace(/[\p{Pi}\p{Pf}\p{Pe}]/gu, '"')
     .replace(markup, '"');
   for (const start of text.matchAll(boundary)) {
     localPath.lastIndex = argument.lastIndex = start.index;
@@ -76,11 +78,13 @@ function unsafeText(value: string): boolean {
 // Use the union of Python and ECMAScript whitespace on the scanning view.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: U+001C–U+001F are Python whitespace separators.
 const space = /[\s\u001c-\u001f\u0085]/gu;
-// Only an attached, single basis/unit token can continue a parenthesized term.
-const scientificSlash = /(\([\p{L}\p{N}_,+-]+\))\/(?=[\p{L}\p{N}_+-]+(?:$|[\s,;:)"'‘’“”\x60*]))/gu;
+// Inspect the attached basis/unit token before folding closing punctuation.
+// Match only through the separator, leaving the suffix and later paths visible.
+const scientificSlash =
+  /(\([\p{L}\p{N}_,+-]+\))\/(?=[\p{L}\p{N}_+-]+(?:\([\p{L}\p{N}_,+-]+\)[\p{L}\p{N}_+-]*)*[.!?。！？]*(?:$|[\s,;:，；：)"'‘’“”」』\x60*]))/gu;
 // Exclude only the unit expression from path detection, keeping surrounding prose.
 const energyUnit = /\((?:[mkM]?eV|[mkM]?J|k?cal|Ha|Ry)[ \t]+\/(?:atoms?|molecules?|mol)\)/g;
-const localPath = /[/\\](?!\s)|[a-zA-Z]:[/\\](?!\/)|file:(?=\S)|local:\/\/\//iy;
+const localPath = /[/\\](?!\s)|[a-zA-Z]:[/\\](?!\/)|file:(?!"\s)(?=\S)|local:\/\/\//iy;
 const auth =
   /:\/\/[^/\s?#]*@|[?&;#](?:[^=&\s]*(?:token|signature|credential|secret|password|(?:api|access|auth|secret|account)[_-]?key(?:[_-]?id)?)|sig|key|auth|authorization|policy|key-pair-id)=/i;
 const badName = /[/\\:*?"<>|\p{Cc}]|[. ]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu;
@@ -141,7 +145,7 @@ export class ParsedLock {
       checkLockValue(document);
       if (!valid(document)) throw new ProjectError("invalid_lock");
       // Registry admission requires every role to survive cache normalization verbatim.
-      const paths = new Set<string>();
+      const paths = new Map<string, string>();
       const entries = document.artifacts.map(({ coordinate, selected_roles, manifest }) => {
         ProjectManifest.pin(coordinate, true);
         const roles = new Set(manifest.artifacts.map((a) => a.role));
@@ -159,8 +163,10 @@ export class ParsedLock {
           throw new ProjectError("unsafe_lock");
         const artifacts = manifest.artifacts.map((file) => {
           const key = `${prefix}/${file.role}`;
-          if (paths.has(key)) throw new ProjectError("invalid_lock");
-          paths.add(key);
+          const normalized = key.normalize("NFC").toUpperCase().toLowerCase();
+          if (paths.has(normalized))
+            throw new ProjectError(paths.get(normalized) === key ? "invalid_lock" : "unsafe_lock");
+          paths.set(normalized, key);
           for (const name of [file.role, file.filename]) {
             if (badName.test(decode(name))) throw new ProjectError("unsafe_lock");
           }

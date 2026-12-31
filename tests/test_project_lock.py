@@ -125,6 +125,10 @@ class TestLockJson:
             "local:///mnt/data/qm9",
             "label=db_secret=/demo",
             "Method (T)/home/alice/train.xyz",
+            "CCSD(T)/6-31G(d) **/tmp/results**",
+            "CCSD(T)/aug-cc-pV(T+d)Z ../weights.pt",
+            "CCSD(T)/CBS. 配置：password：demo",
+            "CCSD(T)/CBS. 「--token」 demo",
             "CCSD(T)/CBS benchmark **/tmp/results**",
             "XYZ (Å)/kcal ../weights.pt",
             "CCSD(T)/CBS **--token demo**",
@@ -154,6 +158,7 @@ class TestLockJson:
                 "example": "Input `train.xyz` with `--mask-token [MASK]`",
                 "units": "Energy per atom (eV /atom)",
                 "title": "CCSD(T)/CBS benchmark and XYZ (Å)/kcal",
+                "basis": "Training **file:** CCSD(T)/6-31++G(2df,p), CCSD(T)/aug-cc-pV(T+d)Z.",
             }
         )
 

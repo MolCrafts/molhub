@@ -77,6 +77,9 @@ ac-007 由 `spec/conformance/vectors/project-cite.yaml` 和 `regressions/project
 ac-007 的科学标题用例覆盖 `CCSD(T)/CBS benchmark`、`XYZ (Å)/kcal`
 和 U+0085 换行。两端 lock 解析与生成保留安全标题，拒绝跨行凭据和夹带路径。
 两条 CLI 对跨行 token 在所有格式下均须报 unsafe_lock，标准输出为空，错误消息不含凭据值。
+ac-007 的三种格式逐字节验证 `CCSD(T)/6-31G(d) benchmark`、
+`CCSD(T)/aug-cc-pV(T+d)Z benchmark` 和 `CCSD(T)/CBS.`。lock 证据同时覆盖
+紧邻基组的绝对路径和目录穿越、跨行中文引号凭据、全角赋值、加粗文件标签和角色大小写冲突。
 ac-008 已覆盖 lock 解析与发布前检查，包括带前缀的凭据、明文赋值与训练脚本。
 配置文本内的路径、local:///、脚本路径字段、凭据参数和 shell 默认值均有独立拒绝用例。
 紧凑和带空格的参数列表、含或不含冒号的 shell 默认值均须拒绝凭据。

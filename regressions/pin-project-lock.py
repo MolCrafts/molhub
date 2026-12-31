@@ -104,6 +104,8 @@ def violation(text):
         names = [a["role"] for a in entry["artifacts"]]
         if names != sorted(set(names)):
             return "invalid_lock"
+        if len({name.casefold() for name in names}) != len(names):
+            return "unsafe_lock"
         roles = row["selected_roles"]
         profile = entry.get("profile", {})
         if roles != sorted(roles) or (set(roles) | set(profile.get("checkpoint_roles", []))) - set(
@@ -174,6 +176,9 @@ def violation(text):
                     "file:train.xyz",
                     "/tmp/results",
                     "**--api-key** demo",
+                    "「--token」 demo",
+                    "password：demo",
+                    "「--token」\u0085demo",
                     "--token\u0085demo",
                     "Bearer\u0085demo",
                     "password\u0085=\u0085demo",
