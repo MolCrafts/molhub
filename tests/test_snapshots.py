@@ -62,3 +62,27 @@ class TestSnapshots:
         assert http.read.call_count == 1
         assert len(snapshots.registry) == 0
         assert http.read.call_count == 2
+
+    @pytest.mark.parametrize("operation", ["update", "rollback"])
+    def test_selection_survives_switch(self, tmp_path, operation):
+        store = Mock()
+        http = Mock()
+        first = Mock(registry={"a": 1}, metadata=Mock(revision="a" * 40))
+        second = Mock(registry={"b": 2}, metadata=Mock(revision="b" * 40))
+        store.current.return_value = first
+        store.rollback.return_value = second
+        store.publish.return_value = second
+        http.read.side_effect = [Resource(b"b" * 40), Resource(b"{}")]
+        snapshots = Snapshots(tmp_path, origin="https://example.test", store=store, http=http)
+        captured = snapshots.selected
+        getattr(snapshots, operation)("b" * 40)
+        assert captured.registry is first.registry
+        assert captured.revision == "a" * 40
+        assert snapshots.local.registry is second.registry
+        assert snapshots.local.revision == "b" * 40
+        with pytest.raises(AttributeError):
+            captured.registry = second.registry
+
+    def test_missing_extensionless_path(self, tmp_path):
+        with pytest.raises(SnapshotError, match="registry_source_missing"):
+            Snapshots(tmp_path, tmp_path / "absent").status()

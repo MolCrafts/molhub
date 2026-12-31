@@ -116,10 +116,12 @@ class Artifact:
         commit = r"[0-9a-fA-F]{7,64}"
         http = locator.scheme in {"http", "https"}
         raw_path = re.split(r"[?#]", path, maxsplit=1)[0] if http else path
-        if (http or locator.scheme in {"hf", "figshare"}) and re.search(
+        if (http or locator.scheme in {"hf", "figshare", "zenodo"}) and re.search(
             r"(?i)%2f|%5c|\\|(?:^|/)(?:\.|%2e){1,2}(?:/|$)", raw_path
         ):
             raise InvalidManifest("Ambiguous locator path")
+        if locator.scheme == "zenodo" and not re.fullmatch(r"[0-9]+(?:/.+)?", path):
+            raise InvalidManifest("Pin Zenodo to a numeric record ID.")
         if locator.scheme == "figshare":
             if not re.fullmatch(r"[0-9]+/v[0-9]+/.+", path):
                 raise InvalidManifest("Pin Figshare as article/vN/file")

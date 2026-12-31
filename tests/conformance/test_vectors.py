@@ -247,7 +247,7 @@ PINNED_COUNTS = {
     "manifest.yaml": 49,
     "registry.yaml": 10,
     "project_intent.yaml": 39,
-    "project-lock.yaml": 45,
+    "project-lock.yaml": 65,
     "registry-snapshots.yaml": 25,
     "http-locators.yaml": 32,
     "fallback.yaml": 16,
@@ -411,6 +411,33 @@ def test_project_lock_vectors(case, tmp_path, monkeypatch):
     original = ProjectLock.parse(golden)
     assert original.to_json() == golden
     action = case["action"]
+    if action == "admission":
+        old, new = case["old"], case["new"]
+        text = golden.replace(old, new)
+        if "error" in case:
+            with pytest.raises(ProjectError) as failure:
+                ProjectLock.parse(text)
+            assert failure.value.code == case["error"]
+        else:
+            assert ProjectLock.parse(text).to_json() == text
+        raw = fixture["registry_json"].replace(old, new).encode()
+        if "source_error" in case:
+            with pytest.raises(SnapshotError) as failure:
+                Registry.from_bytes(raw)
+            assert failure.value.code == case["source_error"]
+            return
+        registry = Registry.from_bytes(raw)
+        intent = ProjectManifest.parse(fixture["intent"].replace(old, new))
+        if "error" in case:
+            with pytest.raises(ProjectError) as failure:
+                ProjectLock.resolve(intent, registry.evidence, None)
+            assert failure.value.code == case["error"]
+        else:
+            assert (
+                ProjectLock.resolve(intent, registry.evidence, None).to_json().encode()
+                == text.encode()
+            )
+        return
     if action == "interrupt":
         target = tmp_path / "molhub.lock"
         target.write_text(golden)

@@ -194,6 +194,9 @@ export class ManifestValidator {
         },
       ];
     }
+    if (locator.scheme === "zenodo" && !/^[0-9]+(?:\/.+)?$/.test(locator.path)) {
+      return [{ code: "unpinned_locator", path, message: "Pin Zenodo to a numeric record ID." }];
+    }
     if (locator.scheme === "figshare") {
       if (!/^\d+\/v\d+\/.+$/.test(locator.path)) {
         return [
@@ -221,7 +224,10 @@ export class ManifestValidator {
     // Inspect raw segments before URL removes dot segments or rewrites separators.
     const rawPath = http ? (locator.path.split(/[?#]/, 1)[0] ?? "") : locator.path;
     if (
-      (http || locator.scheme === "hf" || locator.scheme === "figshare") &&
+      (http ||
+        locator.scheme === "hf" ||
+        locator.scheme === "figshare" ||
+        locator.scheme === "zenodo") &&
       /%2f|%5c|\\|(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(rawPath)
     )
       return [{ code: "schema", path, message: "Ambiguous locator path." }];

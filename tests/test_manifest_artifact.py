@@ -188,3 +188,15 @@ class TestArtifactConstruction:
         data = dict(role="main", locators=["fake://a"], size=None, format=False)
         with pytest.raises(InvalidManifest, match="demo.yaml artifact 'main' declares size None"):
             Artifact.from_mapping(data, where="demo.yaml")
+
+
+class TestZenodoPin:
+    @pytest.mark.parametrize("path", ["latest/x", "1a/data", "abc", "١/data", "1/../latest"])
+    def test_record_id(self, path):
+        with pytest.raises(InvalidManifest):
+            Artifact("main", "data", (Locator.parse(f"zenodo://{path}"),), size=1)
+
+    @pytest.mark.parametrize("url", ["zenodo://123", "zenodo://123/data", "custom://label/data"])
+    def test_preserves_source(self, url):
+        artifact = Artifact("main", "data", (Locator.parse(url),), size=1)
+        assert str(artifact.locators[0]) == url

@@ -449,3 +449,16 @@ view. For in-memory resolution use `ProjectLock.resolve(draft, registry.evidence
 with a selected registry and its commit or `None`. `locker.read()` returns
 `None` if absent. Pass `refresh=True` to `locker.lock` to accept a revision
 change. See [update and status rules](../guides/finding-and-fetching.md#lock-a-project-and-inspect-differences).
+
+`snapshots.selected` captures one registry and its revision together, even if
+another operation switches generations. `snapshots.local` returns `None` for
+an unloaded remote source. `Registry.evidence(pin)` and `Registry.snapshot()`
+return detached dictionaries. A lock lookup must return a complete aggregate
+entry or `None` for an absent pin. A malformed result raises `ProjectError`
+with code `invalid_lock`. Exceptions raised by the lookup propagate.
+
+The locker validates the old lock before selecting a source. Selection preserves
+`registry_source_missing`, `invalid_registry` and `invalid_profile`. Lock
+admission distinguishes malformed evidence (`invalid_lock`) from prohibited
+paths, credentials and hooks (`unsafe_lock`). Admission precedes drift and
+refresh checks. Rejection leaves the previous lock and its mtime intact.

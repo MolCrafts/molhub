@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, it } from "@rstest/core";
-import { ProjectLock } from "../src/browser.js";
-import { canonicalJson } from "../src/project-lock.js";
+import yaml from "js-yaml";
+import { ProjectLock as BrowserLock } from "../src/browser.js";
+import { ProjectLock, ProjectManifest } from "../src/node.js";
+import { canonicalJson } from "../src/parsed-lock.js";
 import { REGISTRY } from "./fixtures.js";
 
 it("retains inert plugin declarations and detaches views", () => {
@@ -46,10 +50,56 @@ it("retains inert plugin declarations and detaches views", () => {
   expect(() => new ProjectLock(doc)).toThrow("unsafe_lock");
 });
 
-it("rejects invalid bytes", () => {
-  for (const raw of [new Uint8Array([255]), "\ufeff{}", '{"a":1,"\\u0061":2}']) {
-    expect(() => ProjectLock.parse(raw)).toThrow("invalid_lock");
+it("rejects BOM, invalid UTF-8 in valid prose, and escaped duplicates", () => {
+  const fixture = yaml.load(
+    readFileSync(
+      path.resolve(import.meta.dirname, "../../../spec/conformance/vectors/project-lock.yaml"),
+      "utf8",
+    ),
+  ) as { golden: string };
+  const raw = Buffer.from(fixture.golden);
+  const bad = Buffer.from(raw);
+  const at = bad.indexOf("Molecular potential");
+  expect(at).toBeGreaterThan(0);
+  bad[at] = 255;
+  const duplicate = Buffer.from(
+    fixture.golden.replace('"title":"QM9"', '"ti\\u0074le":"bad","title":"QM9"'),
+  );
+  expect(BrowserLock.parse(raw).toJson()).toBe(fixture.golden);
+  expect(BrowserLock.parse(bad.toString()).toJson()).toContain("�olecular potential");
+  for (const data of [Buffer.concat([Buffer.from("\ufeff"), raw]), bad, duplicate]) {
+    expect(() => BrowserLock.parse(data)).toThrow("invalid_lock");
+    expect(() => ProjectLock.parse(data)).toThrow("invalid_lock");
   }
+});
+
+it("distinguishes malformed results, missing pins and lookup exceptions", async () => {
+  const intent = ProjectManifest.empty().add("qm9@v2");
+  for (const entry of [
+    null,
+    false,
+    {},
+    { artifacts: null },
+    { artifacts: [] },
+    { artifacts: [{}] },
+  ]) {
+    await expect(ProjectLock.resolve(intent, () => entry as never, null)).rejects.toMatchObject({
+      code: "invalid_lock",
+    });
+  }
+  const failure = new TypeError("lookup failed");
+  await expect(
+    ProjectLock.resolve(
+      intent,
+      () => {
+        throw failure;
+      },
+      null,
+    ),
+  ).rejects.toBe(failure);
+  await expect(ProjectLock.resolve(intent, () => undefined, null)).rejects.toMatchObject({
+    code: "unknown_artifact",
+  });
 });
 
 it("spells finite binary64 at fixed-point thresholds", () => {

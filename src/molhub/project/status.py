@@ -1,6 +1,7 @@
 """Read-only project comparisons against locally available evidence."""
 
 from collections.abc import Callable
+from stat import S_ISREG
 from typing import Any
 
 from molhub.coordinate import Coordinate
@@ -28,16 +29,13 @@ class ProjectStatus:
         changed, unresolved, missing, missing_roles, drift, cache = [], [], [], [], [], []
         for pin in sorted(locked.keys() | wanted.keys()):
             row = locked.get(pin)
-            entry = lookup(pin) if lookup else None
+            raw = lookup(pin) if lookup else None
+            entry = ProjectLock.project(raw, pin) if raw is not None else None
             if lookup and entry is None:
                 missing.append(pin)
             files = entry["artifacts"] if entry else []
             declared = [a["role"] for a in files]
-            if (
-                entry
-                and row
-                and LockJson.render(ProjectLock.project(entry)) != LockJson.render(row["manifest"])
-            ):
+            if entry and row and LockJson.render(entry) != LockJson.render(row["manifest"]):
                 drift.append(pin)
             if pin in wanted:
                 roles = wanted[pin]
@@ -79,11 +77,11 @@ class ProjectStatus:
         path = self.store.path_for(key)
         state = "missing"
         try:
-            if path.is_file():
-                size = path.stat().st_size
-                state = (
-                    "size_mismatch" if not size or file["size"] not in (None, size) else "present"
-                )
+            info = path.stat()
+            if not S_ISREG(info.st_mode):
+                raise ProjectError("project_io_error", f"Expected a regular cache file: {path}")
+            size = info.st_size
+            state = "size_mismatch" if not size or file["size"] not in (None, size) else "present"
         except FileNotFoundError:
             pass
         except OSError as exc:

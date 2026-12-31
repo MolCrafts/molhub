@@ -104,6 +104,10 @@ it("detaches every nested piece of lock evidence", () => {
   };
   const expected = structuredClone(input);
   const registry = new Registry({ entries: [input] });
+  const family = registry.family("model:molcrafts/example");
+  if (!family) throw new Error("Missing family");
+  Object.assign(family.versions[0] ?? {}, { label: "changed" });
+  expect(registry.family("model:molcrafts/example")?.versions[0]?.label).toBe("v1");
   for (const entry of [
     input,
     registry.entries[0],
@@ -120,4 +124,16 @@ it("detaches every nested piece of lock evidence", () => {
   expect(registry.evidence(model.coordinate)).toEqual(expected);
   expect(registry.entries).toEqual([expected]);
   expect(registry.search()).toEqual([expected]);
+});
+
+it("classifies malformed nested Unicode at aggregate admission", () => {
+  const invalid = { ...model, profile: { ...profile, hyperparameters: { "\ud800": false } } };
+  expect(() => new Registry({ entries: [invalid] })).toThrow(
+    expect.objectContaining({ code: "invalid_profile" }),
+  );
+  const bad = structuredClone(model);
+  bad.targets.atom_level.push("\ud800");
+  expect(() => new Registry({ entries: [bad] })).toThrow(
+    expect.objectContaining({ code: "invalid_registry" }),
+  );
 });

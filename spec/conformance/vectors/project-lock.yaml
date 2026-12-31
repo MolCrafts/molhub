@@ -409,3 +409,104 @@ cases:
   old: '"role":"config"'
   new: '"role":"con/fig"'
   error: unsafe_lock
+- name: reserved aws_session_token
+  action: admission
+  old: activation
+  new: aws_session_token
+  error: unsafe_lock
+- name: reserved hf_hub_token
+  action: admission
+  old: activation
+  new: hf_hub_token
+  error: unsafe_lock
+- name: reserved huggingface_token
+  action: admission
+  old: activation
+  new: huggingface_token
+  error: unsafe_lock
+- name: reserved wandb_token
+  action: admission
+  old: activation
+  new: wandb_token
+  error: unsafe_lock
+- name: reserved init_hook
+  action: admission
+  old: activation
+  new: init_hook
+  error: unsafe_lock
+- name: reserved on_train_start
+  action: admission
+  old: activation
+  new: on_train_start
+  error: unsafe_lock
+- name: reserved on_save_checkpoint
+  action: admission
+  old: activation
+  new: on_save_checkpoint
+  error: unsafe_lock
+- name: reserved training_callback
+  action: admission
+  old: activation
+  new: training_callback
+  error: unsafe_lock
+- name: access key URL
+  action: admission
+  old: example.org/qm9
+  new: example.org/qm9?access_key=demo
+  error: unsafe_lock
+- name: encoded access key in prose
+  action: admission
+  old: Molecular potential
+  new: source https://example.org/?%61ccess%5Fkey=x
+  error: unsafe_lock
+- name: unselected signed URL
+  action: admission
+  old: zenodo://1/config.json
+  new: https://example.org/config?%74oken=x
+  error: unsafe_lock
+- name: device namespace
+  action: admission
+  old: acme
+  new: aux
+  error: unsafe_lock
+- name: trailing dot in cache directory
+  action: admission
+  old: v2
+  new: v2.
+  error: unsafe_lock
+- name: floating Zenodo record
+  action: admission
+  old: zenodo://2/
+  new: zenodo://latest/
+  error: invalid_lock
+  source_error: invalid_registry
+- name: bad Zenodo on unselected file
+  action: admission
+  old: zenodo://1/config
+  new: zenodo://one/config
+  error: invalid_lock
+  source_error: invalid_registry
+- name: malformed description
+  action: admission
+  old: Molecular potential
+  new: bad\ud800
+  error: invalid_lock
+  source_error: invalid_registry
+- name: malformed profile string
+  action: admission
+  old: relu
+  new: bad\ud800
+  error: invalid_lock
+  source_error: invalid_profile
+- name: alloy percentage
+  action: admission
+  old: Molecular potential
+  new: Potential for 50%Fe 50%Ni alloys
+- name: science key in prose
+  action: admission
+  old: Molecular potential
+  new: key=energy
+- name: custom pinned source
+  action: admission
+  old: zenodo://1/config
+  new: custom+store://rev1/config

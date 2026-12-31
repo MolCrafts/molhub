@@ -339,8 +339,22 @@ Changing intent at the same time requires `--refresh` or fails with `refresh_req
 A missing pin or role (`unknown_artifact` or `unknown_role`) or changed evidence
 for a retained pin (`registry_drift`) always stops publication. Investigate
 the source or select a different version. Remove obsolete pins explicitly.
-An invalid or unsafe lock is never overwritten. Keep credentials, signed URLs,
-execution hooks and local paths out of metadata. Plugin declarations stay inert.
+The command reads intent and validates the entire existing lock before opening
+a registry. A missing explicit path gives `registry_source_missing`. Bad core
+evidence (including a floating Zenodo record ID) gives `invalid_registry`.
+Malformed profiles give `invalid_profile`. These registry errors are distinct
+from `invalid_lock` for malformed imported locks, including invalid UTF-8,
+a BOM, duplicate keys or broken references.
+
+After resolution, the same lock checks apply to selected and unselected files.
+`unsafe_lock` identifies unsafe cache segments or filenames, credentials,
+signed URLs and execution hooks. For example, `aws_session_token` and
+`on_train_start` are forbidden. Scientific prose such as `50%Fe` and
+`key=energy` is preserved. Plugin declarations stay inert. Drift and
+refresh checks follow admission. A failed check preserves the previous
+lock's bytes and modification time. The TypeScript registry and Python
+aggregate evidence accessors return detached views, so editing a result
+cannot change the selected evidence.
 
 `status` reports JSON without network requests. Check `intent_present`,
 `lock_present`, `registry_available`, `locked_revision` and `available_revision`
@@ -352,4 +366,5 @@ An unloaded remote registry gives unavailable metadata and no inferred missing
 pins. `cache` lists paths relative to the cache root (`--home` overrides it)
 for locked selections. `present` checks only nonempty regular files and any
 declared size. `missing` and `size_mismatch` require attention. This command
-does no digest verification, downloading or repair.
+does no digest verification, downloading or repair. A broken cache directory
+or inaccessible file gives `project_io_error`. Only absent files are `missing`.

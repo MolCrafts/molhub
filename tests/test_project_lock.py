@@ -1,7 +1,11 @@
 """Lock admission is independent of files, network and driver imports."""
 
-import pytest
+from pathlib import Path
 
+import pytest
+import yaml
+
+from molhub.project import ProjectManifest
 from molhub.project_lock import LockJson, ProjectError, ProjectLock
 
 
@@ -58,10 +62,36 @@ class TestProjectLock:
         with pytest.raises(ProjectError, match="unsafe_lock"):
             ProjectLock(doc)
 
-    @pytest.mark.parametrize("text", [b"\xff", b"\xef\xbb\xbf{}", b'{"a":1,"\\u0061":2}'])
-    def test_invalid_bytes(self, text):
+    def test_invalid_bytes(self):
+        path = Path(__file__).parents[1] / "spec/conformance/vectors/project-lock.yaml"
+        raw = yaml.safe_load(path.read_text())["golden"].encode()
+        assert ProjectLock.parse(raw).to_json().encode() == raw
+        bad = raw.replace(b"Molecular potential", b"Molecular \xffpotential")
+        duplicate = raw.replace(b'"title":"QM9"', b'"ti\\u0074le":"bad","title":"QM9"')
+        assert ProjectLock.parse(bad.decode(errors="replace")).document
+        for data in (b"\xef\xbb\xbf" + raw, bad, duplicate):
+            assert data != raw
+            with pytest.raises(ProjectError, match="invalid_lock"):
+                ProjectLock.parse(data)
+
+    @pytest.mark.parametrize(
+        "entry", [{}, False, {"artifacts": None}, {"artifacts": [{}]}, {"artifacts": []}]
+    )
+    def test_bad_lookup(self, entry):
+        intent = ProjectManifest().add("qm9@v2")
         with pytest.raises(ProjectError, match="invalid_lock"):
-            ProjectLock.parse(text)
+            ProjectLock.resolve(intent, lambda pin: entry, None)
+
+    def test_lookup_exception_and_absence(self):
+        intent = ProjectManifest().add("qm9@v2")
+
+        def fail(pin):
+            raise KeyError(pin)
+
+        with pytest.raises(KeyError, match="qm9"):
+            ProjectLock.resolve(intent, fail, None)
+        with pytest.raises(ProjectError, match="unknown_artifact"):
+            ProjectLock.resolve(intent, lambda pin: None, None)
 
 
 class TestLockJson:

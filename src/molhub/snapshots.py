@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -13,6 +14,18 @@ from molhub.snapshot_http import Resource, SnapshotHTTP
 from molhub.snapshot_store import Metadata, Snapshot, SnapshotStore
 
 type Input = Registry | RegistrySource | dict[str, Any] | str | Path | None
+
+
+@dataclass(frozen=True)
+class Selection:
+    """One generation, with no borrowed provenance for explicit inputs."""
+
+    registry: Registry
+    metadata: Metadata | None = None
+
+    @property
+    def revision(self) -> str | None:
+        return self.metadata.revision if self.metadata else None
 
 
 class Snapshots:
@@ -46,8 +59,7 @@ class Snapshots:
         self.http = http or SnapshotHTTP(offline)
         self.clock = partial(datetime.now, UTC) if clock is None else clock
         self.remote = source if isinstance(source, str) and "://" in source else None
-        self._registry: Registry | None = None
-        self._meta: Metadata | None = None
+        self._selection: Selection | None = None
 
     @property
     def origin(self) -> str:
@@ -59,19 +71,35 @@ class Snapshots:
 
     @property
     def registry(self) -> Registry:
-        if self._registry is None:
-            if self.remote:
-                self._registry = Registry.from_bytes(self.http.read(self.remote).body or b"")
-            elif self.input is not None:
-                if self.json_path and not Path(str(self.input)).expanduser().is_file():
-                    raise SnapshotError("registry_source_missing")
-                self._registry = Registry.load(self.input)
-            elif current := self.store.current():
-                self._registry = current.registry
-                self._meta = current.metadata
-            else:
-                self._registry = Registry.builtin()
-        return self._registry
+        return self.selected.registry
+
+    @property
+    def local(self) -> Selection | None:
+        """Inspect the current generation without initiating a remote request."""
+        return self._selection if self.remote else self.selected
+
+    @property
+    def selected(self) -> Selection:
+        """Capture registry and metadata together, including during rollback."""
+        if self._selection is not None:
+            return self._selection
+        if self.remote:
+            loaded = Selection(Registry.from_bytes(self.http.read(self.remote).body or b""))
+        elif self.input is not None:
+            if isinstance(self.input, (str, Path, RegistrySource)):
+                path = (
+                    self.input.root if isinstance(self.input, RegistrySource) else Path(self.input)
+                ).expanduser()
+                if not path.is_file() and (self.json_path or not path.is_dir()):
+                    raise SnapshotError("registry_source_missing", str(path))
+            loaded = Selection(Registry.load(self.input))
+        elif current := self.store.current():
+            loaded = Selection(current.registry, current.metadata)
+        else:
+            loaded = Selection(Registry.builtin())
+        if self._selection is None:
+            self._selection = loaded
+        return self._selection
 
     def _alias(self, meta: Metadata | None) -> tuple[str, Resource]:
         url = self.origin + "/v1/SOURCE_REVISION"
@@ -85,8 +113,9 @@ class Snapshots:
 
     def status(self, *, check: bool = False) -> dict[str, Any]:
         """Inspect the selected source. Only check contacts the current alias."""
-        registry = self._registry if self.remote else self.registry
-        meta = self._meta
+        selected = self.local
+        registry = selected.registry if selected else None
+        meta = selected.metadata if selected else None
         remote_revision = self._alias(meta)[0] if check else None
         return {
             "source": "explicit" if self.input is not None else "cached" if meta else "bundled",
@@ -101,8 +130,7 @@ class Snapshots:
 
     def _select(self, snapshot: Snapshot) -> dict[str, Any]:
         if self.input is None:
-            self._registry = snapshot.registry
-            self._meta = snapshot.metadata
+            self._selection = Selection(snapshot.registry, snapshot.metadata)
         return self.status()
 
     def update(self, revision: str | None = None) -> dict[str, Any]:

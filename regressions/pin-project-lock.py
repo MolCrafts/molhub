@@ -99,6 +99,8 @@ def violation(text):
         return "invalid_lock"
     for row in doc["artifacts"]:
         entry = row["manifest"]
+        if entry["namespace"].lower() == "aux" or entry["version"].endswith("."):
+            return "unsafe_lock"
         names = [a["role"] for a in entry["artifacts"]]
         if names != sorted(set(names)):
             return "invalid_lock"
@@ -109,6 +111,14 @@ def violation(text):
         ):
             return "invalid_lock"
         if {
+            "aws_session_token",
+            "hf_hub_token",
+            "huggingface_token",
+            "wandb_token",
+            "init_hook",
+            "on_train_start",
+            "on_save_checkpoint",
+            "training_callback",
             "api_token",
             "post_install",
             "entry_points",
@@ -116,10 +126,14 @@ def violation(text):
             "on_load",
         } & profile.get("hyperparameters", {}).keys():
             return "unsafe_lock"
+        if "access_key=" in unquote(entry["description"] or ""):
+            return "unsafe_lock"
         for file in entry["artifacts"]:
             if any(c in unquote(file[k]) for k in ("filename", "role") for c in "/\\:"):
                 return "unsafe_lock"
             for url in file["locators"]:
+                if url.startswith("zenodo://") and not url.split("/")[2].isdigit():
+                    return "invalid_lock"
                 if "@" in url or "?" in url or url != url.strip():
                     return "unsafe_lock"
     raise AssertionError("missing negative control")
@@ -165,6 +179,22 @@ def check(case, doc):
                 cache=paths,
             )
             return DATA["status"]
+        case "admission":
+            text = golden.replace(case["old"], case["new"])
+            if "error" in case:
+                if "source_error" in case:
+                    profile = json.loads(text)["artifacts"][1]["manifest"]["profile"]
+                    try:
+                        json.dumps(profile, ensure_ascii=False).encode()
+                    except UnicodeError:
+                        assert case["source_error"] == "invalid_profile"
+                    else:
+                        assert case["source_error"] == "invalid_registry"
+                return violation(text)
+            expected = json.loads(text)
+            LOCK.validate(expected)
+            assert canonical(expected) == text
+            return text
         case "parse":
             return violation(text)
         case "transition":

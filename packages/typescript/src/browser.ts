@@ -35,6 +35,6 @@ export {
 } from "./errors.js";
 export { ArtifactFamily, type FamilyVersion } from "./family.js";
 export { VersionComparison, type MetadataChange } from "./comparison.js";
-export { ProjectLock, type LockDocument } from "./project-lock.js";
+export { ParsedLock as ProjectLock, type LockDocument } from "./parsed-lock.js";
 export { PROJECT_LOCK_SCHEMA } from "./generated-project-lock-schema.js";
 export { ProjectError } from "./project/toml.js";

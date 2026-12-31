@@ -143,6 +143,21 @@ class Registry:
         return schema["$id"]
 
     @classmethod
+    def _check_unicode(cls, value: Any) -> None:
+        """JSON escapes may contain unpaired surrogates even in valid UTF-8."""
+        if isinstance(value, str):
+            value.encode("utf-8")
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                if not isinstance(key, str):
+                    raise UnicodeError("Expected a string key")
+                key.encode("utf-8")
+                cls._check_unicode(item)
+        elif isinstance(value, list):
+            for item in value:
+                cls._check_unicode(item)
+
+    @classmethod
     def from_document(cls, document: dict[str, Any]) -> Registry:
         """Validate an entries-only aggregate, reporting profile errors as invalid_profile."""
         error = next(iter(cls.schema().iter_errors(document)), None)
@@ -162,6 +177,12 @@ class Registry:
         manifests = {}
         previous = ""
         for entry in document["entries"]:
+            for field, value in entry.items():
+                try:
+                    cls._check_unicode(value)
+                except UnicodeError as exc:
+                    code = "invalid_profile" if field == "profile" else "invalid_registry"
+                    raise SnapshotError(code, "Expected Unicode scalar values") from exc
             key = entry["coordinate"]
             if key in manifests:
                 raise SnapshotError("duplicate_coordinate", key)

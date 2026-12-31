@@ -31,8 +31,8 @@ class ProjectLocker:
         """Publish only a validated change. Return the effective lock."""
         intent = ProjectManifest.parse(self.intent.read())
         old = self.read()
-        registry = snapshots.registry
-        candidate = ProjectLock.resolve(intent, registry.evidence, snapshots.status()["revision"])
+        selected = snapshots.selected
+        candidate = ProjectLock.resolve(intent, selected.registry.evidence, selected.revision)
         if old and not candidate.replaces(old, refresh=refresh):
             return old
         AtomicFile(self.path).publish(candidate.to_json(), create=old is None)
@@ -47,6 +47,8 @@ class ProjectLocker:
                 raise
             intent = None
         lock = self.read()
-        meta = snapshots.status()
-        lookup = snapshots.registry.evidence if meta["schema"] else None
-        return ProjectStatus(store).compare(intent, lock, lookup, meta["revision"])
+        selected = snapshots.local
+        lookup = selected.registry.evidence if selected else None
+        return ProjectStatus(store).compare(
+            intent, lock, lookup, selected.revision if selected else None
+        )

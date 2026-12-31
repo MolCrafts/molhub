@@ -2,7 +2,8 @@ import fs from "node:fs/promises";
 import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ProjectLock } from "../src/browser.js";
+import { ProjectLock as BrowserLock } from "../src/browser.js";
+import { ProjectLock } from "../src/node.js";
 import { AtomicFile } from "../src/project/file.js";
 import { ProjectStatus } from "../src/project/status.js";
 
@@ -81,7 +82,7 @@ const pinnedCounts: Record<string, number> = {
   "registry-snapshots.yaml": 25,
   "http-locators.yaml": 32,
   "project_intent.yaml": 39,
-  "project-lock.yaml": 45,
+  "project-lock.yaml": 65,
 };
 
 function checkCoverage(corpus: string[], tests: string[]) {
@@ -519,6 +520,27 @@ describe("portable project locks", () => {
         expect(candidate).toContain(row.old);
         candidate = candidate.replace(row.old, row.new);
       }
+      if (row.action === "admission") {
+        const text = golden.replaceAll(row.old, row.new);
+        if (row.error)
+          expect(() => BrowserLock.parse(text)).toThrow(
+            expect.objectContaining({ code: row.error }),
+          );
+        else expect(BrowserLock.parse(text).toJson()).toBe(text);
+        const raw = fixture.registry_json.replaceAll(row.old, row.new);
+        if (row.source_error) {
+          expect(() => new Registry(JSON.parse(raw))).toThrow(
+            expect.objectContaining({ code: row.source_error }),
+          );
+          return;
+        }
+        const registry = new Registry(JSON.parse(raw));
+        const intent = ProjectManifest.parse(fixture.intent.replaceAll(row.old, row.new));
+        const generated = ProjectLock.resolve(intent, (pin) => registry.evidence(pin), null);
+        if (row.error) await expect(generated).rejects.toMatchObject({ code: row.error });
+        else expect(Buffer.from((await generated).toJson())).toEqual(Buffer.from(text));
+        return;
+      }
       if (row.action === "interrupt") {
         const directory = await temporaryDirectory();
         const target = path.join(directory, "molhub.lock");
@@ -560,7 +582,7 @@ describe("portable project locks", () => {
         return;
       }
       if (row.action === "parse") {
-        expect(() => ProjectLock.parse(candidate)).toThrow(
+        expect(() => BrowserLock.parse(candidate)).toThrow(
           expect.objectContaining({ code: row.error }),
         );
         return;

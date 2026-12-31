@@ -61,10 +61,25 @@ export class Registry {
     this.#byCoordinate = new Map(this.#entries.map((entry) => [entry.coordinate, entry]));
   }
 
+  private static checkUnicode(value: unknown, profile: boolean): void {
+    if (typeof value === "string" && /\p{Cs}/u.test(value)) {
+      if (profile) throw new InvalidManifest("Expected Unicode scalar values.", "invalid_profile");
+      throw new InvalidRegistry("invalid_registry: Expected Unicode scalar values.");
+    }
+    if (value && typeof value === "object") {
+      for (const [key, item] of Object.entries(value)) {
+        Registry.checkUnicode(key, profile);
+        Registry.checkUnicode(item, profile);
+      }
+    }
+  }
+
   private static checkCoordinates(entries: readonly RegistryEntry[]): void {
     const seen = new Set<string>();
     let previous: string | undefined;
     for (const entry of entries) {
+      for (const [field, value] of Object.entries(entry))
+        Registry.checkUnicode(value, field === "profile");
       const parsed = Coordinate.parse(entry.coordinate);
       if (
         parsed.kind !== entry.kind ||

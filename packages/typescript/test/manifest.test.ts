@@ -208,3 +208,12 @@ it("parses tagged and plain core scalars before validation", () => {
     size: 12,
   });
 });
+
+it("requires decimal Zenodo record IDs without constraining custom drivers", () => {
+  for (const name of ["latest/x", "1a/data", "abc", "١/data", "1/../latest"]) {
+    expect(ManifestValidator.locatorIssues("zenodo://".concat(name), "")).not.toHaveLength(0);
+  }
+  for (const url of ["zenodo://123", "zenodo://123/data", "custom://label/data"]) {
+    expect(ManifestValidator.locatorIssues(url, "", true)).toEqual([]);
+  }
+});

@@ -3,7 +3,8 @@ import path from "node:path";
 import { Coordinate } from "../coordinate.js";
 import type { FileStore } from "../file-store.js";
 import { compareCodePoints } from "../manifest.js";
-import { ProjectLock, canonicalJson } from "../project-lock.js";
+import { canonicalJson } from "../parsed-lock.js";
+import { ProjectLock } from "../project-lock.js";
 import type { RegistryArtifact, RegistryEntry } from "../types.js";
 import type { ProjectManifest } from "./manifest.js";
 import { ProjectError } from "./toml.js";
@@ -30,10 +31,10 @@ export class ProjectStatus {
     const removed: string[] = [];
     for (const pin of [...new Set([...locked.keys(), ...wanted.keys()])].sort(compareCodePoints)) {
       const row = locked.get(pin);
-      const entry = lookup?.(pin);
+      const raw = lookup?.(pin);
+      const entry = raw === undefined ? undefined : ProjectLock.project(raw, pin);
       if (lookup && !entry) missing.push(pin);
-      if (row && entry && canonicalJson(ProjectLock.project(entry)) !== canonicalJson(row.manifest))
-        drift.push(pin);
+      if (row && entry && canonicalJson(entry) !== canonicalJson(row.manifest)) drift.push(pin);
       if (wanted.has(pin)) {
         if (!row) added.push(pin);
         const declared = entry?.artifacts.map((a) => a.role);
@@ -76,11 +77,9 @@ export class ProjectStatus {
     let state = "missing";
     try {
       const info = await stat(target);
-      if (info.isFile())
-        state =
-          !info.size || (file.size !== null && file.size !== info.size)
-            ? "size_mismatch"
-            : "present";
+      if (!info.isFile()) throw new Error("Expected a regular cache file.");
+      state =
+        !info.size || (file.size !== null && file.size !== info.size) ? "size_mismatch" : "present";
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT")
         throw new ProjectError("project_io_error", String(error));

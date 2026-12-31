@@ -24,19 +24,21 @@ from molhub.snapshot_errors import SnapshotError
 
 # Match normalized field names, not substrings such as token_count or activation.
 _SECRET = re.compile(
-    r"[a-z0-9]*(?:accesstoken|authtoken|apikey|password|credentials?|secretaccesskey|clientsecret)"
-    r"|(?:access|auth|api|refresh|bearer|hf|github|private|session|download|registry)?token"
-    r"|(?:api|private|access|secret|ssh)key|(?:client|aws|api)?secret"
-    r"|passwd|authorization|cookie|signature|signedurl"
+    r"[a-z0-9]*(?:token|apikey|password|credentials?|accesskey(?:id)?|clientsecret|privatekey)"
+    r"|(?:secret|ssh)key|(?:client|aws|api)?secret|passwd|authorization|cookie|signature|signedurl"
 )
 _HOOK = re.compile(
-    r"(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell)?"
-    r"(?:hook|script|command)s?|exec(?:ute|utable)?|shell|entrypoint"
+    r"[a-z0-9]*(?:hook|callback)s?|on(?:train|test|validat(?:e|ion)|predict|fit|save|load|"
+    r"checkpoint|batch|epoch|step|before|after|exception|init)[a-z0-9]*"
+    r"|(?:pre|post|on)?(?:install|load|run|download|fetch|exec|sync|import|python|shell)?"
+    r"(?:script|command)s?|exec(?:ute|utable)?|shell|entrypoint"
     r"|(?:pre|post|on)(?:install|load|download|fetch|sync)|trustremotecode|remotecode|pythoncode|cmd"
 )
 _PATH = re.compile(r"^(?:[/\\]|[a-zA-Z]:[/\\]|~[/\\])|(?:^|[/\\])\.\.(?:[/\\]|$)")
+_URL = re.compile(r"\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s]+")
 _AUTH = re.compile(
-    r"://[^/\s?#]*@|(?:^|\s)bearer\s+\S|(?:^|[?&;#\s])(?:[^=&\s]*(?:token|signature|credential|secret|password|api[_-]?key)|sig|key|auth|awsaccesskeyid|policy|key-pair-id)=",
+    r"://[^/\s?#]*@|[?&;#](?:[^=&\s]*(?:token|signature|credential|secret|password|"
+    r"(?:api|access)[_-]?key(?:[_-]?id)?)|sig|key|auth|authorization|policy|key-pair-id)=",
     re.I,
 )
 _BAD_NAME = re.compile(
@@ -100,10 +102,20 @@ class LockJson:
                 cls.check(item)
         elif isinstance(value, str):
             value.encode("utf-8")
-            text = unquote(value, errors="strict")
+            # Decode only URL spans. A literal percentage in prose is not a URL escape.
+            for match in _URL.finditer(value):
+                url = unquote(match[0], errors="strict")
+                if (
+                    _AUTH.search(url)
+                    or _PATH.search(url)
+                    or "\0" in url
+                    or url.lower().startswith("file:")
+                ):
+                    raise ProjectError("unsafe_lock")
+            text = value
             if (
                 _PATH.search(text)
-                or _AUTH.search(text)
+                or re.search(r"(?:^|\s)bearer\s+\S", text, re.I)
                 or re.search(r"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----", text)
                 or "\0" in text
                 or text.lower().startswith("file:")
@@ -146,6 +158,8 @@ class ProjectLock:
                 ):
                     raise ProjectError("invalid_lock")
                 prefix = Coordinate.parse(pin).cache_path()
+                if any(_BAD_NAME.search(part) for part in prefix.split("/")):
+                    raise ProjectError("unsafe_lock")
                 for file in manifest["artifacts"]:
                     file.setdefault("digest", None)
                     # Registry admission restricts roles to segments that the
@@ -155,7 +169,7 @@ class ProjectLock:
                         raise ProjectError("invalid_lock")
                     paths.add(key)
                     if any(
-                        _BAD_NAME.search(unquote(name)) or unquote(name) in (".", "..")
+                        _BAD_NAME.search(unquote(name, errors="strict"))
                         for name in (file["filename"], file["role"])
                     ):
                         raise ProjectError("unsafe_lock")
@@ -195,15 +209,22 @@ class ProjectLock:
         return self._text
 
     @staticmethod
-    def project(entry: dict[str, Any]) -> dict[str, Any]:
-        """Omit only unpublished digests in a detached registry entry."""
-        entry = deepcopy(entry)
-        for file in entry["artifacts"]:
-            if "digest" not in file:
-                raise ProjectError("invalid_lock")
+    def project(entry: dict[str, Any], pin: str | None = None) -> dict[str, Any]:
+        """Admit and detach lookup evidence before projecting unavailable digests."""
+        try:
+            LockJson.check(entry)
+            admitted = Registry.from_document({"entries": [entry]})
+            detached = admitted.evidence(pin if pin is not None else entry["coordinate"])
+        except ProjectError:
+            raise
+        except (SnapshotError, ValueError, TypeError, OverflowError, RecursionError) as exc:
+            raise ProjectError("invalid_lock") from exc
+        if detached is None:
+            raise ProjectError("invalid_lock")
+        for file in detached["artifacts"]:
             if file["digest"] is None:
                 del file["digest"]
-        return entry
+        return detached
 
     @classmethod
     def resolve(
@@ -219,8 +240,8 @@ class ProjectLock:
             entry = lookup(pin)
             if entry is None:
                 return None
-            evidence[pin] = entry
-            return [a["role"] for a in entry["artifacts"]]
+            evidence[pin] = cls.project(entry, pin)
+            return [a["role"] for a in evidence[pin]["artifacts"]]
 
         selections = intent.resolve(roles).selections
         return cls(
@@ -231,7 +252,7 @@ class ProjectLock:
                     {
                         "coordinate": pin,
                         "selected_roles": names,
-                        "manifest": cls.project(evidence[pin]),
+                        "manifest": evidence[pin],
                     }
                     for pin, names in selections.items()
                 ],

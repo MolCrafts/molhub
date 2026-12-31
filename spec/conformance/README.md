@@ -55,6 +55,26 @@ canonical TOML bytes, including the final LF.
 
 An invalid role collection returned by an SDK lookup is `invalid_project`.
 Only the missing-pin sentinel (`None` in Python, `undefined` in Node) gives
-`unknown_artifact`. Malformed registry files fail at CLI ingestion with
-`project_io_error` before resolution. Keep the per-file counts in
+`unknown_artifact`. The intent editing commands `add` and `remove` map
+malformed registry files to `project_io_error` before resolution. Keep the per-file counts in
 `packages/typescript/test/conformance.test.ts` in sync with intentional changes.
+
+
+`project-lock.yaml` pins UTF-8 bytes including the final LF. Admission cases
+apply a literal replacement to every occurrence in the intent, aggregate and
+lock. `error` applies to imported locks. `source_error`, when present, identifies
+an earlier registry admission failure during generation. Successful cases must
+preserve the replaced bytes exactly.
+
+1. Parse intent and the complete existing lock. Invalid encoding, duplicate keys,
+   schema or evidence yield `invalid_lock`. Credentials, hooks and unsafe cache
+   components yield `unsafe_lock`, including in unselected files.
+2. Select a single registry generation. Preserve `registry_source_missing`,
+   `invalid_registry`, `invalid_profile`, `duplicate_role` and `duplicate_coordinate`.
+   Registry views are detached, including nested profiles.
+3. Resolve pins and validate the candidate. Missing pins and roles yield
+   `unknown_artifact` and `unknown_role`. Malformed lookup results yield
+   `invalid_lock`. Exceptions raised by the callback propagate.
+4. Compare retained evidence before checking refresh. Neither `registry_drift`
+   nor `refresh_required` nor any admission error changes existing bytes or mtime.
+   Cache I/O errors use `project_io_error` and cannot be reported as missing.

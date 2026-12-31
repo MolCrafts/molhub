@@ -92,8 +92,34 @@ def workflow(root, command, url):
     assert not remote["registry_available"] and not remote["lock_present"]
     assert remote["unresolved"] == ["dataset:molcrafts/qm9@v2"] and not remote["missing"]
     flags = ["--registry", str(local)]
+    # A successful variant starts with no lock. Restore the fixture before
+    # checking that every rejected variant preserves both bytes and mtime.
+    for case in DATA["cases"]:
+        if case["action"] != "admission" or "error" in case:
+            continue
+        old, new = case["old"], case["new"]
+        local.write_text(DATA["registry_json"].replace(old, new))
+        run("lock", *flags)
+        assert lock.read_bytes() == DATA["golden"].replace(old, new).encode()
+        lock.rename(root / "previous.lock")
+    local.write_text(DATA["registry_json"])
     run("lock", *flags)
     assert lock.read_bytes() == DATA["golden"].encode()
+    run("lock", "--registry", "missing", error="registry_source_missing")
+    run("status", "--registry", "missing", error="registry_source_missing")
+    for case in DATA["cases"]:
+        if case["action"] != "admission" or "error" not in case:
+            continue
+        old, new = case["old"], case["new"]
+        local.write_text(DATA["registry_json"].replace(old, new))
+        intent.write_text(DATA["intent"].replace(old, new))
+        run("lock", "--refresh", *flags, error=case.get("source_error", case["error"]))
+    intent.write_text(DATA["intent"])
+    local.write_text(DATA["registry_json"])
+    broken = home / "files"
+    broken.touch()
+    run("status", error="project_io_error")
+    broken.unlink()
     stamp = lock.stat().st_mtime_ns
     run("lock", *flags)
     run("lock", "--offline")
@@ -103,6 +129,9 @@ def workflow(root, command, url):
     assert not unloaded["registry_available"] and unloaded["revision_changed"] is None
     cached = home / DATA["status"]["cache"][0]["path"]
     cached.parent.mkdir(parents=True)
+    cached.mkdir()
+    run("status", error="project_io_error")
+    cached.rmdir()
     cached.write_bytes(b"bad")
     assert run("status")["cache"][0]["state"] == "size_mismatch"
     cached.write_bytes(b"123456")
@@ -156,6 +185,16 @@ def workflow(root, command, url):
     lock.write_bytes(b"\xff")
     run("lock", "--registry", url, error="invalid_lock")
     print(command[0], "lock and offline status passed")
+
+
+# Check the shipped declarations as well as the runtime exports in browser.test.ts.
+dist = ROOT / "packages/typescript/dist"
+browser = (dist / "browser.d.ts").read_text()
+assert "ParsedLock as ProjectLock" in browser and 'from "./project-lock.js"' not in browser
+parser = (dist / "parsed-lock.d.ts").read_text()
+assert "static parse(" in parser and "get document()" in parser
+for symbol in ("ProjectManifest", "replaces(", "static resolve(", "static project("):
+    assert symbol not in parser, symbol
 
 
 with tempfile.TemporaryDirectory() as directory, HTTPServer(("127.0.0.1", 0), Requests) as server:

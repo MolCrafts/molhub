@@ -49,6 +49,19 @@ class TestRegistrySourceResolution:
 
 
 class TestRegistryAdmission:
+    @pytest.mark.parametrize("profile", [False, True])
+    def test_surrogate_in_aggregate(self, profile):
+        path = Path(__file__).parents[1] / "spec/conformance/vectors/project-lock.yaml"
+        data = json.loads(yaml.safe_load(path.read_text())["registry_json"])
+        model = data["entries"][1]
+        if profile:
+            model["profile"]["hyperparameters"]["\ud800"] = False
+        else:
+            model["targets"]["atom_level"].append("\ud800")
+        with pytest.raises(SnapshotError) as failure:
+            Registry.from_bytes(json.dumps(data).encode())
+        assert failure.value.code == ("invalid_profile" if profile else "invalid_registry")
+
     def test_detached_evidence(self):
         path = Path(__file__).parents[1] / "spec/conformance/vectors/project-lock.yaml"
         raw = yaml.safe_load(path.read_text())["registry_json"]

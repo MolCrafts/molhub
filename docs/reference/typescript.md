@@ -161,3 +161,19 @@ try {
 `await locker.read()` returns `null` if absent. Use
 `await locker.lock(hub.snapshots, { refresh: true })` for revision changes.
 See [update and status rules](../guides/finding-and-fetching.md#lock-a-project-and-inspect-differences).
+
+`Registry` detaches its input at admission. `entries`, `search()`, `resolve()`,
+`evidence()` and family results are independent views, including nested
+model parameters and checkpoint roles. Core and Node expose `ProjectLock.resolve`
+and `replaces`. The browser root exposes only parsing, inspection, schema
+and types. A lock lookup returns complete registry evidence or `undefined`
+for a missing pin. Malformed results raise `invalid_lock`. Exceptions thrown
+by the lookup propagate.
+
+The locker checks the existing lock before selecting the registry. A missing
+source, malformed aggregate or malformed profile keeps its registry code
+(`registry_source_missing`, `invalid_registry` or `invalid_profile`).
+Imported and candidate locks distinguish `invalid_lock` for malformed
+evidence from `unsafe_lock` for prohibited paths, credentials or hooks.
+Admission precedes drift and refresh checks. Rejection preserves the old
+lock bytes and modification time.
