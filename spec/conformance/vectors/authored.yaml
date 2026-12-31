@@ -131,3 +131,15 @@ cases:
     yaml: |
       {kind: dataset, namespace: lab, name: gas, version: v1, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: null, digest: md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, locators: ["zenodo://123/a.csv "]}]}
     expect: {error: invalid_manifest}
+  - name: quoted overflowing numeric label
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: "1e999", title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect:
+      coordinate: dataset:lab/gas@1e999
+      targets: []
+      artifacts:
+        - {role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "], format: null, media_type: null, digest: null}
+  - name: overflowing numeric label
+    yaml: |
+      {kind: dataset, namespace: lab, name: gas, version: 1e999, title: Gas, doi: 10.1234/gas, artifacts: [{role: main, filename: a.csv, size: 12, locators: ["zenodo://123/a.csv "]}]}
+    expect: {error: invalid_manifest}

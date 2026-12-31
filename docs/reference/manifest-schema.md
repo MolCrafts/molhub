@@ -10,7 +10,8 @@ version DOI are enforced by the shared semantic validator. `format` and `media_t
 semantics for consumers such as Inspector.
 
 Quote numeric version labels in YAML. For example, `version: "1.10"` names
-a distinct pin from `version: "1.1"`. An unquoted number is rejected.
+a distinct pin from `version: "1.1"`. An unquoted number is rejected,
+including overflow spellings such as `1e999`.
 Targets are arrays of strings. YAML core treats `NO` as text, so
 `graph_level: [NO]` preserves the chemical label. Quote boolean-like labels
 such as `"true"`. Plain dates such as `version: 2026-01-01` are opaque text.

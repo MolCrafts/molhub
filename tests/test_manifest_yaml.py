@@ -52,3 +52,7 @@ class TestManifestLoader:
     def test_duplicate_override_is_rejected(self):
         with pytest.raises(yaml.YAMLError, match="duplicate key 'role'"):
             yaml.load("a: &a {role: a}\nb: {<<: *a, role: b, role: c}", Loader=ManifestLoader)
+
+    def test_overflowing_integer_is_not_a_label(self):
+        with pytest.raises(yaml.YAMLError, match="overflow"):
+            yaml.load("9" * 400, Loader=ManifestLoader)

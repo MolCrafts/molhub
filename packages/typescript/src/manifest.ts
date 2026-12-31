@@ -31,6 +31,18 @@ export type ManifestValidation =
 // Keep YAML merges, but treat plain dates as text rather than JS Date instances.
 const MANIFEST_YAML = yaml.CORE_SCHEMA.extend({
   implicit: [
+    // CORE_SCHEMA falls back to text for overflowing numbers. Require the
+    // author to quote that spelling if it is intended as a string.
+    new yaml.Type("!numeric-overflow", {
+      kind: "scalar",
+      resolve: (value: string) => {
+        const unsigned = value.replace(/^[+-]/, "");
+        return /^(?:[0-9]|\.[0-9])/.test(unsigned) && Number(unsigned) === Number.POSITIVE_INFINITY;
+      },
+      construct: () => {
+        throw new yaml.YAMLException("YAML numeric overflow. Quote the value for text.");
+      },
+    }),
     new yaml.Type("tag:yaml.org,2002:merge", { kind: "scalar", resolve: (text) => text === "<<" }),
   ],
 });
@@ -56,7 +68,7 @@ export class ManifestValidator {
         const separator = /(?:\s|#[^\r\n]*[\r\n])*:/y;
         separator.lastIndex = state.position;
         if (separator.test(state.input)) {
-          throw new Error(
+          throw new yaml.YAMLException(
             `Expected a string key on line ${state.line + 1}. Quote numeric and boolean names.`,
           );
         }
