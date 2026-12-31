@@ -38,7 +38,7 @@ export class ProjectLocker {
     await new AtomicFile(this.path).publish(candidate.toJson(), !old);
     return candidate;
   }
-  async status(snapshots: Pick<Snapshots, "selected" | "status">, store: FileStore) {
+  async status(snapshots: Pick<Snapshots, "local">, store: Pick<FileStore, "root" | "pathFor">) {
     let intent: ProjectManifest | null = null;
     try {
       intent = ProjectManifest.parse(await this.intent.read());
@@ -46,8 +46,7 @@ export class ProjectLocker {
       if (!(error instanceof ProjectError && error.code === "project_missing")) throw error;
     }
     const lock = await this.read();
-    const meta = await snapshots.status();
-    const selected = meta.schema ? await snapshots.selected : null;
+    const selected = await snapshots.local;
     return new ProjectStatus(store).compare(
       intent,
       lock,

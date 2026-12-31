@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, it, rstest } from "@rstest/core";
 import { ProjectLocker } from "../../src/project/locker.js";
 import type { Snapshots } from "../../src/snapshots.js";
+import { REGISTRY } from "../fixtures.js";
 
 it("never publishes after a failed initial link", async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "lock-"));
@@ -52,6 +53,45 @@ it("removes a partially written temporary lock without changing the previous loc
     expect((await fs.readdir(directory)).sort()).toEqual(["molhub.lock", "molhub.toml"]);
   } finally {
     spy.mockRestore();
+    await fs.rm(directory, { recursive: true });
+  }
+});
+
+it("captures evidence and revision once per operation across rollback", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "selection-"));
+  try {
+    const locker = new ProjectLocker(directory);
+    const pin = "dataset:molcrafts/example@v1";
+    await fs.writeFile(
+      locker.intent.path,
+      `schema_version=1\n[[artifacts]]\ncoordinate="${pin}"\n`,
+    );
+    const revision = "a".repeat(40);
+    const evidence = rstest.fn((key: string) => (key === pin ? REGISTRY.entries[0] : undefined));
+    const first = Promise.resolve({ registry: { evidence }, metadata: { revision } });
+    const rollback = Promise.resolve({ registry: { evidence: () => undefined }, metadata: null });
+    let captures = 0;
+    const snapshots = {
+      get selected() {
+        return captures++ === 0 ? first : rollback;
+      },
+      get local() {
+        return captures++ === 0 ? first : rollback;
+      },
+    } as unknown as Pick<Snapshots, "selected" | "local">;
+    const lock = await locker.lock(snapshots);
+    expect(lock.document.registry.source_revision).toBe(revision);
+    expect(lock.document.artifacts[0]?.manifest.title).toBe("Example molecular dataset");
+    expect(captures).toBe(1);
+    captures = 0;
+    const report = await locker.status(snapshots, {
+      root: directory,
+      pathFor: (key) => path.join(directory, "files", key),
+    });
+    expect(report).toMatchObject({ available_revision: revision, missing: [], drift: [] });
+    expect(captures).toBe(1);
+    expect(evidence).toHaveBeenCalledTimes(2);
+  } finally {
     await fs.rm(directory, { recursive: true });
   }
 });

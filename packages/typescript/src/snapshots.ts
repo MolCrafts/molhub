@@ -87,9 +87,14 @@ export class Snapshots {
     return { revision, reply };
   }
 
+  /** Capture local evidence and provenance together without starting a remote read. */
+  get local() {
+    return this.remote ? this.selection : this.selected;
+  }
+
   /** Ordinary status never loads a remote input. Only check reads the alias. */
   async status({ check = false } = {}) {
-    const selected = await (this.remote ? this.selection : this.selected);
+    const selected = await this.local;
     const meta = selected?.metadata ?? null;
     const current = check ? (await this.alias(meta)).revision : null;
     return {

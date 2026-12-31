@@ -160,6 +160,8 @@ try {
 
 `await locker.read()` returns `null` if absent. Use
 `await locker.lock(hub.snapshots, { refresh: true })` for revision changes.
+`hub.snapshots.local` captures the registry and its metadata together, even
+during rollback. It returns `undefined` for an unloaded remote source.
 See [update and status rules](../guides/finding-and-fetching.md#lock-a-project-and-inspect-differences).
 
 `Registry` detaches its input at admission. `entries`, `search()`, `resolve()`,
