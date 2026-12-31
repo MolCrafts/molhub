@@ -12,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { SnapshotError } from "./errors.js";
+import { InvalidManifest, SnapshotError } from "./errors.js";
 import { DuplicateRole } from "./manifest.js";
 import { RegistryJson } from "./registry-json.js";
 import { Registry } from "./registry.js";
@@ -52,7 +52,10 @@ export class SnapshotStore {
     } catch (error) {
       if (error instanceof SnapshotError) throw error;
       if (error instanceof DuplicateRole) throw new SnapshotError(error.code);
-      throw new SnapshotError("invalid_registry");
+      throw new SnapshotError(
+        "invalid_registry",
+        error instanceof InvalidManifest ? error.message : "",
+      );
     }
   }
 
