@@ -5,8 +5,8 @@ import type { REGISTRY_SCHEMA } from "./generated-registry-schema.js";
 import { compareCodePoints } from "./manifest.js";
 import { ProjectManifest } from "./project/manifest.js";
 import { ProjectError } from "./project/toml.js";
-import { RegistryJson } from "./registry-json.js";
 import { Registry } from "./registry.js";
+import { RegistryJson } from "./registry-json.js";
 import type { RegistryArtifact, RegistryEntry } from "./types.js";
 
 type Evidence = Omit<RegistryEntry, "artifacts"> & {
@@ -27,7 +27,7 @@ const event = /^(?:[Oo][Nn][_.-]|on[A-Z])/;
 const assignment =
   /(?<![a-zA-Z0-9_.-])([a-zA-Z0-9_.-]+)["']?\s*(?::?=|[：:](?!\/\/))(?=\s*[^=\s])/g;
 // Keep the same lexical boundaries as LockJson, including Unicode letters and numbers.
-const boundary = /(?<![\p{L}\p{N}_.\/\\:-])|(?<=:)(?!\/\/)/gu;
+const boundary = /(?<![\p{L}\p{N}_./\\:-])|(?<=:)(?!\/\/)/gu;
 const markup = /[\x60*~"'‘’“”]+|(?<![\p{L}\p{N}_])_+|_+(?![\p{L}\p{N}_])/gu;
 const argument = /(?:--?([a-zA-Z0-9_.-]+)|bearer)(?=(?:"?\s*[,，、]\s*|"?\s+|")\S)/iy;
 const shellExpansion = /\$\{([A-Za-z_][A-Za-z0-9_]*):?[-=+?]/g;
@@ -84,7 +84,7 @@ const space = /[\s\u001c-\u001f\u0085]/gu;
 // Only the separator is exempt. Require a complete unit/basis token,
 // including paired groups, before a boundary other than a path separator.
 const scientificSlash =
-  /(\([\p{L}\p{N}_,+-]+(?:\/[\p{L}\p{N}_,+-]+)*\))\/(?=[\p{L}\p{N}_+-]+(?:(?:\([\p{L}\p{N}_,+-]+\)|\[[\p{L}\p{N}_,+-]+\]|\{[\p{L}\p{N}_,+-]+\})[\p{L}\p{N}_+-]*)*\.*(?![\p{L}\p{N}_.\/\\(\[{+-]))/gu;
+  /(\([\p{L}\p{N}_,+-]+(?:\/[\p{L}\p{N}_,+-]+)*\))\/(?=[\p{L}\p{N}_+-]+(?:(?:\([\p{L}\p{N}_,+-]+\)|\[[\p{L}\p{N}_,+-]+\]|\{[\p{L}\p{N}_,+-]+\})[\p{L}\p{N}_+-]*)*\.*(?![\p{L}\p{N}_./\\([{+-]))/gu;
 // Exclude only the unit expression from path detection, keeping surrounding prose.
 const energyUnit = /\((?:[mkM]?eV|[mkM]?J|k?cal|Ha|Ry)[ \t]+\/(?:atoms?|molecules?|mol)\)/g;
 const localPath = /[/\\](?!\s)|[a-zA-Z]:[/\\](?!\/)|file:(?!"\s)(?=\S)|local:\/\/\//iy;

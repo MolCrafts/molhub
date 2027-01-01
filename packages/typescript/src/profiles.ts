@@ -102,7 +102,9 @@ export function profileIssues(
       issues.push({ code: "invalid_profile", path, message: "Require a canonical dataset pin." });
     }
   }
-  profile.training_datasets.forEach((pin, i) => checkPin(pin, `/profile/training_datasets/${i}`));
+  profile.training_datasets.forEach((pin, i) => {
+    checkPin(pin, `/profile/training_datasets/${i}`);
+  });
   profile.evaluations.forEach(({ dataset }, i) => {
     if (dataset !== undefined) checkPin(dataset, `/profile/evaluations/${i}/dataset`);
   });

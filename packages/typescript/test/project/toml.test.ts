@@ -8,7 +8,7 @@ for (const value of ["'''main'''", '"\\uD800"', "1", "''", '"bad\\q"', '"a" "b"'
   });
 }
 it("decodes escapes, inline comments and literal strings", () => {
-  expect(new IntentToml(`${prefix}[\"\\U0001F600#\\n\\u007F\", 'x\\y'] # done`).read()).toEqual([
+  expect(new IntentToml(`${prefix}["\\U0001F600#\\n\\u007F", 'x\\y'] # done`).read()).toEqual([
     { coordinate: "dataset:lab/a@1", roles: ["😀#\n\x7f", "x\\y"] },
   ]);
 });

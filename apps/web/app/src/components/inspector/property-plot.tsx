@@ -112,7 +112,12 @@ export function PropertyPlot({
 
   return (
     <div className="relative min-h-80 min-w-0 max-w-full overflow-hidden rounded-panel border border-border bg-surface p-3">
-      <div ref={containerRef} className="h-80 w-full" aria-label={`${x} by ${y} property map`} />
+      <div
+        ref={containerRef}
+        role="img"
+        className="h-80 w-full"
+        aria-label={`${x} by ${y} property map`}
+      />
       {state === "loading" ? (
         <div className="absolute inset-0 grid place-items-center bg-surface/90" aria-live="polite">
           <div className="text-center text-muted-foreground text-sm">

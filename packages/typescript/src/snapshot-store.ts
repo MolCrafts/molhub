@@ -3,8 +3,8 @@ import {
   lstat,
   mkdir,
   open,
-  readFile,
   readdir,
+  readFile,
   readlink,
   rename,
   symlink,
@@ -14,8 +14,8 @@ import {
 import { join } from "node:path";
 import { InvalidManifest, SnapshotError } from "./errors.js";
 import { DuplicateRole } from "./manifest.js";
-import { RegistryJson } from "./registry-json.js";
 import { Registry } from "./registry.js";
+import { RegistryJson } from "./registry-json.js";
 import { JSON_LIMIT, type Resource, SnapshotHTTP } from "./snapshot-http.js";
 
 export interface Metadata {

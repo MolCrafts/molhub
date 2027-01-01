@@ -1,7 +1,6 @@
 import { relative } from "node:path";
-import { ManifestValidator, manifestCoordinate } from "@molcrafts/molhub/core";
-
 import type { ManifestDocument } from "@molcrafts/molhub/core";
+import { ManifestValidator, manifestCoordinate } from "@molcrafts/molhub/core";
 import type { LoadedManifest, RegistrySource } from "./registry-source.js";
 import type { Violation } from "./violation.js";
 

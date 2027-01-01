@@ -1,12 +1,12 @@
 import { describe, expect, it } from "@rstest/core";
 
 import {
-  ManifestValidator,
   artifactsByRole,
+  ManifestValidator,
   serializeManifest,
   toRegistryEntry,
 } from "../src/manifest.js";
-import { REGISTRY, MODEL_PROFILE as profile } from "./fixtures.js";
+import { MODEL_PROFILE as profile, REGISTRY } from "./fixtures.js";
 
 const DOCUMENT = {
   kind: "dataset",

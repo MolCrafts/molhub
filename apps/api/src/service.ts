@@ -8,11 +8,11 @@ import {
 import {
   type Contributor,
   type PublicSubmission,
+  publicSubmission,
   type ReviewerSubmission,
+  reviewerSubmission,
   type Submission,
   type SubmissionStatus,
-  publicSubmission,
-  reviewerSubmission,
 } from "./domain.js";
 import type { RegistryPublisher } from "./publisher.js";
 import type { SubmissionRepository } from "./repository.js";

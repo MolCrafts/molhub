@@ -399,7 +399,8 @@ function parseArguments(argv: readonly string[]): Arguments {
     if (next === "" && token !== "--role") throw new Error(`${token} requires a value.`);
     if (token === "--revision" && action === "update") revision = next;
     else if (token === "--home") home = next;
-    else if (token === "--registry" && !["cite", "sync", "verify"].includes(command)) registry = next;
+    else if (token === "--registry" && !["cite", "sync", "verify"].includes(command))
+      registry = next;
     else if (token === "--role" && command === "add") roles.push(next);
     else if (command === "search") {
       if (key === "kind") {

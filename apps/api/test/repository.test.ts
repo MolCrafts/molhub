@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "@rstest/core";
 import type { Submission } from "../src/domain.js";
 import { D1SubmissionRepository } from "../src/repository.js";
-import { type TestWorker, startWorker } from "./support/worker.js";
+import { startWorker, type TestWorker } from "./support/worker.js";
 
 // The worker's own D1 binding, migrated, reached from the test.
 let worker: TestWorker;

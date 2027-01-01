@@ -1,22 +1,16 @@
-import fs from "node:fs/promises";
-import { readFile, readdir, rm, writeFile } from "node:fs/promises";
+import fs, { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ProjectLock as BrowserLock } from "../src/browser.js";
-import { ProjectCitation, ProjectLock, SyncPlan } from "../src/node.js";
-import { AtomicFile } from "../src/project/file.js";
-import { ProjectStatus } from "../src/project/status.js";
-
 import { afterEach, describe, expect, it, rstest } from "@rstest/core";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import yaml from "js-yaml";
-import { Molhub as Browser } from "../src/browser.js";
-
+import { Molhub as Browser, ProjectLock as BrowserLock } from "../src/browser.js";
 import { serializeManifest, toRegistryEntry } from "../src/manifest.js";
 import {
   AllLocatorsFailed,
   Coordinate,
   Digest,
+  digestBytes,
   FamilyMismatch,
   Fetcher,
   FileStore,
@@ -25,14 +19,18 @@ import {
   InvalidManifest,
   ManifestValidator,
   type MolhubRegistry,
+  ProjectCitation,
   ProjectError,
+  ProjectLock,
   ProjectManifest,
   Registry,
   type Source,
   Sources,
+  SyncPlan,
   UnknownArtifact,
-  digestBytes,
 } from "../src/node.js";
+import { AtomicFile } from "../src/project/file.js";
+import { ProjectStatus } from "../src/project/status.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: each YAML file intentionally has a different data-only shape.
 type VectorCase = Record<string, any>;

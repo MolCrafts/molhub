@@ -1,16 +1,23 @@
 {
-  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+  "root": false,
+  "extends": "//",
   "files": {
-    "ignore": ["dist", "node_modules", ".generated", "app/src/routeTree.gen.ts"]
+    "includes": [
+      "**",
+      "!**/*.md", "!**/dist",
+      "!**/node_modules",
+      "!**/.generated",
+      "!app/src/routeTree.gen.ts"
+    ]
   },
-  "formatter": {
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineWidth": 100
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
   },
   "linter": {
     "rules": {
-      "recommended": true,
       "style": {
         "useNodejsImportProtocol": "error"
       },
@@ -22,5 +29,19 @@
         "useKeyWithClickEvents": "warn"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "app/src/styles/tailwind.css"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noImportantStyles": "off"
+          }
+        }
+      }
+    }
+  ]
 }

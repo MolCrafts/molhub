@@ -12,7 +12,7 @@ import {
 } from "./errors.js";
 import { FileStore } from "./file-store.js";
 import { Locator } from "./locator.js";
-import { type RemoteFile, Sources, requireSize } from "./source.js";
+import { type RemoteFile, requireSize, Sources } from "./source.js";
 
 export interface FetcherOptions {
   readonly offline?: boolean;

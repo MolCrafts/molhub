@@ -1,5 +1,6 @@
 import type { ArtifactKind } from "./coordinate.js";
 import type { Profile } from "./profiles.js";
+
 export type * from "./profiles.js";
 
 export interface ManifestArtifact {

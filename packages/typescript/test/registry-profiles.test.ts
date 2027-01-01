@@ -2,7 +2,7 @@ import { expect, it } from "@rstest/core";
 import { InvalidManifest } from "../src/errors.js";
 import { Registry } from "../src/registry.js";
 import type { ModelProfile, RegistryEntry } from "../src/types.js";
-import { REGISTRY, MODEL_PROFILE as profile } from "./fixtures.js";
+import { MODEL_PROFILE as profile, REGISTRY } from "./fixtures.js";
 
 const fixture = REGISTRY.entries[0];
 if (!fixture) throw new Error("Missing fixture");

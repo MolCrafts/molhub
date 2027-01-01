@@ -1,14 +1,14 @@
 import type { ValidateFunction } from "ajv";
 
 import { VersionComparison } from "./comparison.js";
-import { Coordinate } from "./coordinate.js";
 import type { ArtifactKind } from "./coordinate.js";
+import { Coordinate } from "./coordinate.js";
 import { Digest } from "./digest.js";
 import { InvalidCoordinate, InvalidManifest, SnapshotError, UnknownArtifact } from "./errors.js";
 import { ArtifactFamily } from "./family.js";
 import validateRegistryDocument from "./generated-registry-validator.js";
 import { Locator } from "./locator.js";
-import { ManifestValidator, artifactsByRole, compareCodePoints } from "./manifest.js";
+import { artifactsByRole, compareCodePoints, ManifestValidator } from "./manifest.js";
 import { parameterIssue, profileIssues } from "./profiles.js";
 import type { MolhubRegistry, RegistryArtifact, RegistryEntry } from "./types.js";
 

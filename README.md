@@ -68,7 +68,7 @@ Use `molhub cite --format bibtex` to [cite the locked artifacts offline](docs/gu
 
 molhub is installed from a source checkout. The Python package needs Python
 3.12 or later and [uv](https://docs.astral.sh/uv/); the TypeScript SDK, the
-web application and the API need Node.js 22, or 24 or later, with npm.
+web application and the API need Node.js 26 with npm.
 
 ```bash
 git clone https://github.com/MolCrafts/molhub.git
@@ -99,8 +99,9 @@ uvx pre-commit install
 molci partners
 ```
 
-A commit checks its own files. A push runs the checks of `.github/ci.toml` that
-it affects, and `master` runs all of them. The scheme is described in
+A commit checks its own files. A push runs every check of `.github/ci.toml` that
+it can break, to the end. GitHub repeats all of them on Linux, for a pull
+request into `master` or from a fork. The scheme is described in
 [molcrafts-ci](https://github.com/MolCrafts/molcrafts-ci/blob/dev/docs/ci.md).
 
 ## Services

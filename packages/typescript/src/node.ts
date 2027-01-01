@@ -1,13 +1,12 @@
 import { join } from "node:path";
-import { UnknownArtifact } from "./errors.js";
-import { SnapshotHTTP } from "./snapshot-http.js";
-import { SnapshotStore } from "./snapshot-store.js";
-import { Snapshots } from "./snapshots.js";
-
 import { Catalog } from "./catalog.js";
 import type { VersionComparison } from "./comparison.js";
 import { type ArtifactKind, Coordinate } from "./coordinate.js";
+import { UnknownArtifact } from "./errors.js";
 import { Fetcher, type FetcherOptions } from "./fetcher.js";
+import { SnapshotHTTP } from "./snapshot-http.js";
+import { SnapshotStore } from "./snapshot-store.js";
+import { Snapshots } from "./snapshots.js";
 
 import type { MolhubRegistry, RegistryEntry } from "./types.js";
 
@@ -74,31 +73,31 @@ export class Molhub extends Catalog {
   }
 }
 
-export { Coordinate, type ArtifactKind } from "./coordinate.js";
+export { type MetadataChange, VersionComparison } from "./comparison.js";
+export { type ArtifactKind, Coordinate } from "./coordinate.js";
 export { Digest, digestBytes } from "./digest.js";
 export * from "./errors.js";
+export { ArtifactFamily, type FamilyVersion } from "./family.js";
 export { Fetcher, type FetcherOptions } from "./fetcher.js";
 export { FileStore } from "./file-store.js";
+export { PROJECT_LOCK_SCHEMA } from "./generated-project-lock-schema.js";
 export { ManifestValidator, serializeManifest } from "./manifest.js";
+export { ProjectCitation } from "./project/citation.js";
+export { ProjectFile } from "./project/file.js";
+export { ProjectLocker } from "./project/locker.js";
+export { ProjectManifest } from "./project/manifest.js";
+export { type RoleResult, SyncPlan } from "./project/sync.js";
+export { ProjectError } from "./project/toml.js";
+export { type LockDocument, ProjectLock } from "./project-lock.js";
 export { Registry, type SearchQuery } from "./registry.js";
 export {
   DirectSource,
   FigshareSource,
   HuggingFaceSource,
   MolhubSource,
-  Sources,
-  ZenodoSource,
   type RemoteFile,
   type Source,
+  Sources,
+  ZenodoSource,
 } from "./source.js";
 export type * from "./types.js";
-export { ProjectCitation } from "./project/citation.js";
-export { ProjectFile } from "./project/file.js";
-export { ProjectManifest } from "./project/manifest.js";
-export { ProjectError } from "./project/toml.js";
-export { ArtifactFamily, type FamilyVersion } from "./family.js";
-export { VersionComparison, type MetadataChange } from "./comparison.js";
-export { ProjectLock, type LockDocument } from "./project-lock.js";
-export { PROJECT_LOCK_SCHEMA } from "./generated-project-lock-schema.js";
-export { ProjectLocker } from "./project/locker.js";
-export { SyncPlan, type RoleResult } from "./project/sync.js";

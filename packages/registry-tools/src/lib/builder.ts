@@ -1,13 +1,13 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  compareCodePoints,
   type ManifestDocument,
   ManifestValidator,
   type MolhubRegistry,
   type RegistryEntry,
-  YAML_OUTPUT_SCHEMA,
-  compareCodePoints,
   toRegistryEntry,
+  YAML_OUTPUT_SCHEMA,
 } from "@molcrafts/molhub/core";
 import yaml from "js-yaml";
 

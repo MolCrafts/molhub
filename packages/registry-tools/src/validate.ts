@@ -2,7 +2,7 @@ import { ManifestValidator } from "@molcrafts/molhub/core";
 
 import { RegistrySource } from "./lib/registry-source.js";
 import { ARTIFACTS_DIR, commandPath } from "./lib/repo.js";
-import { RegistryValidator, displayPath } from "./lib/validator.js";
+import { displayPath, RegistryValidator } from "./lib/validator.js";
 import { ViolationReport } from "./lib/violation.js";
 
 const root = commandPath(process.argv[2], ARTIFACTS_DIR);

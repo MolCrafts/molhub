@@ -1,6 +1,6 @@
-import { type ReviewerSubmission, SubmissionClient } from "@/lib/submissions";
 import { afterEach, describe, expect, it, rs } from "@rstest/core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { type ReviewerSubmission, SubmissionClient } from "@/lib/submissions";
 import { ReviewPage, SubmissionReview } from "./review";
 
 const submission: ReviewerSubmission = {

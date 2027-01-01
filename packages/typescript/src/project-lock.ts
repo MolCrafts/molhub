@@ -1,10 +1,10 @@
 import { REGISTRY_SCHEMA } from "./generated-registry-schema.js";
 import {
-  type LockDocument,
-  ParsedLock,
   canonicalJson,
   checkLockValue,
   decodeLock,
+  type LockDocument,
+  ParsedLock,
 } from "./parsed-lock.js";
 import type { ProjectManifest } from "./project/manifest.js";
 import { ProjectError } from "./project/toml.js";
@@ -12,6 +12,7 @@ import { Registry } from "./registry.js";
 import type { RegistryEntry } from "./types.js";
 
 export type { LockDocument } from "./parsed-lock.js";
+
 type Evidence = LockDocument["artifacts"][number]["manifest"];
 
 /** Generation and update policy are available from core and Node only. */

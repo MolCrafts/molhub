@@ -1,5 +1,5 @@
 import { compareCodePoints } from "../manifest.js";
-import { type LockDocument, canonicalJson } from "../parsed-lock.js";
+import { canonicalJson, type LockDocument } from "../parsed-lock.js";
 import type { ProjectLock } from "../project-lock.js";
 import { ProjectError } from "./toml.js";
 

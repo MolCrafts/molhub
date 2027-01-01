@@ -13,7 +13,7 @@
  * request behind whichever file sorted first.
  */
 
-import { type Dirent, readFileSync, readdirSync } from "node:fs";
+import { type Dirent, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ManifestValidator } from "@molcrafts/molhub/core";
 import { byCodePoint } from "./order.js";
