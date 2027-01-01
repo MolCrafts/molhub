@@ -200,9 +200,11 @@ python -m molhub.scripts.build_class1_splits
 ```
 
 It folds together the index file of all three THEMol subsets it covers
-(`hessian`, `mbis`, `torsion-scan`), which on a machine that has not cached them
-is a multi-gigabyte download — so it states the cost and stops until it is
-re-run with `--fetch`, which is you authorising that download. `--seed` fixes
+(`hessian`, `mbis`, `torsion-scan`). It checks each cached index against
+the published size and any published digest. If an index is missing or
+corrupt, the generator reports the download size and stops before fetching
+or writing tables. Run `python -m molhub.scripts.build_class1_splits --fetch`
+to authorize those downloads, which can total several gigabytes. `--seed` fixes
 the shuffle (default `20260814`) and `--molhub-home` selects the home it writes
 under, defaulting to `$MOLHUB_HOME`. The assignment is molecule-level: every
 conformer, scan and subset row of one molecule lands in one split.
@@ -293,8 +295,208 @@ else:
 
 ::: molhub.manifest.Manifest
 
+`Manifest.profile` is a frozen `DatasetProfile`, `ModelProfile` or `PluginProfile`,
+or `None` when omitted. Use `profile.to_mapping()` for JSON-compatible values.
+Manifests and model profiles support pickle round trips for spawned dataset workers.
+The restored artifact and parameter mappings remain read-only.
+This local example runs from the repository root.
+
+<!-- test: exec -->
+```python
+from molhub import ModelProfile, Molhub
+
+hub = Molhub("packages/registry-tools/test/fixtures/profiles")
+model = hub.resolve("model:lab/demo@v1")
+assert isinstance(model.profile, ModelProfile)
+assert model.profile.hyperparameters["bias"] is False
+assert model.artifact(model.profile.checkpoint_roles[0]).filename == "demo.bin"
+```
+
+See [kind profiles](manifest-schema.md#kind-profiles) for scalar limits and evidence fields.
+
+`Registry.snapshot()` exports the shared aggregate as an object whose only key is
+`entries`. The entries are ordered by coordinate. Pass the exported JSON directly
+to the TypeScript registry. Use `molhub.snapshot()` for the built-in catalog.
+
+<!-- test: exec -->
+```python
+import json
+from molhub import Registry
+
+catalog = Registry.load("packages/registry-tools/test/fixtures/profiles")
+snapshot_json = json.dumps(catalog.snapshot(), allow_nan=False)
+assert [e["profile"]["kind"] for e in json.loads(snapshot_json)["entries"]] == [
+    "dataset", "model", "plugin"
+]
+```
+
 ## Sources
 
 ::: molhub.sources.Source
 
 ::: molhub.sources.Fetcher
+
+## Registry snapshots
+
+<!-- test: exec -->
+```python
+from molhub import Molhub
+
+hub = Molhub(offline=True)
+print(hub.snapshots.status())
+```
+
+`Molhub(registry=None, *, origin=None, offline=False)` selects the
+[shared registry](../guides/finding-and-fetching.md#registry-snapshots).
+With a configured origin, use `hub.snapshots.status(check=True)` or
+`hub.snapshots.update()` on an online client. Pass a full commit to
+`update(revision)` to pin it or `rollback(revision)` to restore a local copy.
+An SDK origin overrides the environment. Catch `molhub.SnapshotError` and
+inspect `.code` for lifecycle and offline failures. `Registry.from_document`
+accepts the entries-only aggregate returned by `molhub.snapshot()` or
+`Registry.snapshot()`. Pass the same document to Node or browser clients.
+When a profile fails validation, `Registry.from_document` and `Molhub.resolve`
+raise `SnapshotError` with `code == "invalid_profile"`. This applies to both
+in-memory documents and local JSON files passed to `Molhub`.
+Known platforms require pinned locators, including a versioned Figshare
+article, a Hugging Face commit and a GitHub commit or versioned release asset.
+
+Constructing a Python `Artifact` or changing it with `dataclasses.replace`
+checks every locator in priority order. Supply a nonempty tuple of locators
+and a published digest or positive byte size. An invalid size fails even
+when a digest is present. These checks raise `molhub.manifest.InvalidManifest`.
+
+<!-- test: exec -->
+```python
+from molhub import Artifact
+from molhub.sources import Locator
+
+source = Locator.parse("figshare://123/v2/demo.bin")
+artifact = Artifact("main", "demo.bin", (source,), size=4096)
+assert artifact.locators == (source,)
+```
+
+
+## Project intent
+
+<!-- test: exec -->
+```python
+from molhub import ProjectManifest, Registry
+
+catalog = Registry.builtin()
+draft = ProjectManifest().add("qm9@v2", ["main"])
+intent = draft.resolve(lambda pin: catalog.get(pin).artifacts.keys())
+assert intent.entries == [{"coordinate": "dataset:molcrafts/qm9@v2", "roles": ["main"]}]
+print(intent.to_toml())
+```
+
+`ProjectFile(directory)` accepts a `Path` and defaults to the working directory.
+Use `init()` once, then `original = file.read()` and `ProjectManifest.parse(original)`.
+`add` and `remove` return new drafts. Resolve against role names before calling
+`file.write(intent, original)`. A lookup returning `None` signals an unknown
+artifact. For stable `ProjectError.code` values, translate `UnknownArtifact` to
+`None` in the lookup. See [project intent](../guides/finding-and-fetching.md#project-intent).
+
+A role lookup must return a nonempty iterable of distinct, nonempty Unicode
+strings, such as `dict_keys`. A bare string or malformed collection raises
+`invalid_project`. Only `None` means `unknown_artifact`.
+
+## Family navigation and version comparisons
+
+Use the registry on a `Molhub` instance for metadata-only operations.
+
+<!-- test: exec -->
+```python
+import molhub
+
+registry = molhub.Molhub().registry
+family_id = "dataset:molcrafts/polymer-tg"
+assert family_id in [group.family for group in registry.families()]
+assert "v1" in registry.versions(family_id)
+group = registry.family(family_id, head="v1")
+assert group.head_coordinate == family_id + "@v1"
+hits = molhub.search(query="polymer", namespace="molcrafts", versions="head", registry=registry)
+assert any(hit.coordinate.canonical == "dataset:molcrafts/polymer-tg@v7" for hit in hits)
+diff = registry.compare("polymer-tg@v1", "polymer-tg@v7")
+assert any(change.path == ["doi"] for change in diff.changes)
+```
+
+`molhub.search`, `Registry.search` and `Molhub.search` accept the [catalog filters](../guides/finding-and-fetching.md#filtering-pinned-versions)
+as keyword arguments without leading dashes, plus `query` for text.
+The package verb accepts an optional `registry` and defaults to `versions="all"`.
+`Registry.compare` includes detached profile changes after artifact metadata.
+
+`family` returns an `ArtifactFamily` or `None`, and `versions` returns a tuple
+of labels, empty for an absent family. A head override changes navigation only.
+An unknown override or pin raises `UnknownArtifact`. Malformed IDs or pins raise
+`InvalidCoordinate`. Comparing different families raises `FamilyMismatch`.
+See [ordering and change records](../guides/finding-and-fetching.md#browse-a-family-before-fetching).
+
+## Project locks
+
+<!-- test: exec -->
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from molhub import (
+    Molhub,
+    ProjectCitation,
+    ProjectLock,
+    ProjectLocker,
+    ProjectManifest,
+    SyncPlan,
+)
+from molhub.sources import BlobStore
+
+with TemporaryDirectory() as folder:
+    locker = ProjectLocker(Path(folder))
+    locker.intent.init()
+    snapshots = Molhub(offline=True).snapshots
+    draft = ProjectManifest().add("qm9@v2", ["main"])
+    intent = draft.resolve(lambda pin: snapshots.registry.get(pin).artifacts.keys())
+    locker.intent.write(intent, locker.intent.read())
+    lock = locker.lock(snapshots)
+    assert ProjectLock.parse(lock.to_json()).document == lock.document
+    print(ProjectCitation(locker.read()).render("bibtex"), end="")
+    print(locker.status(snapshots, BlobStore()))
+    plan = SyncPlan(lock, BlobStore(folder))
+    print(plan.plan())
+    assert plan.verify()[0]["state"] == "missing"
+    print(plan.sync(offline=True, into=Path(folder) / "inputs", progress=print))
+```
+
+`ProjectLock.parse` accepts UTF-8 bytes or text. Its `document` is a detached
+view. For in-memory resolution use `ProjectLock.resolve(draft, registry.evidence, revision)`
+with a selected registry and its commit or `None`. `locker.read()` returns
+`None` if absent. Pass `refresh=True` to `locker.lock` to accept a revision
+change. See [update and status rules](../guides/finding-and-fetching.md#lock-a-project-and-inspect-differences).
+
+`snapshots.selected` captures one registry and its revision together, even if
+another operation switches generations. `snapshots.local` returns `None` for
+an unloaded remote source. `Registry.evidence(pin)` and `Registry.snapshot()`
+return detached dictionaries. A lock lookup must return a complete aggregate
+entry or `None` for an absent pin. A malformed result raises `ProjectError`
+with code `invalid_lock`. Exceptions raised by the lookup propagate.
+
+The locker validates the old lock before selecting a source. Selection preserves
+`registry_source_missing`, `invalid_registry` and `invalid_profile`. Lock
+admission distinguishes malformed evidence (`invalid_lock`) from prohibited
+paths, credentials and hooks (`unsafe_lock`). Both parsing and resolution reject
+`db_secret` and `pre_train_script` while preserving `additional_special_token`
+and boolean `on_the_fly` settings. Embedded local paths, `local:///` locators,
+script-path fields and credentials supplied as command arguments or shell
+defaults also raise `unsafe_lock`. This includes serialized argument lists
+and shell fallbacks with or without a colon. A label such as
+`Training file: train.xyz` is preserved. A `file:` URI is rejected.
+Checks also apply inside Markdown code spans and quoted text, including
+bearer credentials. Safe descriptions retain their original delimiters.
+Admission precedes drift and
+refresh checks. Rejection leaves the previous lock and its mtime intact.
+
+Use `plan.sync()` to fill the shared cache online. Pass a `Fetcher` using
+the same store via `fetcher=` for custom drivers. The progress callback
+runs on worker threads. See [results and limits](../guides/finding-and-fetching.md#reproduce-selected-files-offline).
+
+`ProjectCitation(locker.read())` snapshots the admitted lock alone. Call
+`.render()` for plain text or pass `"plain"`, `"bibtex"` or `"csl-json"`.
+The returned string includes a final LF. See [offline citation rules and errors](../guides/finding-and-fetching.md#cite-locked-artifacts-offline).

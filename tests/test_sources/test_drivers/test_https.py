@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from http.client import HTTPResponse
+from http.client import BadStatusLine, HTTPResponse
 from threading import Barrier
 from unittest.mock import Mock
 
@@ -38,6 +38,25 @@ class TestHttpsFetch:
     @pytest.fixture
     def remote(self):
         return RemoteFile(url="https://example.invalid/f.bin", filename="f.bin")
+
+    def test_unicode_request_target(self, tmp_path, monkeypatch):
+        remote = RemoteFile(
+            "https://example.invalid/数据%20(1).xyz?name=水&n=1+2%2B3#part", "数据.xyz"
+        )
+        request = Mock(return_value=FakeResponse(200, b"verified"))
+        monkeypatch.setattr(urllib.request, "urlopen", request)
+        assert HttpsSource().fetch(remote, tmp_path / "out").read_bytes() == b"verified"
+        assert (
+            request.call_args.args[0].selector
+            == "/%E6%95%B0%E6%8D%AE%20(1).xyz?name=%E6%B0%B4&n=1+2%2B3"
+        )
+
+    @pytest.mark.parametrize("error", [BadStatusLine("broken"), ValueError("bad URL")])
+    def test_recoverable_transport_failure(self, tmp_path, monkeypatch, remote, error):
+        monkeypatch.setattr(urllib.request, "urlopen", Mock(side_effect=error))
+        with pytest.raises(SourceError, match="HTTP transfer failed"):
+            HttpsSource().fetch(remote, tmp_path / "out")
+        assert not list(tmp_path.iterdir())
 
     def test_writes_the_body(self, tmp_path, monkeypatch, remote):
         monkeypatch.setattr(

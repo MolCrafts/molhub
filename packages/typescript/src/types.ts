@@ -1,4 +1,7 @@
 import type { ArtifactKind } from "./coordinate.js";
+import type { Profile } from "./profiles.js";
+
+export type * from "./profiles.js";
 
 export interface ManifestArtifact {
   readonly role: string;
@@ -12,6 +15,7 @@ export interface ManifestArtifact {
 
 export interface ManifestDocument {
   readonly kind: ArtifactKind;
+  readonly profile?: Profile;
   readonly namespace: string;
   readonly name: string;
   readonly version: string;
@@ -39,6 +43,7 @@ export interface RegistryArtifact {
 export interface RegistryEntry {
   readonly coordinate: string;
   readonly kind: ArtifactKind;
+  readonly profile?: Profile;
   readonly namespace: string;
   readonly name: string;
   readonly version: string;

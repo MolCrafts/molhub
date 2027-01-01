@@ -7,6 +7,7 @@ shows a Python traceback instead of an exit code.
 from __future__ import annotations
 
 import re
+from unittest.mock import Mock
 
 import pytest
 from typer.testing import CliRunner
@@ -36,7 +37,6 @@ THREEBPA_DOWNLOAD_HUMANIZED = "1.2 MiB"
 #: Written here rather than imported from ``tests/test_loader``: what a CLI test
 #: needs from it is the declared *sizes*, and those are this file's fixture.
 THREEBPA_MANIFEST = (
-    "schema_version: 1\n"
     "kind: dataset\n"
     "namespace: molcrafts\n"
     "name: 3bpa\n"
@@ -120,6 +120,15 @@ def _reports(output: str, *, name: str, count: int) -> bool:
 
 
 class TestSearch:
+    @pytest.mark.parametrize(
+        "option", ["--license", "--target", "--namespace", "--source", "--format"]
+    )
+    def test_next_option_is_not_a_filter_value(self, option):
+        result = runner.invoke(app, ["search", "--json", option, "--offline"])
+        assert result.exit_code == 2
+        assert "requires a value" in result.stderr
+        assert not result.stdout
+
     def test_lists_matching_artifacts(self, idx):
         result = runner.invoke(app, ["search", "qm9", *idx])
         assert result.exit_code == 0
@@ -910,3 +919,121 @@ class TestInfoOnAWholeViewDataset:
         the beginning; describing a dataset that now downloads is not the place
         to start printing stack frames at users."""
         assert "Traceback" not in runner.invoke(app, ["info", "qm9@v2", *idx]).output
+
+
+class TestProfileInfo:
+    @pytest.fixture
+    def boundaries(self, monkeypatch):
+        from unittest.mock import Mock
+
+        hub = Mock()
+        requested = Mock()
+        resolve = hub.registry.get
+        hub.offline = False
+        monkeypatch.setattr("molhub.cli._hub", Mock(return_value=hub))
+        monkeypatch.setattr("molhub.cli.DatasetName", Mock(return_value=requested))
+        monkeypatch.setattr(
+            "molhub.cli.DatasetBuilder", Mock(side_effect=AssertionError("builder"))
+        )
+        return hub, requested, resolve
+
+    @pytest.mark.parametrize("kind", ["model", "plugin"])
+    def test_no_automatic_revision(self, kind, boundaries):
+        _, requested, resolve = boundaries
+        requested.revision = None
+        requested.unversioned = f"{kind}:lab/test"
+        result = runner.invoke(app, ["info", requested.unversioned])
+        assert result.exit_code == 1
+        assert "explicit @version" in result.output
+        requested.resolve.assert_not_called()
+        resolve.assert_not_called()
+
+    @pytest.mark.parametrize("kind", ["dataset", "model", "plugin"])
+    def test_metadata_only(self, kind, boundaries):
+        import json
+        from types import SimpleNamespace
+
+        hub, requested, resolve = boundaries
+        requested.unversioned = f"{kind}:molcrafts/qm9"
+        requested.revision = None if kind == "dataset" else "v2"
+        pin = f"{requested.unversioned}@v2"
+        requested.resolve.return_value = SimpleNamespace(kind=kind, canonical=pin)
+        manifest = resolve.return_value
+        manifest.title = "Test"
+        manifest.targets.graph_level = manifest.targets.atom_level = ()
+        manifest.description = manifest.license = manifest.doi = None
+        profile = {
+            "kind": kind,
+            **({"hyperparameters": {"bias": False}} if kind == "model" else {}),
+        }
+        manifest.profile.to_mapping.return_value = profile
+        manifest.artifacts = {
+            "main": SimpleNamespace(filename="qm9.tar.bz2", size=4, digest=None, locators=[])
+        }
+        args = ["info", "qm9" if kind == "dataset" else pin]
+        result = runner.invoke(app, args)
+        assert result.exit_code == 0, result.output
+        requested.resolve.assert_called_once_with(hub.registry)
+        resolve.assert_called_once_with(pin)
+        assert json.loads(result.stdout.split("profile    ")[1]) == profile
+        assert "qm9.tar.bz2" not in result.stdout
+        assert "qm9.tar.bz2" in runner.invoke(app, [*args, "--files"]).stdout
+        hub.fetch.assert_not_called()
+
+
+@pytest.mark.parametrize("verb", ["add", "remove"])
+def test_project_edit_errors(verb, monkeypatch):
+    class Missing:
+        def read(self):
+            from molhub.project import ProjectError
+
+            raise ProjectError("project_missing")
+
+    monkeypatch.setattr("molhub.cli.ProjectFile", Missing)
+    result = runner.invoke(app, [verb, "qm9@v2"])
+    assert result.exit_code == 1
+    assert result.stderr.strip() == "project_missing"
+
+
+class TestRegistryCommands:
+    def test_remote_status_and_offline_lookup(self):
+        url = "https://fixture.test/registry"
+        result = runner.invoke(app, ["registry", "status", "--registry", url])
+        assert result.exit_code == 0
+        assert '"entry_count": null' in result.stdout
+        for args in (["--offline", "search"], ["search", "--offline"]):
+            result = runner.invoke(app, [*args, "--registry", url])
+            assert result.exit_code == 1 and "offline_registry" in result.output
+
+    def test_invalid_pin(self):
+        result = runner.invoke(app, ["registry", "update", "--revision", "../bad"])
+        assert result.exit_code == 1 and "invalid_revision" in result.output
+
+    @pytest.mark.parametrize("flags", [[], ["--files"], ["--offline"], ["--files", "--offline"]])
+    def test_info_errors(self, idx, flags):
+        for name in ("missing", "missing@v1"):
+            result = runner.invoke(app, ["info", name, *flags, *idx])
+            assert result.exit_code == 1
+            assert "unknown_artifact" in result.output
+            assert "source=explicit" in result.output and "revision=" in result.output
+        result = runner.invoke(app, ["info", "bad@@v1", *flags, *idx])
+        assert result.exit_code == 1 and "invalid_coordinate" in result.output
+
+
+class TestFamilyCommands:
+    def test_navigation_text(self, monkeypatch):
+        hub = Mock()
+        hub.registry.family.return_value = Mock(
+            head="v2",
+            basis="numeric",
+            versions=[Mock(label="v2", coordinate="dataset:molcrafts/qm9@v2", superseded=False)],
+        )
+        monkeypatch.setattr("molhub.cli._hub", lambda ctx, registry, *, offline: hub)
+        result = runner.invoke(app, ["versions", "dataset:molcrafts/qm9"])
+        hub.registry.family.assert_called_once_with("dataset:molcrafts/qm9")
+        assert result.exit_code == 0
+        assert "dataset:molcrafts/qm9@v2  head (numeric)" in result.stdout
+
+    @pytest.mark.parametrize("args", [["compare", "a@2"], ["versions", "a", "b"]])
+    def test_rejects_bad_arity(self, args):
+        assert runner.invoke(app, args).exit_code == 2

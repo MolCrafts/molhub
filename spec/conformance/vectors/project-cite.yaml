@@ -1,0 +1,148 @@
+# Hand-authored expected UTF-8 text. Each input is the complete lock file.
+cases:
+  - name: shared DOI and escaping
+    input: |
+      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"artifacts":[{"coordinate":"dataset:lab/a@1_a","selected_roles":["b","z"],"manifest":{"coordinate":"dataset:lab/a@1_a","kind":"dataset","namespace":"lab","name":"a","version":"1_a","title":"α \"水\"\r\n#$%&_{}x\\~^","description":"","license":"MIT","doi":"10.1234/ABC_d","targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"a","filename":"a.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/a.txt","https://example.org/b"]},{"role":"b","filename":"b.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/b.txt","https://example.org/b"]},{"role":"z","filename":"z.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/z.txt","https://example.org/b"]}]}},{"coordinate":"dataset:lab/a@2","selected_roles":["b","z"],"manifest":{"coordinate":"dataset:lab/a@2","kind":"dataset","namespace":"lab","name":"a","version":"2","title":"Second","description":"","license":"MIT","doi":"10.1234/abc_D","targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"a","filename":"a.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/a.txt","https://example.org/b"]},{"role":"b","filename":"b.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/b.txt","https://example.org/b"]},{"role":"z","filename":"z.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/z.txt","https://example.org/b"]}]}}]}
+    expect:
+      plain: |
+        Title: α "水" #$%&_{}x\~^
+        Version: 1_a
+        DOI: 10.1234/ABC_d
+        Note: α "水" #$%&_{}x\~^ (dataset:lab/a@1_a, version 1_a) | Second (dataset:lab/a@2, version 2) | Source revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      bibtex: |
+        @misc{molhub1,
+          title = {α "水" \#\$\%\&\_\textbraceleft{}\textbraceright{}x\textbackslash{}\textasciitilde{}\textasciicircum{}},
+          version = {1\_a},
+          doi = {10.1234/ABC\_d},
+          note = {α "水" \#\$\%\&\_\textbraceleft{}\textbraceright{}x\textbackslash{}\textasciitilde{}\textasciicircum{} (dataset:lab/a@1\_a, version 1\_a) | Second (dataset:lab/a@2, version 2) | Source revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+        }
+      csl-json: |
+        [{"DOI":"10.1234/ABC_d","id":"molhub1","note":"α \"水\" #$%&_{}x\\~^ (dataset:lab/a@1_a, version 1_a) | Second (dataset:lab/a@2, version 2) | Source revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","title":"α \"水\" #$%&_{}x\\~^","type":"dataset","version":"1_a"}]
+  - name: separate absent DOIs
+    input: |
+      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"artifacts":[{"coordinate":"model:lab/a@1","selected_roles":["b","z"],"manifest":{"coordinate":"model:lab/a@1","kind":"model","namespace":"lab","name":"a","version":"1","title":"M🧪","description":"","license":"MIT","doi":null,"targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"a","filename":"a.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/a.txt","https://example.org/b"]},{"role":"b","filename":"b.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/b.txt","https://example.org/b"]},{"role":"z","filename":"z.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/z.txt","https://example.org/b"]}]}},{"coordinate":"plugin:lab/a@2","selected_roles":["b","z"],"manifest":{"coordinate":"plugin:lab/a@2","kind":"plugin","namespace":"lab","name":"a","version":"2","title":"Tool}","description":"","license":"MIT","doi":null,"targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"a","filename":"a.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/a.txt","https://example.org/b"]},{"role":"b","filename":"b.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/b.txt","https://example.org/b"]},{"role":"z","filename":"z.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/z.txt","https://example.org/b"]}]}}]}
+    expect:
+      plain: |
+        Title: M🧪
+        Version: 1
+        URL: zenodo://3/b.txt
+        Note: M🧪 (model:lab/a@1, version 1) | Source revision: unavailable | Access via declared upstream locator
+
+        Title: Tool}
+        Version: 2
+        URL: zenodo://3/b.txt
+        Note: Tool} (plugin:lab/a@2, version 2) | Source revision: unavailable | Access via declared upstream locator
+      bibtex: |
+        @misc{molhub1,
+          title = {M🧪},
+          version = {1},
+          url = {zenodo://3/b.txt},
+          note = {M🧪 (model:lab/a@1, version 1) | Source revision: unavailable | Access via declared upstream locator}
+        }
+
+        @misc{molhub2,
+          title = {Tool\textbraceright{}},
+          version = {2},
+          url = {zenodo://3/b.txt},
+          note = {Tool\textbraceright{} (plugin:lab/a@2, version 2) | Source revision: unavailable | Access via declared upstream locator}
+        }
+      csl-json: |
+        [{"URL":"zenodo://3/b.txt","id":"molhub1","note":"M🧪 (model:lab/a@1, version 1) | Source revision: unavailable | Access via declared upstream locator","title":"M🧪","type":"software","version":"1"},{"URL":"zenodo://3/b.txt","id":"molhub2","note":"Tool} (plugin:lab/a@2, version 2) | Source revision: unavailable | Access via declared upstream locator","title":"Tool}","type":"software","version":"2"}]
+  - name: empty
+    input: &empty |
+      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"artifacts":[]}
+    expect:
+      plain: "\n"
+      bibtex: "\n"
+      csl-json: "[]\n"
+  - name: malformed
+    input: "{"
+    expect: {error: invalid_lock}
+  - name: unsafe
+    input: |
+      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"artifacts":[{"coordinate":"dataset:lab/a@3","selected_roles":["b","z"],"manifest":{"coordinate":"dataset:lab/a@3","kind":"dataset","namespace":"lab","name":"a","version":"3","title":"/tmp/key","description":"","license":"MIT","doi":null,"targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"a","filename":"a.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/a.txt","https://example.org/b"]},{"role":"b","filename":"b.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/b.txt","https://example.org/b"]},{"role":"z","filename":"z.txt","format":"txt","media_type":"text/plain","size":1,"locators":["zenodo://3/z.txt","https://example.org/b"]}]}}]}
+    expect: {error: unsafe_lock}
+  - name: absent
+    input: null
+    expect: {error: missing_lock}
+  - name: unsupported
+    input: *empty
+    format: html
+    expect: {error: invalid_format}
+  - name: scientific multiline title
+    input: |
+      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"artifacts":[{"coordinate":"dataset:lab/qm@1","selected_roles":["data"],"manifest":{"coordinate":"dataset:lab/qm@1","kind":"dataset","namespace":"lab","name":"qm","version":"1","title":"CCSD(T)/CBS benchmark\u0085XYZ (Å)/kcal","description":"","license":"MIT","doi":"10.1234/qm","targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"data","filename":"qm.xyz","format":"xyz","media_type":null,"size":1,"locators":["zenodo://3/qm.xyz"]}]}}]}
+    expect:
+      plain: |
+        Title: CCSD(T)/CBS benchmark XYZ (Å)/kcal
+        Version: 1
+        DOI: 10.1234/qm
+        Note: CCSD(T)/CBS benchmark XYZ (Å)/kcal (dataset:lab/qm@1, version 1) | Source revision: unavailable
+      bibtex: |
+        @misc{molhub1,
+          title = {CCSD(T)/CBS benchmark XYZ (Å)/kcal},
+          version = {1},
+          doi = {10.1234/qm},
+          note = {CCSD(T)/CBS benchmark XYZ (Å)/kcal (dataset:lab/qm@1, version 1) | Source revision: unavailable}
+        }
+      csl-json: |
+        [{"DOI":"10.1234/qm","id":"molhub1","note":"CCSD(T)/CBS benchmark XYZ (Å)/kcal (dataset:lab/qm@1, version 1) | Source revision: unavailable","title":"CCSD(T)/CBS benchmark XYZ (Å)/kcal","type":"dataset","version":"1"}]
+  - name: next line credential
+    input: |
+      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"artifacts":[{"coordinate":"dataset:lab/qm@1","selected_roles":["data"],"manifest":{"coordinate":"dataset:lab/qm@1","kind":"dataset","namespace":"lab","name":"qm","version":"1","title":"Training --token\u0085demo","description":"","license":"MIT","doi":"10.1234/qm","targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"data","filename":"qm.xyz","format":"xyz","media_type":null,"size":1,"locators":["zenodo://3/qm.xyz"]}]}}]}
+    forbidden: demo
+    expect: {error: unsafe_lock}
+  - name: polarized basis
+    input: |
+      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"artifacts":[{"coordinate":"dataset:lab/qm@1","selected_roles":["data"],"manifest":{"coordinate":"dataset:lab/qm@1","kind":"dataset","namespace":"lab","name":"qm","version":"1","title":"CCSD(T)/6-31G(d) benchmark","description":"","license":"MIT","doi":"10.1234/qm","targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"data","filename":"qm.xyz","format":"xyz","media_type":null,"size":1,"locators":["zenodo://3/qm.xyz"]}]}}]}
+    expect:
+      plain: |
+        Title: CCSD(T)/6-31G(d) benchmark
+        Version: 1
+        DOI: 10.1234/qm
+        Note: CCSD(T)/6-31G(d) benchmark (dataset:lab/qm@1, version 1) | Source revision: unavailable
+      bibtex: |
+        @misc{molhub1,
+          title = {CCSD(T)/6-31G(d) benchmark},
+          version = {1},
+          doi = {10.1234/qm},
+          note = {CCSD(T)/6-31G(d) benchmark (dataset:lab/qm@1, version 1) | Source revision: unavailable}
+        }
+      csl-json: |
+        [{"DOI":"10.1234/qm","id":"molhub1","note":"CCSD(T)/6-31G(d) benchmark (dataset:lab/qm@1, version 1) | Source revision: unavailable","title":"CCSD(T)/6-31G(d) benchmark","type":"dataset","version":"1"}]
+  - name: augmented basis
+    input: |
+      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"artifacts":[{"coordinate":"dataset:lab/qm@1","selected_roles":["data"],"manifest":{"coordinate":"dataset:lab/qm@1","kind":"dataset","namespace":"lab","name":"qm","version":"1","title":"CCSD(T)/aug-cc-pV(T+d)Z benchmark","description":"","license":"MIT","doi":"10.1234/qm","targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"data","filename":"qm.xyz","format":"xyz","media_type":null,"size":1,"locators":["zenodo://3/qm.xyz"]}]}}]}
+    expect:
+      plain: |
+        Title: CCSD(T)/aug-cc-pV(T+d)Z benchmark
+        Version: 1
+        DOI: 10.1234/qm
+        Note: CCSD(T)/aug-cc-pV(T+d)Z benchmark (dataset:lab/qm@1, version 1) | Source revision: unavailable
+      bibtex: |
+        @misc{molhub1,
+          title = {CCSD(T)/aug-cc-pV(T+d)Z benchmark},
+          version = {1},
+          doi = {10.1234/qm},
+          note = {CCSD(T)/aug-cc-pV(T+d)Z benchmark (dataset:lab/qm@1, version 1) | Source revision: unavailable}
+        }
+      csl-json: |
+        [{"DOI":"10.1234/qm","id":"molhub1","note":"CCSD(T)/aug-cc-pV(T+d)Z benchmark (dataset:lab/qm@1, version 1) | Source revision: unavailable","title":"CCSD(T)/aug-cc-pV(T+d)Z benchmark","type":"dataset","version":"1"}]
+  - name: sentence final basis
+    input: |
+      {"schema_version":1,"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"artifacts":[{"coordinate":"dataset:lab/qm@1","selected_roles":["data"],"manifest":{"coordinate":"dataset:lab/qm@1","kind":"dataset","namespace":"lab","name":"qm","version":"1","title":"CCSD(T)/CBS.","description":"","license":"MIT","doi":"10.1234/qm","targets":{"graph_level":[],"atom_level":[]},"artifacts":[{"role":"data","filename":"qm.xyz","format":"xyz","media_type":null,"size":1,"locators":["zenodo://3/qm.xyz"]}]}}]}
+    expect:
+      plain: |
+        Title: CCSD(T)/CBS.
+        Version: 1
+        DOI: 10.1234/qm
+        Note: CCSD(T)/CBS. (dataset:lab/qm@1, version 1) | Source revision: unavailable
+      bibtex: |
+        @misc{molhub1,
+          title = {CCSD(T)/CBS.},
+          version = {1},
+          doi = {10.1234/qm},
+          note = {CCSD(T)/CBS. (dataset:lab/qm@1, version 1) | Source revision: unavailable}
+        }
+      csl-json: |
+        [{"DOI":"10.1234/qm","id":"molhub1","note":"CCSD(T)/CBS. (dataset:lab/qm@1, version 1) | Source revision: unavailable","title":"CCSD(T)/CBS.","type":"dataset","version":"1"}]

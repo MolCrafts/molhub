@@ -12,7 +12,10 @@ additionalProperties: false
 
 required: [kind, namespace, name, version, title, artifacts]
 
+allOf: [{ $ref: "#/$defs/profileOwner" }]
+
 properties:
+  profile: { type: object }
   kind:
     enum: [dataset, model, plugin]
 
@@ -139,6 +142,7 @@ $defs:
           that exact failure verify as correct.
         type: integer
         exclusiveMinimum: 0
+        maximum: 9007199254740991  # Largest safe integer shared with JavaScript.
 
       locators:
         description: >-
@@ -150,3 +154,106 @@ $defs:
         items:
           type: string
           pattern: "^[a-z][a-z0-9+.-]*://.+$"
+
+  # BEGIN shared profiles
+  # Evaluate only the selected profile so errors name fields of the right kind.
+  profileOwner:
+    type: object
+    oneOf:
+      - if: { properties: { kind: { const: dataset } } }
+        then: { properties: { profile: { $ref: "#/$defs/datasetProfile" } } }
+        else: false
+      - if: { properties: { kind: { const: model } } }
+        then: { properties: { profile: { $ref: "#/$defs/modelProfile" } } }
+        else: false
+      - if: { properties: { kind: { const: plugin } } }
+        then: { properties: { profile: { $ref: "#/$defs/pluginProfile" } } }
+        else: false
+
+  text: { type: string, minLength: 1 }
+  vocabulary: { type: array, items: { $ref: "#/$defs/text" } }
+  count: { type: integer, minimum: 0, maximum: 9007199254740991 }
+  datasetPin:
+    type: string
+    pattern: "^dataset:[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*@[A-Za-z0-9][A-Za-z0-9._-]*$"
+
+  datasetProfile:
+    type: object
+    additionalProperties: false
+    required: [kind, domains, tasks, splits, roles, authors]
+    properties:
+      kind: { const: dataset }
+      domains: { $ref: "#/$defs/vocabulary" }
+      tasks: { $ref: "#/$defs/vocabulary" }
+      sample_count: { $ref: "#/$defs/count" }
+      structure_count: { $ref: "#/$defs/count" }
+      elements: { $ref: "#/$defs/vocabulary" }
+      splits: { $ref: "#/$defs/vocabulary" }
+      roles: { $ref: "#/$defs/vocabulary" }
+      authors: { $ref: "#/$defs/vocabulary" }
+
+  declarations:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [name, type]
+      properties:
+        name: { $ref: "#/$defs/text" }
+        type: { $ref: "#/$defs/text" }
+        units: { $ref: "#/$defs/text" }
+
+  modelProfile:
+    type: object
+    additionalProperties: false
+    required: [kind, framework, format, task, elements, inputs, outputs, hyperparameters, training_datasets, checkpoint_roles, evaluations]
+    properties:
+      kind: { const: model }
+      framework: { $ref: "#/$defs/text" }
+      format: { $ref: "#/$defs/text" }
+      task: { $ref: "#/$defs/text" }
+      elements: { $ref: "#/$defs/vocabulary" }
+      inputs: { $ref: "#/$defs/declarations" }
+      outputs: { $ref: "#/$defs/declarations" }
+      hyperparameters:
+        type: object
+        propertyNames: { $ref: "#/$defs/text" }
+        additionalProperties:
+          type: [string, boolean, number]
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      training_datasets: { type: array, items: { $ref: "#/$defs/datasetPin" } }
+      checkpoint_roles:
+        description: Every role must exist in this entry's artifacts.
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: { type: string, minLength: 1 }
+      evaluations:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [metric, value, reference]
+          properties:
+            metric: { $ref: "#/$defs/text" }
+            value: { type: number }
+            reference: { $ref: "#/$defs/text" }
+            unit: { $ref: "#/$defs/text" }
+            split: { $ref: "#/$defs/text" }
+            dataset: { $ref: "#/$defs/datasetPin" }
+
+  pluginProfile:
+    type: object
+    additionalProperties: false
+    required: [kind, host, host_version, entry_points, capabilities, package, permissions]
+    properties:
+      kind: { const: plugin }
+      host: { $ref: "#/$defs/text" }
+      host_version: { $ref: "#/$defs/text" }
+      entry_points: { type: array, minItems: 1, items: { $ref: "#/$defs/text" } }
+      capabilities: { $ref: "#/$defs/vocabulary" }
+      package: { $ref: "#/$defs/text" }
+      permissions: { $ref: "#/$defs/vocabulary" }
+  # END shared profiles

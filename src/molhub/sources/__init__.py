@@ -1,11 +1,8 @@
 """Transport layer — resolve a locator, fetch its bytes, file them on disk.
 
-Correctness here rests on the transfer contract: check the response status,
-stream to a temporary file, rename it into place only once the transfer
-completed. That is what stops a 202, a truncated body, or an error page from
-ever appearing at the final path. When the caller supplies a digest — the one
-the publishing platform declared, if it declared any — the bytes are checked
-against it as a secondary cross-check.
+Drivers check response status and stream to a temporary file. Before atomic
+rename, the fetcher checks that the download is nonempty, matches every
+declared byte count and passes any published digest check.
 
 This package knows about bytes and nothing else: it does not parse content, does
 not build :class:`molpy.Frame` objects, and does not understand molhub
@@ -25,7 +22,7 @@ file changes::
     )
 
 The second argument is the cache key: where the bytes are filed once they
-arrive. ``digest`` is optional — omit it when the platform publishes nothing.
+arrive. Supply ``size`` and ``digest`` when published. Both are optional.
 """
 
 from molhub.sources.blobs import BlobStore

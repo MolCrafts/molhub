@@ -36,9 +36,9 @@ if (result.status !== 0) {
   );
 }
 
-const snapshot = new Registry(JSON.parse(result.stdout) as MolhubRegistry);
+const snapshot = JSON.parse(result.stdout) as MolhubRegistry;
+const registry = new Registry(snapshot);
 
 await mkdir(destinationDirectory, { recursive: true });
-await writeFile(destination, `${JSON.stringify({ entries: snapshot.entries }, null, 2)}\n`, "utf8");
-
-console.log(`Synced ${snapshot.entries.length} registry entries from molhub.Registry.builtin().`);
+await writeFile(destination, result.stdout, "utf8");
+console.log(`Synced ${registry.entries.length} registry entries from molhub.Registry.builtin().`);

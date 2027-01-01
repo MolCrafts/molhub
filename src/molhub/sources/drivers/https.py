@@ -8,10 +8,12 @@ compose this class rather than reimplementing the transfer contract.
 from __future__ import annotations
 
 import shutil
+import urllib.error
 import urllib.request
-from http.client import IncompleteRead
+from http.client import HTTPException, IncompleteRead
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from urllib.parse import quote, urlsplit
 
 from molhub.sources.errors import BadStatus, SourceError
 from molhub.sources.locator import Locator
@@ -27,13 +29,15 @@ class HttpsSource:
     """Fetches bytes over HTTP(S).
 
     Args:
+        scheme: Direct HTTP or HTTPS locator scheme.
         user_agent: Value sent as ``User-Agent``. Some scientific hosts reject
             the stdlib default.
     """
 
     scheme = "https"
 
-    def __init__(self, *, user_agent: str = _USER_AGENT) -> None:
+    def __init__(self, *, user_agent: str = _USER_AGENT, scheme: str = "https") -> None:
+        self.scheme = scheme
         self._user_agent = user_agent
 
     def resolve(self, locator: Locator) -> list[RemoteFile]:
@@ -58,11 +62,25 @@ class HttpsSource:
         Raises:
             BadStatus: If the response status is not 200. Notably, Figshare
                 answers 202 with an empty body while preparing a file.
-            SourceError: If the body does not match its declared Content-Length.
+            SourceError: If the request URL, HTTP response or declared length is invalid.
         """
         dest = Path(dest)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        request = urllib.request.Request(remote.url, headers={"User-Agent": self._user_agent})
+        # Encode the wire target, never the published locator. Preserve existing
+        # percent escapes, path parameters and query delimiters without form decoding.
+        try:
+            url = urlsplit(remote.url)
+            safe = "/%:@!$&()*+,;=[]|"
+            target = url._replace(
+                path=quote(url.path, safe=safe + "'"),
+                query=quote(url.query, safe=safe + "?"),
+                fragment="",
+            )
+            request = urllib.request.Request(
+                target.geturl(), headers={"User-Agent": self._user_agent}
+            )
+        except ValueError as error:
+            raise SourceError("Invalid HTTP request URL.") from error
         temporary = NamedTemporaryFile(
             mode="wb", dir=dest.parent, prefix=f"{dest.name}.", suffix=_TEMP_SUFFIX, delete=False
         )
@@ -101,6 +119,8 @@ class HttpsSource:
             partial.replace(dest)
         except IncompleteRead as error:
             raise SourceError(f"{remote.url} returned an incomplete response body.") from error
+        except (HTTPException, ValueError, urllib.error.URLError) as error:
+            raise SourceError(f"HTTP transfer failed: {error}") from error
         finally:
             partial.unlink(missing_ok=True)
         return dest

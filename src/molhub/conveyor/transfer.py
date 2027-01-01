@@ -10,23 +10,10 @@ served corrupt bytes under a correct manifest, and the honest response to that
 is a bounded retry — which is why retry lives **here**, one layer up, and the
 fetcher's no-retry semantics are generalized around rather than edited.
 
-**Why a delivered file is deleted before it is re-fetched.**
-``Fetcher.fetch`` returns a cached file without re-verifying it
-(``src/molhub/sources/fetcher.py:82-84``). Leaving bad bytes in the cache would
-make every "retry" return the identical bad bytes, and the bounded retry would
-be theatre. The unlink is load-bearing, not tidiness.
-
-**Why the lease comes before the first fetch.**
-
-    **Carried verbatim, and not to be mistaken for handled.** ``BlobStore.temp_path``
-    (``sources/blobs.py:69-75``) derives ONE fixed ``.part`` path per key — a real
-    multi-process correctness hazard in L1; this spec neutralizes it by lease at
-    the conveyor layer but does **NOT** fix L1; the underlying gap is routed
-    separately to ``/mol:fix`` (pid/uuid-suffixed temp name) and must not be
-    mistaken for handled.
-
-The lease serializes *conveyor* callers against each other; a concurrent
-non-conveyor ``Fetcher`` call still races into the same ``.part``.
+The fetcher checks published evidence on cache hits and downloads. This
+layer independently checks the delivered block against its own manifest,
+removes mismatches before retry and serializes conveyor callers with a lease.
+Each transport attempt uses a unique temporary path.
 
 **Why nothing here ever writes READY.** READY is conjunctive — downloaded *and*
 unpacked *and* prepared *and* verified — and this module does none of the middle
@@ -299,8 +286,7 @@ class ShardTransfer:
                 attempt = self._mismatch(path, block, index)
                 if attempt is None:
                     return path
-                # Before the backoff, and before anything is recorded: the cache
-                # short-circuit would otherwise re-serve these exact bytes.
+                # Discard failed block evidence before backoff or a REMOTE record.
                 path.unlink(missing_ok=True)
                 attempts.append(attempt)
                 if index < self._retries:

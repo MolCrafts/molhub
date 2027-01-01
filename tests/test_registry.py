@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 import pytest
+import yaml
 
 from molhub.manifest import InvalidManifest
 from molhub.registry import Registry, RegistrySource, UnknownArtifact
+from molhub.snapshot_errors import SnapshotError
 
 from .conftest import manifest_yaml
 
@@ -41,7 +48,63 @@ class TestRegistrySourceResolution:
         assert list(RegistrySource(tmp_path / "absent").manifest_paths()) == []
 
 
+class TestRegistryAdmission:
+    @pytest.mark.parametrize("profile", [False, True])
+    def test_surrogate_in_aggregate(self, profile):
+        path = Path(__file__).parents[1] / "spec/conformance/vectors/project-lock.yaml"
+        data = json.loads(yaml.safe_load(path.read_text())["registry_json"])
+        model = data["entries"][1]
+        if profile:
+            model["profile"]["hyperparameters"]["\ud800"] = False
+        else:
+            model["targets"]["atom_level"].append("\ud800")
+        with pytest.raises(SnapshotError) as failure:
+            Registry.from_bytes(json.dumps(data).encode())
+        assert failure.value.code == ("invalid_profile" if profile else "invalid_registry")
+
+    def test_detached_evidence(self):
+        path = Path(__file__).parents[1] / "spec/conformance/vectors/project-lock.yaml"
+        raw = yaml.safe_load(path.read_text())["registry_json"]
+        data = json.loads(raw)
+        registry = Registry.from_document(data)
+        pin = data["entries"][1]["coordinate"]
+        for entry in (data["entries"][1], registry.evidence(pin)):
+            entry["profile"]["checkpoint_roles"].clear()
+            entry["profile"]["evaluations"][0]["value"] = 0
+            entry["profile"]["hyperparameters"].clear()
+            entry["artifacts"][0]["locators"].clear()
+        assert registry.evidence(pin) == json.loads(raw)["entries"][1]
+        assert registry.snapshot() == json.loads(raw)
+
+    def test_nested_profile_error_reports_instance_path(self):
+        vectors = Path(__file__).parents[1] / "spec/conformance/vectors/registry.yaml"
+        document = yaml.safe_load(vectors.read_text())["registry"]
+        document["entries"][0]["profile"] = {}
+        with pytest.raises(SnapshotError) as failure:
+            Registry.from_document(document)
+        assert failure.value.code == "invalid_profile"
+        assert "entries[0].profile" in str(failure.value)
+
+    def test_unrelated_schema_error_stays_generic(self):
+        with pytest.raises(SnapshotError) as failure:
+            Registry.from_document({"entries": "profile"})
+        assert failure.value.code == "invalid_registry"
+
+
 class TestRegistryLoading:
+    def test_duplicate_coordinate_across_files(self, registry_dir):
+        (registry_dir / "duplicate.yaml").write_text(manifest_yaml())
+        with pytest.raises(InvalidManifest, match="dataset:molcrafts/qm9@v2 twice"):
+            Registry.load(registry_dir)
+
+    def test_duplicate_builtin_coordinate(self, monkeypatch):
+        from types import SimpleNamespace
+
+        entry = SimpleNamespace(coordinate=SimpleNamespace(canonical="dataset:lab/a@1"))
+        monkeypatch.setattr("molhub.catalog.builtin_manifests", lambda: (entry, entry))
+        with pytest.raises(InvalidManifest, match="dataset:lab/a@1 twice"):
+            Registry.builtin()
+
     def test_loads_a_manifest(self, registry_dir):
         assert len(Registry.load(registry_dir)) == 1
 
@@ -120,6 +183,19 @@ class TestRegistryLookup:
 
 
 class TestRegistrySearch:
+    @pytest.mark.parametrize(
+        "filters",
+        [
+            {"scope": "atom"},
+            {"scope": "unknown", "target": "energy"},
+            {"versions": "latest"},
+            {"inspectable": "yes"},
+        ],
+    )
+    def test_invalid_filters_do_not_broaden_search(self, filters):
+        with pytest.raises(ValueError):
+            Registry().search(**filters)
+
     @pytest.fixture
     def registry(self, tmp_path):
         root = tmp_path / "registry"
@@ -157,3 +233,37 @@ class TestRegistrySearch:
 
     def test_iteration_matches_unfiltered_search(self, registry):
         assert list(registry) == registry.search()
+
+
+def test_duplicate_overlay_names_both_paths(tmp_path):
+    paths = [tmp_path / "first.yaml", tmp_path / "second.yaml"]
+    for path in paths:
+        path.write_text(manifest_yaml())
+    with pytest.raises(SnapshotError, match="duplicate_coordinate") as failure:
+        Registry.load(tmp_path)
+    for path in paths:
+        assert str(path) in str(failure.value)
+
+
+class TestRegistryFamilies:
+    def test_empty_registry(self, monkeypatch):
+        registry = Registry()
+        assert registry.families() == []
+        project = Mock(side_effect=UnknownArtifact("missing head"))
+        monkeypatch.setattr("molhub.registry.ArtifactFamily.from_labels", project)
+        monkeypatch.setattr(
+            "molhub.registry.Coordinate.parse", lambda _: SimpleNamespace(unversioned="model:lab/a")
+        )
+        with pytest.raises(UnknownArtifact, match="missing head"):
+            registry.family("model:lab/a", "2")
+        project.assert_called_once_with("model:lab/a", [], "2")
+
+    def test_missing_pin_uses_navigation_order(self, monkeypatch):
+        registry = Registry()
+        versions = Mock(return_value=("beta", "2", "10"))
+        monkeypatch.setattr(registry, "versions", versions)
+        pin = SimpleNamespace(
+            canonical="dataset:molcrafts/qm9@missing", unversioned="dataset:molcrafts/qm9"
+        )
+        assert "beta, 2, 10" in registry._not_found_message(pin)
+        versions.assert_called_once_with(pin.unversioned)

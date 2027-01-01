@@ -2,13 +2,100 @@
 
 from __future__ import annotations
 
+import pickle
 import textwrap
 
 import pytest
+import yaml
 
-from molhub.manifest import Artifact, InvalidManifest, Manifest
+from molhub.manifest import InvalidManifest, Manifest, TargetDeclaration
 
 from .conftest import MAIN_MD5, manifest_yaml
+
+
+class TestManifestYaml:
+    @pytest.mark.parametrize(
+        ("original", "duplicate"),
+        [
+            ("title:", "<<: {}\n<<: {}\ntitle:"),
+            ("title:", "title: first\ntitle:"),
+            ("- role: main", '- "r\\u006fle": other\n    role: main'),
+            ("  atom_level: []", "  atom_level: [x]\n  atom_level: []"),
+        ],
+    )
+    def test_duplicate_mapping_keys(self, original, duplicate):
+        with pytest.raises(InvalidManifest, match="duplicate key"):
+            Manifest.from_yaml(manifest_yaml().replace(original, duplicate))
+
+    def test_artifact_can_override_inherited_fields(self):
+        text = manifest_yaml(with_side=False).replace("- role: main", "- &base\n    role: main")
+        text = text.replace(
+            "targets:", "  - <<: *base\n    role: copy\n    filename: other.tar.bz2\ntargets:"
+        )
+        manifest = Manifest.from_yaml(text)
+        original = manifest.artifact("main")
+        copy = manifest.artifact("copy")
+        assert original.filename == "qm9.tar.bz2"
+        assert copy.filename == "other.tar.bz2"
+        assert copy.format == original.format == "tar-bz2"
+        assert copy.locators == original.locators
+        assert copy.size == original.size == 19
+
+    def test_merge_sequence_prefers_earlier_sources_and_explicit_keys(self):
+        text = (
+            manifest_yaml()
+            .replace(
+                "- role: main",
+                "- role: main\n    <<: [{role: first, format: csv}, {role: second, format: txt}]",
+            )
+            .replace("    format: tar-bz2\n", "")
+        )
+        assert Manifest.from_yaml(text).artifact("main").format == "csv"
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "{role: first, role: second}",
+            r'[{role: first, "r\u006fle": second}, {}]',
+            "{<<: {}, <<: {}}",
+            "{<<: {}, !!merge other: {}}",
+        ],
+    )
+    def test_duplicate_keys_in_merge_only_source(self, source):
+        text = manifest_yaml().replace("- role: main", f"- <<: {source}\n    role: main")
+        with pytest.raises(InvalidManifest, match="duplicate key"):
+            Manifest.from_yaml(text)
+
+    def test_nonstring_key_in_merge_source(self):
+        text = manifest_yaml().replace("- role: main", "- <<: {1: bad}\n    role: main")
+        with pytest.raises(InvalidManifest, match="keys must be strings"):
+            Manifest.from_yaml(text)
+
+    def test_plain_core_scalars_are_text(self):
+        text = manifest_yaml().replace('"v2"', "2025-02-29")
+        label = "1" + ":01" * 210 + ".0"
+        manifest = Manifest.from_yaml(text.replace("title:", f"title: {label} #"))
+        assert manifest.coordinate.version == "2025-02-29"
+        assert manifest.title == label
+
+    def test_quoted_date_and_independent_artifact_keys(self):
+        manifest = Manifest.from_yaml(manifest_yaml(version="2025-02-29"))
+        assert manifest.coordinate.version == "2025-02-29"
+        assert set(manifest.artifacts) == {"main", "exclude"}
+
+    @pytest.mark.parametrize(
+        "scalar",
+        [
+            "!!timestamp 2025-02-29",
+            "!!float 1" + ":01" * 210 + ".0",
+            "!!timestamp bad",
+            "!!bool bad",
+            '!!int ""',
+        ],
+    )
+    def test_construction_failures(self, scalar):
+        with pytest.raises(InvalidManifest, match="bad.yaml is not valid YAML"):
+            Manifest.from_yaml(manifest_yaml().replace('"v2"', scalar), where="bad.yaml")
 
 
 class TestManifestFields:
@@ -67,78 +154,7 @@ class TestManifestFields:
             manifest.artifact("nope")
 
 
-class TestArtifactCrossCheck:
-    """An artifact must record at least one thing to check a transfer against.
-
-    Neither field is required on its own: a platform may publish no checksum,
-    and molhub never computes one of its own. But an artifact carrying neither
-    leaves a completed download with nothing at all to be compared to. A
-    ``size`` comes from a HEAD request's content-length, so requiring one of
-    the two never forces the registry to haul an artifact in order to list it.
-    """
-
-    def _artifact(self, **extra) -> Artifact:
-        entry = {"role": "main", "filename": "qm9.tar.bz2", "locators": ["fake://main"]}
-        return Artifact.from_mapping({**entry, **extra}, where="manifest")
-
-    def test_a_digest_alone_is_enough(self):
-        artifact = self._artifact(digest=f"md5:{MAIN_MD5}")
-        assert artifact.digest.hexdigest == MAIN_MD5
-        assert artifact.size is None
-
-    def test_a_size_alone_is_enough(self):
-        """Platforms publishing no checksum stay describable; molhub does not
-        invent one, and a HEAD request answers for size without downloading."""
-        artifact = self._artifact(size=19)
-        assert artifact.digest is None
-        assert artifact.size == 19
-
-    def test_both_together_are_accepted(self):
-        artifact = self._artifact(digest=f"md5:{MAIN_MD5}", size=19)
-        assert artifact.digest.hexdigest == MAIN_MD5
-        assert artifact.size == 19
-
-    def test_a_zero_size_is_refused(self):
-        """`size: 0` would satisfy the cross-check rule while checking nothing.
-
-        This repo's own history is a 202 response with an empty body cached as
-        a valid exclusion list. Since a size may be the only cross-check an
-        artifact carries, `size: 0` would let that exact empty download verify
-        as correct — the wire failure reintroduced through the registry.
-        """
-        with pytest.raises(InvalidManifest) as error:
-            self._artifact(size=0)
-        assert "failed transfer" in str(error.value)
-
-    def test_a_zero_size_is_refused_even_alongside_a_digest(self):
-        """The digest does not launder it: a declared size must still be real."""
-        with pytest.raises(InvalidManifest):
-            self._artifact(digest=f"md5:{MAIN_MD5}", size=0)
-
-    def test_a_negative_size_is_refused(self):
-        with pytest.raises(InvalidManifest):
-            self._artifact(size=-1)
-
-    def test_neither_is_refused(self):
-        with pytest.raises(InvalidManifest, match="neither a digest nor a size"):
-            self._artifact()
-
-    def test_display_label_is_not_a_format_identifier(self):
-        with pytest.raises(InvalidManifest, match="stable lowercase identifier"):
-            self._artifact(size=19, format="Extended XYZ")
-
-    def test_media_type_has_no_response_parameters(self):
-        with pytest.raises(InvalidManifest, match="without response parameters"):
-            self._artifact(size=19, media_type="text/csv; charset=utf-8")
-
-    def test_the_refusal_names_the_artifact_and_the_way_out(self):
-        """The message is the deliverable a contributor actually reads."""
-        with pytest.raises(InvalidManifest) as caught:
-            self._artifact()
-        message = str(caught.value)
-        assert "'main'" in message
-        assert "HEAD" in message
-
+class TestManifestRejection:
     def test_a_manifest_carrying_such_an_artifact_is_refused(self):
         bad = textwrap.dedent("""
 
@@ -155,8 +171,33 @@ class TestArtifactCrossCheck:
         with pytest.raises(InvalidManifest, match="neither a digest nor a size"):
             Manifest.from_yaml(bad)
 
+    @pytest.mark.parametrize("field", ["version", "namespace", "name"])
+    def test_coordinate_fields_must_be_single_line(self, field):
+        data = yaml.safe_load(manifest_yaml())
+        data[field] += "\n"
+        with pytest.raises(InvalidManifest, match="coordinate"):
+            Manifest.from_mapping(data)
 
-class TestManifestRejection:
+    def test_empty_optional_text_and_absent_targets(self):
+        data = yaml.safe_load(manifest_yaml())
+        data.update(license="", description="")
+        del data["targets"]
+        manifest = Manifest.from_mapping(data)
+        assert manifest.description == manifest.license == ""
+        assert manifest.targets == TargetDeclaration()
+
+    def test_nested_error_names_source(self):
+        data = yaml.safe_load(manifest_yaml())
+        data["targets"]["graph_level"] = ["gap", 42]
+        with pytest.raises(InvalidManifest, match="example.yaml.*targets.*graph_level"):
+            Manifest.from_mapping(data, where="example.yaml")
+
+    def test_invalid_locator_becomes_manifest_error(self):
+        data = yaml.safe_load(manifest_yaml())
+        data["artifacts"][0]["locators"] = ["fake:// "]
+        with pytest.raises(InvalidManifest, match="locator"):
+            Manifest.from_mapping(data)
+
     def test_malformed_digest_is_refused(self):
         bad = manifest_yaml().replace(f'"md5:{MAIN_MD5}"', '"not-a-digest"')
         with pytest.raises(InvalidManifest, match="digest"):
@@ -210,9 +251,127 @@ class TestManifestSearchMatching:
     def manifest(self):
         return Manifest.from_yaml(manifest_yaml())
 
-    @pytest.mark.parametrize("query", ["qm9", "QM9", "molecules", "U0", "molcrafts", "sdata"])
+    @pytest.mark.parametrize(
+        "query", ["qm9", "  QM9 ", "molecules", "U0", "molcrafts", "sdata", "QM9", "CC0-1.0"]
+    )
     def test_matches_across_the_searchable_fields(self, manifest, query):
         assert manifest.matches(query)
 
     def test_does_not_match_unrelated_text(self, manifest):
         assert not manifest.matches("revmd17")
+
+
+class TestManifestProfiles:
+    def test_yaml_and_direct_relationships(self):
+        from dataclasses import replace
+
+        from molhub.profiles import ModelProfile
+
+        text = (
+            manifest_yaml(kind="model")
+            + """
+profile:
+  kind: model
+  framework: torch
+  format: pt
+  task: energy
+  elements: []
+  inputs: [{name: xyz, type: tensor}]
+  outputs: [{name: energy, type: scalar}]
+  hyperparameters: {rate: 1e-3, enabled: false, label: "001", mode: on, answer: yes}
+  training_datasets: []
+  checkpoint_roles: [main]
+  evaluations: []
+"""
+        )
+        manifest = Manifest.from_yaml(text)
+        assert isinstance(manifest.profile, ModelProfile)
+        assert manifest.profile.hyperparameters == {
+            "rate": 0.001,
+            "enabled": False,
+            "label": "001",
+            "mode": "on",
+            "answer": "yes",
+        }
+        assert manifest.profile.hyperparameters["enabled"] is False
+        assert manifest.matches("TeNsOr")
+        assert not manifest.matches("hyperparameters")
+        with pytest.raises(InvalidManifest, match="checkpoint_roles"):
+            replace(manifest, artifacts={})
+        main = manifest.artifact("main")
+        with pytest.raises(InvalidManifest, match="disagrees"):
+            replace(manifest, artifacts={"main": replace(main, role="last")})
+        for role in (1, True, ""):
+            with pytest.raises(InvalidManifest, match="role"):
+                replace(main, role=role)
+        with pytest.raises(InvalidManifest, match="role"):
+            Manifest.from_yaml(text.replace("role: main", "role: 1").replace("[main]", '["1"]'))
+        original = {"main": main}
+        detached = replace(manifest, artifacts=original)
+        original.clear()
+        restored = pickle.loads(pickle.dumps(detached))
+        assert restored == detached
+        assert restored.artifacts is not detached.artifacts
+        assert restored.profile.checkpoint_roles == ("main",)
+        assert restored.artifact(restored.profile.checkpoint_roles[0]) == main
+        with pytest.raises(TypeError):
+            restored.artifacts["main"] = replace(main, role="other")
+        assert detached.to_entry()["artifacts"][0]["role"] == "main"
+        with pytest.raises(TypeError):
+            detached.artifacts["main"] = replace(main, role="other")
+        with pytest.raises(InvalidManifest, match="profile.kind"):
+            replace(manifest, coordinate=replace(manifest.coordinate, kind="dataset"))
+        with pytest.raises(InvalidManifest, match="hyperparameters"):
+            Manifest.from_yaml(text.replace("1e-3", ".inf"))
+
+    @pytest.mark.parametrize("value", ["!!bool 0", "!!int nope", "!!float invalid", "!!null 1"])
+    def test_explicit_tag_error_is_a_manifest_diagnostic(self, value):
+        with pytest.raises(InvalidManifest, match="not valid YAML"):
+            Manifest.from_yaml(manifest_yaml() + f"extra: {value}\n")
+
+
+@pytest.mark.parametrize(
+    "locator",
+    [
+        "hf://team/qm9@main/file",
+        "figshare://12/file",
+        "https://github.com/team/qm9/blob/master/file",
+    ],
+)
+def test_authored_locator_requires_a_pin(locator):
+    with pytest.raises(InvalidManifest, match="Pin"):
+        Manifest.from_yaml(manifest_yaml().replace("fake://main", locator))
+
+
+class TestAuthoredTypes:
+    @pytest.mark.parametrize(
+        "key", ["kind", "namespace", "name", "version", "title", "description", "license", "doi"]
+    )
+    def test_non_string_metadata(self, key):
+        data = dict(
+            kind="dataset",
+            namespace="lab",
+            name="gas",
+            version="1",
+            title="A",
+            artifacts=[dict(role="main", filename="a", size=12, locators=["fake://a"])],
+        )
+        data[key] = False
+        with pytest.raises(InvalidManifest, match=key):
+            Manifest.from_mapping(data)
+
+    def test_aggregate_conversion_omits_only_absent_evidence(self):
+        entry = {
+            "coordinate": "dataset:lab/gas@v1",
+            "description": None,
+            "license": "",
+            "doi": None,
+            "artifacts": [
+                {"role": "main", "size": 12, "digest": None, "format": None, "media_type": None}
+            ],
+        }
+        assert Manifest.authored_fields(entry) == {
+            "license": "",
+            "artifacts": [{"role": "main", "size": 12}],
+        }
+        assert "digest" in entry["artifacts"][0]

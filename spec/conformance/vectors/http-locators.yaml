@@ -1,0 +1,34 @@
+description: HTTP artifact admission in authored manifests and registry aggregates
+cases:
+  - {name: placeholder_port, url: 'https://mirror.example.org:PORT/new.bin', error: invalid_registry}
+  - {name: excessive_port, url: 'https://mirror.test:65536/file', error: invalid_registry}
+  - {name: blank_port, url: 'https://mirror.test:/file', error: invalid_registry}
+  - {name: missing_host, url: 'https://?file=model.bin', error: invalid_registry}
+  - {name: extra_slash, url: 'https:///mirror.test/file', error: invalid_registry}
+  - {name: host_space, url: 'https://mirror example.org/file', error: invalid_registry}
+  - {name: empty_label, url: 'https://mirror..test/file', error: invalid_registry}
+  - {name: userinfo, url: 'https://user@mirror.test/file', error: invalid_registry}
+  - {name: short_ipv4, url: 'http://127.1/file', error: invalid_registry}
+  - {name: invalid_ipv6, url: 'https://[::zzz]/file', error: invalid_registry}
+  - {name: path_space, url: 'https://mirror.test/a b', error: invalid_registry}
+  - {name: branch_after_parent, url: 'https://github.com/org/repo/raw/0123456789/../main/file', error: invalid_registry}
+  - {name: encoded_parent, url: 'https://raw.githubusercontent.com/org/repo/0123456789/%2E./main/file', error: invalid_registry}
+  - {name: backslash, url: 'https://github.com\org\repo\raw\main\file', error: invalid_registry}
+  - {name: encoded_slash, url: 'https://github.com/org/repo/raw/0123456789/%2f../main/file', error: invalid_registry}
+  - {name: encoded_backslash, url: 'https://mirror.test/a%5Cb', error: invalid_registry}
+  - {name: github_fqdn, url: 'https://GitHub.COM./team/qm9/blob/master/file', error: invalid_registry}
+  - {name: raw_fqdn, url: 'https://raw.githubusercontent.com./team/qm9/main/file', error: invalid_registry}
+  - {name: hf_model, url: 'https://huggingface.co/team/qm9/resolve/main/file', error: invalid_registry}
+  - {name: hf_dataset, url: 'https://huggingface.co/datasets/team/qm9/resolve/latest/file', error: invalid_registry}
+  - {name: hf_space, url: 'https://HUGGINGFACE.CO./spaces/team/qm9/resolve/master/file', error: invalid_registry}
+  - {name: mirror_port, url: 'https://mirror.example.org:8443/new.bin'}
+  - {name: ipv6, url: 'http://[2001:db8::1]:8443/new.bin'}
+  - {name: ipv4, url: 'http://127.0.0.1:8080/new.bin'}
+  - {name: mirror, url: 'https://github.com.mirror.test/weights%20file?key=a%2Fb'}
+  - {name: raw_pin, url: 'https://RAW.githubusercontent.com./team/qm9/0123456789abcdef/file'}
+  - {name: release_pin, url: 'https://github.com./team/qm9/releases/download/v2.0/file'}
+  - {name: model_pin, url: 'https://huggingface.co/team/qm9/resolve/0123456789abcdef/file'}
+  - {name: dataset_pin, url: 'https://huggingface.co/datasets/team/qm9/resolve/0123456789abcdef/file'}
+  - {name: space_pin, url: 'https://huggingface.co./spaces/team/qm9/resolve/0123456789abcdef/file'}
+  - {name: encoded_release_branch, url: 'https://github.com/team/qm9/releases/download/%6dain/file', error: invalid_registry}
+  - {name: raw_named_branch, url: 'https://raw.githubusercontent.com/team/qm9/raw/0123456789abcdef/file', error: invalid_registry}

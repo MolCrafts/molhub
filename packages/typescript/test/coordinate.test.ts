@@ -12,3 +12,9 @@ describe("Coordinate", () => {
     expect(() => Coordinate.parse("example")).toThrow(InvalidCoordinate);
   });
 });
+
+it("rejects non-string runtime input", () => {
+  for (const value of [null, 123, [], {}]) {
+    expect(() => Coordinate.parse(value as never)).toThrow(InvalidCoordinate);
+  }
+});

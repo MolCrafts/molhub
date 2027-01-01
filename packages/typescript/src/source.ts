@@ -33,7 +33,7 @@ export class Sources {
       new FigshareSource(),
       new ZenodoSource(),
       new HuggingFaceSource(),
-      new MolhubSource(),
+      new MolhubSource(process.env.MOLHUB_SOURCE_BASE || undefined),
     ]);
   }
 
@@ -124,13 +124,13 @@ export class ZenodoSource extends JsonApiSource {
     const [recordId, ...wantedParts] = locator.path.split("/");
     const payload = await this.json(`${this.apiBase}/records/${recordId}`);
     const files = objectArray(objectValue(payload, "files"));
-    const remotes = files.map((entry) => ({
+    const selected = selectFile(files, "key", wantedParts.join("/"), `Zenodo record ${recordId}`);
+    return selected.map((entry) => ({
       url: stringValue(objectValue(objectValue(entry, "links"), "self")),
       filename: stringValue(objectValue(entry, "key")),
-      ...optionalNumber("size", objectValue(entry, "size")),
+      ...("size" in entry ? { size: requireSize(entry.size) } : {}),
       ...optionalString("upstreamDigest", objectValue(entry, "checksum")),
     }));
-    return selectFile(remotes, wantedParts.join("/"), `Zenodo record ${recordId}`);
   }
 }
 
@@ -152,27 +152,28 @@ export class FigshareSource extends JsonApiSource {
     const files = Array.isArray(payload)
       ? objectArray(payload)
       : objectArray(objectValue(payload, "files"));
-    const remotes = files.map((entry) => {
+    const selected = selectFile(files, "name", wanted, `Figshare article ${articleId}`);
+    return selected.map((entry) => {
       const digest = objectValue(entry, "supplied_md5") ?? objectValue(entry, "computed_md5");
       return {
         url: stringValue(objectValue(entry, "download_url")),
         filename: stringValue(objectValue(entry, "name")),
-        ...optionalNumber("size", objectValue(entry, "size")),
+        ...("size" in entry ? { size: requireSize(entry.size) } : {}),
         ...(typeof digest === "string" ? { upstreamDigest: `md5:${digest}` } : {}),
       };
     });
-    return selectFile(remotes, wanted, `Figshare article ${articleId}`);
   }
 }
 
 function selectFile(
-  files: readonly RemoteFile[],
+  files: readonly Record<string, unknown>[],
+  field: "key" | "name",
   wanted: string,
   owner: string,
-): readonly RemoteFile[] {
+): readonly Record<string, unknown>[] {
   if (files.length === 0) throw new Error(`${owner} lists no files.`);
   if (!wanted) return files;
-  const selected = files.filter((file) => file.filename === wanted);
+  const selected = files.filter((file) => file[field] === wanted);
   if (selected.length === 0) throw new Error(`${owner} has no file ${JSON.stringify(wanted)}.`);
   return selected;
 }
@@ -198,6 +199,8 @@ function optionalString<Key extends string>(key: Key, input: unknown): { [K in K
   return typeof input === "string" ? ({ [key]: input } as { [K in Key]: string }) : {};
 }
 
-function optionalNumber<Key extends string>(key: Key, input: unknown): { [K in Key]?: number } {
-  return typeof input === "number" ? ({ [key]: input } as { [K in Key]: number }) : {};
+export function requireSize(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0)
+    throw new Error("Published size must be a positive integer.");
+  return value;
 }

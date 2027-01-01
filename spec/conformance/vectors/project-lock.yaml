@@ -1,0 +1,1298 @@
+intent: |
+  schema_version = 1
+  [[artifacts]]
+  coordinate = "model:acme/mace@1"
+  roles = ["weights"]
+  [[artifacts]]
+  coordinate = "dataset:molcrafts/qm9@v2"
+registry_json: |
+  {
+    "entries": [
+      {
+        "coordinate": "dataset:molcrafts/qm9@v2",
+        "kind": "dataset",
+        "namespace": "molcrafts",
+        "name": "qm9",
+        "version": "v2",
+        "title": "QM9",
+        "description": "",
+        "license": "CC0-1.0",
+        "doi": "10.0000/qm9",
+        "targets": {
+          "graph_level": [
+            "energy"
+          ],
+          "atom_level": []
+        },
+        "artifacts": [
+          {
+            "role": "main",
+            "filename": "qm9.xyz",
+            "format": "extxyz",
+            "media_type": "chemical/x-xyz",
+            "locators": [
+              "zenodo://2/qm9.xyz",
+              "https://example.org/qm9"
+            ],
+            "digest": null,
+            "size": 6
+          },
+          {
+            "role": "",
+            "filename": ".csv",
+            "format": "extxyz",
+            "media_type": "chemical/x-xyz",
+            "locators": [
+              "zenodo://2/qm9.xyz",
+              "https://example.org/qm9"
+            ],
+            "digest": "md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "size": null
+          },
+          {
+            "role": "🧪",
+            "filename": "🧪.csv",
+            "format": "extxyz",
+            "media_type": "chemical/x-xyz",
+            "locators": [
+              "zenodo://2/qm9.xyz",
+              "https://example.org/qm9"
+            ],
+            "digest": "md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "size": null
+          }
+        ]
+      },
+      {
+        "coordinate": "model:acme/mace@1",
+        "kind": "model",
+        "namespace": "acme",
+        "name": "mace",
+        "version": "1",
+        "title": "MACE potential",
+        "profile": {
+          "kind": "model",
+          "framework": "torch",
+          "format": "pt",
+          "task": "energy",
+          "elements": [],
+          "inputs": [
+            {
+              "name": "xyz",
+              "type": "tensor"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "energy",
+              "type": "scalar"
+            }
+          ],
+          "hyperparameters": {
+            "bias": false,
+            "label": "2",
+            "seed": 0,
+            "learning_rate": 1e-06,
+            "min": 1e-07,
+            "zero": -0.0,
+            "10": true,
+            "2": "二",
+            "🧪": 1.25,
+            "": 0.4,
+            "token_count": 3,
+            "activation": "relu"
+          },
+          "training_datasets": [
+            "dataset:molcrafts/qm9@v2"
+          ],
+          "checkpoint_roles": [
+            "weights"
+          ],
+          "evaluations": [
+            {
+              "metric": "MAE",
+              "value": 0.00345,
+              "reference": "paper"
+            }
+          ]
+        },
+        "description": "Molecular potential",
+        "license": "Apache-2.0",
+        "doi": "10.0000/mace",
+        "targets": {
+          "graph_level": [
+            "energy"
+          ],
+          "atom_level": [
+            "forces"
+          ]
+        },
+        "artifacts": [
+          {
+            "role": "config",
+            "filename": "config.json",
+            "format": "mace-model",
+            "media_type": "application/octet-stream",
+            "locators": [
+              "zenodo://1/config.json"
+            ],
+            "digest": null,
+            "size": 5
+          },
+          {
+            "role": "weights",
+            "filename": "mace.model",
+            "format": "mace-model",
+            "media_type": "application/octet-stream",
+            "locators": [
+              "zenodo://1/mace.model"
+            ],
+            "digest": null,
+            "size": 5
+          }
+        ]
+      }
+    ]
+  }
+golden: |
+  {"artifacts":[{"coordinate":"dataset:molcrafts/qm9@v2","manifest":{"artifacts":[{"filename":"qm9.xyz","format":"extxyz","locators":["zenodo://2/qm9.xyz","https://example.org/qm9"],"media_type":"chemical/x-xyz","role":"main","size":6},{"digest":"md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","filename":".csv","format":"extxyz","locators":["zenodo://2/qm9.xyz","https://example.org/qm9"],"media_type":"chemical/x-xyz","role":"","size":null},{"digest":"md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","filename":"🧪.csv","format":"extxyz","locators":["zenodo://2/qm9.xyz","https://example.org/qm9"],"media_type":"chemical/x-xyz","role":"🧪","size":null}],"coordinate":"dataset:molcrafts/qm9@v2","description":"","doi":"10.0000/qm9","kind":"dataset","license":"CC0-1.0","name":"qm9","namespace":"molcrafts","targets":{"atom_level":[],"graph_level":["energy"]},"title":"QM9","version":"v2"},"selected_roles":["main","","🧪"]},{"coordinate":"model:acme/mace@1","manifest":{"artifacts":[{"filename":"config.json","format":"mace-model","locators":["zenodo://1/config.json"],"media_type":"application/octet-stream","role":"config","size":5},{"filename":"mace.model","format":"mace-model","locators":["zenodo://1/mace.model"],"media_type":"application/octet-stream","role":"weights","size":5}],"coordinate":"model:acme/mace@1","description":"Molecular potential","doi":"10.0000/mace","kind":"model","license":"Apache-2.0","name":"mace","namespace":"acme","profile":{"checkpoint_roles":["weights"],"elements":[],"evaluations":[{"metric":"MAE","reference":"paper","value":0.00345}],"format":"pt","framework":"torch","hyperparameters":{"10":true,"2":"二","activation":"relu","bias":false,"label":"2","learning_rate":0.000001,"min":1e-7,"seed":0,"token_count":3,"zero":0,"":0.4,"🧪":1.25},"inputs":[{"name":"xyz","type":"tensor"}],"kind":"model","outputs":[{"name":"energy","type":"scalar"}],"task":"energy","training_datasets":["dataset:molcrafts/qm9@v2"]},"targets":{"atom_level":["forces"],"graph_level":["energy"]},"title":"MACE potential","version":"1"},"selected_roles":["weights"]}],"registry":{"schema":"https://molcrafts.org/schema/molhub/registry/1","source_revision":null},"schema_version":1}
+status:
+  intent_present: true
+  lock_present: true
+  registry_available: true
+  locked_revision: null
+  revision_changed: true
+  available_revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  added: []
+  removed: []
+  roles_changed: []
+  unresolved: []
+  missing: []
+  missing_roles: []
+  drift: []
+  cache:
+  - path: files/dataset/molcrafts/qm9@v2/main
+    state: missing
+  - path: files/dataset/molcrafts/qm9@v2/
+    state: missing
+  - path: files/dataset/molcrafts/qm9@v2/🧪
+    state: missing
+  - path: files/model/acme/mace@1/weights
+    state: missing
+cases:
+- name: canonical bytes
+  action: generate
+- name: selected revision
+  action: generate
+  revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- name: offline status
+  action: status
+- name: unchanged
+  action: transition
+  write: false
+- name: escaped duplicate
+  action: parse
+  old: '"title":'
+  new: '"ti\u0074le":"x","title":'
+  error: invalid_lock
+- name: unknown schema
+  action: parse
+  old: '"schema_version":1'
+  new: '"schema_version":2'
+  error: invalid_lock
+- name: null digest
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"digest":null,"filename":"qm9.xyz"'
+  error: invalid_lock
+- name: empty digest
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"digest":"","filename":"qm9.xyz"'
+  error: invalid_lock
+- name: absent evidence
+  action: parse
+  old: '"size":6'
+  new: '"size":null'
+  error: invalid_lock
+- name: unsafe traversal
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"filename":"../abc"'
+  error: unsafe_lock
+- name: drive
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"filename":"C:\\tmp"'
+  error: unsafe_lock
+- name: absolute
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"filename":"/etc/passwd"'
+  error: unsafe_lock
+- name: UNC
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"filename":"\\\\host\\file"'
+  error: unsafe_lock
+- name: unsafe cache role
+  action: parse
+  old: '"role":"config"'
+  new: '"role":"../weights"'
+  error: unsafe_lock
+- name: duplicate cache role
+  action: parse
+  old: '"role":"config"'
+  new: '"role":"weights"'
+  error: invalid_lock
+- name: encoded signature
+  action: parse
+  old: example.org/qm9
+  new: example.org/qm9?X-Amz-%53ignature=abc
+  error: unsafe_lock
+- name: secret
+  action: parse
+  old: token_count
+  new: api_token
+  error: unsafe_lock
+- name: execution
+  action: parse
+  old: activation
+  new: post_install
+  error: unsafe_lock
+- name: credentials
+  action: parse
+  old: example.org
+  new: alice:pwd@example.org
+  error: unsafe_lock
+- name: locator whitespace
+  action: parse
+  old: example.org/qm9
+  new: 'example.org/qm9 '
+  error: unsafe_lock
+- name: unselected checkpoint
+  action: parse
+  old: '"checkpoint_roles":["weights"]'
+  new: '"checkpoint_roles":["missing"]'
+  error: invalid_lock
+- name: unknown role
+  action: parse
+  old: '"selected_roles":["weights"]'
+  new: '"selected_roles":["absent"]'
+  error: invalid_lock
+- name: bad revision
+  action: parse
+  old: '"source_revision":null'
+  new: '"source_revision":"abc"'
+  error: invalid_lock
+- name: nonfinite
+  action: parse
+  old: '"value":0.00345'
+  new: '"value":1e999'
+  error: invalid_lock
+- name: lone surrogate
+  action: parse
+  old: '"title":"QM9"'
+  new: '"title":"\ud800"'
+  error: invalid_lock
+- name: role order
+  action: parse
+  old: '"main","","🧪"'
+  new: '"main","🧪",""'
+  error: invalid_lock
+- name: profile drift
+  action: transition
+  refresh: false
+  revision: null
+  old: '"bias":false'
+  new: '"bias":0'
+  error: registry_drift
+- name: refresh drift
+  action: transition
+  refresh: true
+  revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  old: '0.00345'
+  new: '0.00346'
+  error: registry_drift
+- name: unselected drift
+  action: transition
+  refresh: true
+  revision: null
+  old: config.json
+  new: config.yaml
+  error: registry_drift
+- name: locator priority
+  action: transition
+  refresh: false
+  revision: null
+  old: '"zenodo://2/qm9.xyz","https://example.org/qm9"'
+  new: '"https://example.org/qm9","zenodo://2/qm9.xyz"'
+  error: registry_drift
+- name: empty versus null
+  action: transition
+  refresh: false
+  revision: null
+  old: '"description":""'
+  new: '"description":null'
+  error: registry_drift
+- name: defer revision
+  action: transition
+  refresh: false
+  revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  write: false
+- name: refresh revision
+  action: transition
+  refresh: true
+  revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  write: true
+- name: intent only
+  action: transition
+  refresh: false
+  revision: null
+  old: '"selected_roles":["weights"]'
+  new: '"selected_roles":["config"]'
+  write: true
+- name: combined changes
+  action: transition
+  refresh: false
+  revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  old: '"selected_roles":["weights"]'
+  new: '"selected_roles":["config"]'
+  error: refresh_required
+- name: combined refresh
+  action: transition
+  refresh: true
+  revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  old: '"selected_roles":["weights"]'
+  new: '"selected_roles":["config"]'
+  write: true
+- name: interrupted before
+  action: interrupt
+  after: false
+  error: project_io_error
+- name: interrupted after
+  action: interrupt
+  after: true
+  error: project_io_error
+- name: hook in parameters
+  action: parse
+  old: token_count
+  new: on_load
+  error: unsafe_lock
+- name: undeclared plugin execution
+  action: parse
+  old: activation
+  new: entry_points
+  error: unsafe_lock
+- name: cloud credentials
+  action: parse
+  old: activation
+  new: aws_secret_access_key
+  error: unsafe_lock
+- name: encoded path
+  action: parse
+  old: '"filename":"qm9.xyz"'
+  new: '"filename":"%2e%2e%2fsecret"'
+  error: unsafe_lock
+- name: missing profile discriminator
+  action: parse
+  old: '"kind":"model","outputs"'
+  new: '"outputs"'
+  error: invalid_lock
+- name: closed envelope
+  action: parse
+  old: '"schema_version":1'
+  new: '"schema_version":1,"out":true'
+  error: invalid_lock
+- name: bad cache segment
+  action: parse
+  old: '"role":"config"'
+  new: '"role":"con/fig"'
+  error: unsafe_lock
+- name: reserved aws_session_token
+  action: admission
+  old: activation
+  new: aws_session_token
+  error: unsafe_lock
+- name: reserved hf_hub_token
+  action: admission
+  old: activation
+  new: hf_hub_token
+  error: unsafe_lock
+- name: reserved huggingface_token
+  action: admission
+  old: activation
+  new: huggingface_token
+  error: unsafe_lock
+- name: reserved wandb_token
+  action: admission
+  old: activation
+  new: wandb_token
+  error: unsafe_lock
+- name: reserved init_hook
+  action: admission
+  old: activation
+  new: init_hook
+  error: unsafe_lock
+- name: reserved on_train_start
+  action: admission
+  old: activation
+  new: on_train_start
+  error: unsafe_lock
+- name: reserved on_save_checkpoint
+  action: admission
+  old: activation
+  new: on_save_checkpoint
+  error: unsafe_lock
+- name: reserved training_callback
+  action: admission
+  old: activation
+  new: training_callback
+  error: unsafe_lock
+- name: access key URL
+  action: admission
+  old: example.org/qm9
+  new: example.org/qm9?access_key=demo
+  error: unsafe_lock
+- name: encoded access key in prose
+  action: admission
+  old: Molecular potential
+  new: source https://example.org/?%61ccess%5Fkey=x
+  error: unsafe_lock
+- name: unselected signed URL
+  action: admission
+  old: zenodo://1/config.json
+  new: https://example.org/config?%74oken=x
+  error: unsafe_lock
+- name: device namespace
+  action: admission
+  old: acme
+  new: aux
+  error: unsafe_lock
+- name: trailing dot in cache directory
+  action: admission
+  old: v2
+  new: v2.
+  error: unsafe_lock
+- name: floating Zenodo record
+  action: admission
+  old: zenodo://2/
+  new: zenodo://latest/
+  error: invalid_lock
+  source_error: invalid_registry
+- name: bad Zenodo on unselected file
+  action: admission
+  old: zenodo://1/config
+  new: zenodo://one/config
+  error: invalid_lock
+  source_error: invalid_registry
+- name: malformed description
+  action: admission
+  old: Molecular potential
+  new: bad\ud800
+  error: invalid_lock
+  source_error: invalid_registry
+- name: malformed profile string
+  action: admission
+  old: relu
+  new: bad\ud800
+  error: invalid_lock
+  source_error: invalid_profile
+- name: alloy percentage
+  action: admission
+  old: Molecular potential
+  new: Potential for 50%Fe 50%Ni alloys
+- name: science key in prose
+  action: admission
+  old: Molecular potential
+  new: key=energy
+- name: custom pinned source
+  action: admission
+  old: zenodo://1/config
+  new: custom+store://rev1/config
+- name: reserved auth_key
+  action: admission
+  old: activation
+  new: auth_key
+  error: unsafe_lock
+- name: reserved s3_secret_key
+  action: admission
+  old: activation
+  new: s3_secret_key
+  error: unsafe_lock
+- name: reserved azure_storage_account_key
+  action: admission
+  old: activation
+  new: azure_storage_account_key
+  error: unsafe_lock
+- name: reserved on_sanity_check_start
+  action: admission
+  old: activation
+  new: on_sanity_check_start
+  error: unsafe_lock
+- name: reserved on_optimizer_step
+  action: admission
+  old: activation
+  new: on_optimizer_step
+  error: unsafe_lock
+- name: reserved on_evaluate
+  action: admission
+  old: activation
+  new: on_evaluate
+  error: unsafe_lock
+- name: reserved on_log
+  action: admission
+  old: activation
+  new: on_log
+  error: unsafe_lock
+- name: reserved on_predict_end
+  action: admission
+  old: activation
+  new: on_predict_end
+  error: unsafe_lock
+- name: reserved onCustomEvent
+  action: admission
+  old: activation
+  new: onCustomEvent
+  error: unsafe_lock
+- name: plaintext password
+  action: admission
+  old: relu
+  new: password=demo
+  error: unsafe_lock
+- name: embedded credential
+  action: admission
+  old: Molecular potential
+  new: run with s3_secret_key = demo
+  error: unsafe_lock
+- name: Chinese token URL
+  action: admission
+  old: Molecular potential
+  new: 下载https://example.org/model?token=example
+  error: unsafe_lock
+- name: Chinese signature URL
+  action: admission
+  old: Molecular potential
+  new: 下载https://example.org/model?X-Amz-Signature=example
+  error: unsafe_lock
+- name: Chinese encoded URL
+  action: admission
+  old: relu
+  new: 源https://example.org/data?%74oken=demo
+  error: unsafe_lock
+- name: Chinese parameter URL
+  action: admission
+  old: relu
+  new: 源https://example.org/data?token=demo
+  error: unsafe_lock
+- name: tokenizer mask_token
+  action: admission
+  old: '"min"'
+  new: '"mask_token":"[MASK]","min"'
+- name: tokenizer pad_token
+  action: admission
+  old: '"seed"'
+  new: '"pad_token":"<pad>","seed"'
+- name: tokenizer use_cls_token
+  action: admission
+  old: '"zero"'
+  new: '"use_cls_token":true,"zero"'
+- name: credential and absent role
+  action: precedence
+  old: activation
+  new: aws_session_token
+  missing: weights
+  error: unknown_role
+- name: device and absent role
+  action: precedence
+  old: config.json
+  new: aux
+  missing: weights
+  error: unknown_role
+- name: earlier signed link and absent role
+  action: precedence
+  old: example.org/qm9
+  new: example.org/qm9?token=x
+  missing: weights
+  error: unknown_role
+- name: earlier signed link and absent pin
+  action: precedence
+  old: example.org/qm9
+  new: example.org/qm9?token=x
+  missing: mace
+  error: unknown_artifact
+- name: 'reserved db_secret'
+  action: admission
+  old: 'activation'
+  new: 'db_secret'
+  error: unsafe_lock
+- name: 'reserved serviceSecret'
+  action: admission
+  old: 'activation'
+  new: 'serviceSecret'
+  error: unsafe_lock
+- name: 'reserved db_passwd'
+  action: admission
+  old: 'activation'
+  new: 'db_passwd'
+  error: unsafe_lock
+- name: 'reserved pre_train_script'
+  action: admission
+  old: 'activation'
+  new: 'pre_train_script'
+  error: unsafe_lock
+- name: 'reserved afterFitCommand'
+  action: admission
+  old: 'activation'
+  new: 'afterFitCommand'
+  error: unsafe_lock
+- name: 'reserved pre_train_cmd'
+  action: admission
+  old: 'activation'
+  new: 'pre_train_cmd'
+  error: unsafe_lock
+- name: 'assignment db_secret=demo'
+  action: admission
+  old: 'relu'
+  new: 'db_secret=demo'
+  error: unsafe_lock
+- name: 'assignment DB_SECRET : demo'
+  action: admission
+  old: 'relu'
+  new: 'DB_SECRET : demo'
+  error: unsafe_lock
+- name: 'assignment label=db_secret=demo'
+  action: admission
+  old: 'relu'
+  new: 'label=db_secret=demo'
+  error: unsafe_lock
+- name: 'assignment pre_train_script=run.py'
+  action: admission
+  old: 'relu'
+  new: 'pre_train_script=run.py'
+  error: unsafe_lock
+- name: 'tokenizer additional_special_token'
+  action: admission
+  old: '"bias"'
+  new: '"additional_special_token":"<cls>","bias"'
+- name: 'tokenizer add_special_token'
+  action: admission
+  old: '"bias"'
+  new: '"add_special_token":"<cls>","bias"'
+- name: 'boolean on_the_fly'
+  action: admission
+  old: '"seed"'
+  new: '"on_the_fly":true,"seed"'
+- name: 'boolean on_the_fly_preprocessing'
+  action: admission
+  old: '"seed"'
+  new: '"on_the_fly_preprocessing":true,"seed"'
+- name: 'prose percentage'
+  action: admission
+  old: 'Molecular potential'
+  new: '50%Fe and 10%Co'
+- name: 'transcript parameter'
+  action: admission
+  old: '"zero"'
+  new: '"transcript":"rna","zero"'
+- name: execution pre_train_script_path
+  action: admission
+  old: '"activation"'
+  new: '"pre_train_script_path"'
+  error: unsafe_lock
+- name: execution post-fit-script-path
+  action: admission
+  old: '"activation"'
+  new: '"post-fit-script-path"'
+  error: unsafe_lock
+- name: execution preTrainScriptPath
+  action: admission
+  old: '"activation"'
+  new: '"preTrainScriptPath"'
+  error: unsafe_lock
+- name: checkpoint assignment
+  action: admission
+  old: relu
+  new: checkpoint=/home/alice/models/best.pt
+  error: unsafe_lock
+- name: traversal option
+  action: admission
+  old: relu
+  new: --output=../results
+  error: unsafe_lock
+- name: quoted traversal
+  action: admission
+  old: relu
+  new: trainer --output '../results'
+  error: unsafe_lock
+- name: quoted checkpoint
+  action: admission
+  old: relu
+  new: checkpoint=\"/home/alice/best.pt\"
+  error: unsafe_lock
+- name: embedded drive
+  action: admission
+  old: relu
+  new: --output=C:\\models\\best.pt
+  error: unsafe_lock
+- name: embedded prose path
+  action: admission
+  old: relu
+  new: redirect to /tmp/checkpoint
+  error: unsafe_lock
+- name: token option
+  action: admission
+  old: relu
+  new: --token demo
+  error: unsafe_lock
+- name: password option
+  action: admission
+  old: relu
+  new: --password demo
+  error: unsafe_lock
+- name: quoted credential option
+  action: admission
+  old: relu
+  new: train --api-key 'demo'
+  error: unsafe_lock
+- name: shell credential default
+  action: admission
+  old: relu
+  new: ${DB_SECRET:=demo}
+  error: unsafe_lock
+- name: shell token fallback
+  action: admission
+  old: relu
+  new: ${TOKEN:-demo}
+  error: unsafe_lock
+- name: local absolute locator
+  action: admission
+  old: zenodo://1/config.json
+  new: local:///mnt/data/qm9
+  error: unsafe_lock
+- name: remote file argument
+  action: admission
+  old: relu
+  new: --input https://example.org/models/run.pt
+- name: tokenizer argument
+  action: admission
+  old: relu
+  new: --mask-token [MASK] --ratio=50%Fe
+- name: remote pinned locator
+  action: admission
+  old: zenodo://1/config.json
+  new: hf://team/model@abcdef1234567890/config.json
+- name: path and absent role
+  action: precedence
+  old: relu
+  new: checkpoint=/home/alice/models/best.pt
+  missing: weights
+  error: unknown_role
+- name: spaced token argv
+  action: admission
+  old: relu
+  new: '[\"train\", \"--token\", \"demo\"]'
+  error: unsafe_lock
+- name: compact password argv
+  action: admission
+  old: relu
+  new: '[\"train\",\"--password\",\"demo\"]'
+  error: unsafe_lock
+- name: single quoted API argv
+  action: admission
+  old: relu
+  new: '[''train'', ''--api-key'', ''demo'']'
+  error: unsafe_lock
+- name: shell secret fallback
+  action: admission
+  old: relu
+  new: ${DB_SECRET-demo}
+  error: unsafe_lock
+- name: shell password assignment
+  action: admission
+  old: relu
+  new: ${PASSWORD=demo}
+  error: unsafe_lock
+- name: shell tokenizer fallback
+  action: admission
+  old: relu
+  new: ${MASK_TOKEN-default}
+- name: tokenizer argv
+  action: admission
+  old: relu
+  new: '[\"--mask-token\",\"[MASK]\",\"--additional-special-token\",\"<atom>\"]'
+- name: training file label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: train.xyz'
+- name: supplementary file label
+  action: admission
+  old: Molecular potential
+  new: 'Supplementary file: config.json'
+- name: remote file label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: https://example.org/config.json'
+- name: scientific energy units
+  action: admission
+  old: Molecular potential
+  new: Energy per atom (eV /atom)
+- name: absolute path after label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: /home/alice/train.xyz'
+  error: unsafe_lock
+- name: traversal after label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: ../train.xyz'
+  error: unsafe_lock
+- name: file URI after label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: file:///home/alice/train.xyz'
+  error: unsafe_lock
+- name: relative file URI
+  action: admission
+  old: Molecular potential
+  new: file:train.xyz
+  error: unsafe_lock
+- name: signed URL after label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: https://example.org/config?token=demo'
+  error: unsafe_lock
+- name: credential after label
+  action: admission
+  old: Molecular potential
+  new: 'Training file: train.xyz --token demo'
+  error: unsafe_lock
+- name: path after units
+  action: admission
+  old: Molecular potential
+  new: Energy (eV /atom) in /tmp/results
+  error: unsafe_lock
+- name: Markdown absolute path
+  action: admission
+  old: Molecular potential
+  new: 'Training file: `/home/alice/train.xyz`'
+  error: unsafe_lock
+- name: Markdown checkpoint traversal
+  action: admission
+  old: Molecular potential
+  new: checkpoint=`../weights.pt`
+  error: unsafe_lock
+- name: Markdown traversal terminator
+  action: admission
+  old: Molecular potential
+  new: output=`runs/..`
+  error: unsafe_lock
+- name: Markdown token argument
+  action: admission
+  old: Molecular potential
+  new: 'training option: `--token demo`'
+  error: unsafe_lock
+- name: Markdown quoted option
+  action: admission
+  old: Molecular potential
+  new: run ``--password`` demo
+  error: unsafe_lock
+- name: Markdown credential field
+  action: admission
+  old: Molecular potential
+  new: '`db_secret` = demo'
+  error: unsafe_lock
+- name: Markdown bearer
+  action: admission
+  old: Molecular potential
+  new: 'header: `Bearer demo`'
+  error: unsafe_lock
+- name: quoted bearer
+  action: admission
+  old: Molecular potential
+  new: 'header: \"Bearer demo\"'
+  error: unsafe_lock
+- name: quoted bearer prefix
+  action: admission
+  old: Molecular potential
+  new: 'header: ''Bearer'' demo'
+  error: unsafe_lock
+- name: quoted typographic argument
+  action: admission
+  old: Molecular potential
+  new: run “--token demo”
+  error: unsafe_lock
+- name: encoded Markdown credential
+  action: admission
+  old: Molecular potential
+  new: source https://example.org/model?args=%60--token%20demo%60
+  error: unsafe_lock
+- name: Markdown filename
+  action: admission
+  old: Molecular potential
+  new: 'Training file: `train.xyz`'
+- name: Markdown remote locator
+  action: admission
+  old: Molecular potential
+  new: 'Training file: `https://example.org/train.xyz`'
+- name: Markdown tokenizer arguments
+  action: admission
+  old: Molecular potential
+  new: run `--mask-token [MASK] --additional-special-token <atom>`
+- name: Markdown scientific units
+  action: admission
+  old: Molecular potential
+  new: Energy `(eV /atom)` for `50%Fe`
+- name: Chinese path
+  action: admission
+  old: Molecular potential
+  new: '训练文件：/home/alice/train.xyz'
+  error: unsafe_lock
+- name: Chinese option
+  action: admission
+  old: Molecular potential
+  new: '训练，--token demo'
+  error: unsafe_lock
+- name: Chinese bearer
+  action: admission
+  old: Molecular potential
+  new: '令牌：Bearer demo'
+  error: unsafe_lock
+- name: bold path
+  action: admission
+  old: Molecular potential
+  new: 'Training file: **/home/alice/train.xyz**'
+  error: unsafe_lock
+- name: italic option
+  action: admission
+  old: Molecular potential
+  new: 'Use *--token demo*'
+  error: unsafe_lock
+- name: parenthesized option
+  action: admission
+  old: Molecular potential
+  new: 'run (--token demo)'
+  error: unsafe_lock
+- name: braced option
+  action: admission
+  old: Molecular potential
+  new: 'run {--password demo}'
+  error: unsafe_lock
+- name: underscore path
+  action: admission
+  old: Molecular potential
+  new: '__/home/alice/train.xyz__'
+  error: unsafe_lock
+- name: bold quoted argument
+  action: admission
+  old: Molecular potential
+  new: 'run **--api-key** demo'
+  error: unsafe_lock
+- name: CJK quoted credential
+  action: admission
+  old: Molecular potential
+  new: '命令「--token demo」'
+  error: unsafe_lock
+- name: nested emphasis traversal
+  action: admission
+  old: Molecular potential
+  new: '(**../weights.pt**)'
+  error: unsafe_lock
+- name: Chinese filename
+  action: admission
+  old: Molecular potential
+  new: '训练文件：**train.xyz**'
+- name: bold remote
+  action: admission
+  old: Molecular potential
+  new: 'Training file: **https://example.org/train.xyz**'
+- name: parenthesized tokenizer
+  action: admission
+  old: Molecular potential
+  new: '(--mask-token [MASK])'
+- name: scientific emphasis
+  action: admission
+  old: Molecular potential
+  new: '能量：**(eV /atom)** 50%Fe'
+- name: basis slash
+  action: admission
+  old: QM9
+  new: CCSD(T)/CBS benchmark
+- name: unit slash
+  action: admission
+  old: QM9
+  new: XYZ (Å)/kcal
+- name: multiline title
+  action: admission
+  old: QM9
+  new: "CCSD(T)/CBS benchmark\u0085XYZ (Å)/kcal"
+- name: next line option
+  action: admission
+  old: QM9
+  new: "Training --token\u0085demo"
+  error: unsafe_lock
+- name: next line bearer
+  action: admission
+  old: QM9
+  new: "Training Bearer\u0085demo"
+  error: unsafe_lock
+- name: next line assignment
+  action: admission
+  old: QM9
+  new: "Training password\u0085=\u0085demo"
+  error: unsafe_lock
+- name: Unicode quoted argument
+  action: admission
+  old: QM9
+  new: "CCSD(T)/CBS **--api-key**\u2028demo"
+  error: unsafe_lock
+- name: path after method
+  action: admission
+  old: QM9
+  new: CCSD(T)/home/alice/train.xyz
+  error: unsafe_lock
+- name: path after basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/CBS benchmark **/tmp/results**
+  error: unsafe_lock
+- name: traversal after unit
+  action: admission
+  old: QM9
+  new: XYZ (Å)/kcal ../weights.pt
+  error: unsafe_lock
+- name: closing CJK quote
+  action: admission
+  old: Molecular potential
+  new: 'run 「--token」 demo'
+  error: unsafe_lock
+- name: fullwidth assignment
+  action: admission
+  old: Molecular potential
+  new: '配置：password：demo'
+  error: unsafe_lock
+- name: bold file label
+  action: admission
+  old: Molecular potential
+  new: 'Training **file:** train.xyz'
+- name: polarized basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/6-31G(d) benchmark
+- name: augmented basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/aug-cc-pV(T+d)Z benchmark
+- name: sentence final basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/CBS.
+- name: absolute path adjoining basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/6-31G(d)/home/alice/train.xyz
+  error: unsafe_lock
+- name: traversal adjoining basis
+  action: admission
+  old: QM9
+  new: CCSD(T)/aug-cc-pV(T+d)Z/../weights.pt
+  error: unsafe_lock
+- name: path following period
+  action: admission
+  old: QM9
+  new: CCSD(T)/CBS. **/tmp/results**
+  error: unsafe_lock
+- name: credential following basis
+  action: admission
+  old: QM9
+  new: "CCSD(T)/6-31G(d) 「--token」\u0085demo"
+  error: unsafe_lock
+- name: case colliding cache role
+  action: admission
+  old: config
+  new: WEIGHTS
+  error: unsafe_lock
+- name: electronvolt per atom
+  action: admission
+  old: Molecular potential
+  new: 'Energy (eV)/atom'
+- name: millielectronvolt per atom
+  action: admission
+  old: Molecular potential
+  new: 'MAE (meV)/atom'
+- name: remote parenthesized component
+  action: admission
+  old: Molecular potential
+  new: 'https://data.example.org/set(v2)/weights.pt'
+- name: remote underscore suffix
+  action: admission
+  old: Molecular potential
+  new: 'https://repo.example.org/models_v2_/best.pt'
+- name: quoted tokenizer value
+  action: admission
+  old: Molecular potential
+  new: 'run --mask-token「demo」'
+- name: fullwidth tokenizer comma
+  action: admission
+  old: Molecular potential
+  new: 'run --additional-special-token，demo'
+- name: remote and units
+  action: admission
+  old: Molecular potential
+  new: 'Energy (eV)/atom https://data.example.org/set%28v2%29/weights.pt'
+- name: CJK option value
+  action: admission
+  old: Molecular potential
+  new: 'run --token「demo」'
+  error: unsafe_lock
+- name: fullwidth option comma
+  action: admission
+  old: Molecular potential
+  new: 'run --token，demo'
+  error: unsafe_lock
+- name: CJK bearer value
+  action: admission
+  old: Molecular potential
+  new: 'Bearer『demo』'
+  error: unsafe_lock
+- name: remote decoded traversal
+  action: admission
+  old: Molecular potential
+  new: 'https://data.example.org/set(v2)/%2E%2E/weights.pt'
+  error: unsafe_lock
+- name: remote decoded credential
+  action: admission
+  old: Molecular potential
+  new: 'https://repo.example.org/models_v2_/best.pt?%74oken=demo'
+  error: unsafe_lock
+- name: remote followed by local path
+  action: admission
+  old: Molecular potential
+  new: 'https://example.org/set(v2)/train.xyz **/tmp/results**'
+  error: unsafe_lock
+- name: remote decoded option
+  action: admission
+  old: Molecular potential
+  new: 'https://example.org/set(v2)/weights.pt?args=--token%EF%BC%8Cdemo'
+  error: unsafe_lock
+- name: compound force unit
+  action: admission
+  old: Molecular potential
+  new: 'Forces (kcal/mol)/Å'
+- name: compound energy per atom
+  action: admission
+  old: Molecular potential
+  new: 'Energy (kJ/mol)/atom'
+- name: bracketed basis pair
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/cc-pV[D,T]Z'
+- name: bracketed basis range
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/cc-pV[TQ]Z'
+- name: braced basis pair
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/cc-pV{T,Q}Z'
+- name: bracketed method
+  action: admission
+  old: Molecular potential
+  new: '[CCSD(T)/CBS]'
+- name: ideographic basis separator
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/CBS、MP2'
+- name: en dash basis qualifier
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/CBS–quality'
+- name: remote space before parenthesized component
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://data.example.org/training%20set(v2)/weights.pt'
+- name: remote space before underscore suffix
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://data.example.org/training%20set_/weights.pt'
+- name: compound unit path
+  action: admission
+  old: Molecular potential
+  new: 'Energy (kJ/mol)/home/alice/train.xyz'
+  error: unsafe_lock
+- name: bracketed basis path
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/cc-pV[D,T]Z/home/alice/train.xyz'
+  error: unsafe_lock
+- name: braced basis traversal
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/cc-pV{T,Q}Z/../weights.pt'
+  error: unsafe_lock
+- name: unbalanced basis
+  action: admission
+  old: Molecular potential
+  new: 'CCSD(T)/cc-pV[D,T}Z'
+  error: unsafe_lock
+- name: credential beside scientific punctuation
+  action: admission
+  old: Molecular potential
+  new: '[CCSD(T)/CBS]、--token「demo」'
+  error: unsafe_lock
+- name: traversal after encoded space
+  action: admission
+  old: Molecular potential
+  new: 'https://data.example.org/training%20set(v2)/%2e%2e/weights.pt'
+  error: unsafe_lock
+- name: credential after encoded space
+  action: admission
+  old: Molecular potential
+  new: 'https://data.example.org/training%20set(v2)/weights.pt?%74oken=demo'
+  error: unsafe_lock
+- name: local path beside encoded space
+  action: admission
+  old: Molecular potential
+  new: 'https://data.example.org/training%20set(v2)/weights.pt **/tmp/results**'
+  error: unsafe_lock
+- name: encoded absolute query after space
+  action: admission
+  old: Molecular potential
+  new: 'https://data.example.org/training%20set(v2)/weights.pt?file_name=%2Fhome%2Falice%2Ftrain.xyz'
+  error: unsafe_lock
+- name: proxy parenthesized component
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/set(v2)/weights.pt'
+- name: proxy underscore suffix
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/set_/weights.pt'
+- name: proxy encoded space
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/training%20set(v2)/weights.pt'
+- name: proxy multiple mirrors
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/a&b(v2)/download?url=https://data.example.org/set_/weights.pt&mirror=https://backup.example.org/set(v2)/weights.pt'
+- name: proxy nested traversal
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/training%20set(v2)/%2e%2e/weights.pt'
+  error: unsafe_lock
+- name: proxy nested signature
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/set_/weights.pt?X-Amz-%53ignature=demo'
+  error: unsafe_lock
+- name: proxy local query
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/set(v2)/weights.pt&dest=/home/alice/train.xyz'
+  error: unsafe_lock
+- name: proxy encoded local query
+  action: admission
+  old: zenodo://1/mace.model
+  new: 'https://lab.example.org/download?url=https://data.example.org/set_/weights.pt&dest=%2Fhome%2Falice%2Ftrain.xyz'
+  error: unsafe_lock

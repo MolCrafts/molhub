@@ -7,6 +7,7 @@ import {
   type MolhubRegistry,
   type RegistryEntry,
   toRegistryEntry,
+  YAML_OUTPUT_SCHEMA,
 } from "@molcrafts/molhub/core";
 import yaml from "js-yaml";
 
@@ -44,7 +45,7 @@ export class RegistryBuilder {
     writeFileSync(jsonPath, `${JSON.stringify(registry, null, 2)}\n`, "utf8");
     writeFileSync(
       yamlPath,
-      yaml.dump(registry, { noRefs: true, sortKeys: false, indent: 2 }),
+      yaml.dump(registry, { schema: YAML_OUTPUT_SCHEMA, noRefs: true, sortKeys: false, indent: 2 }),
       "utf8",
     );
     return {

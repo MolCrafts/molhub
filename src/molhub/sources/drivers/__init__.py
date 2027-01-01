@@ -50,6 +50,7 @@ class Drivers:
         return cls(
             (
                 HttpsSource(),
+                HttpsSource(scheme="http"),
                 ZenodoSource(),
                 FigshareSource(),
                 HuggingFaceSource(),

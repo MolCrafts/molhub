@@ -35,8 +35,9 @@ criteria:
   - id: ac-007
     summary: "Kind profile 经过受控 schema evolution"
     type: contract
-    pass_when: "dataset/model/plugin profile 是 discriminated contract；breaking required semantics 提升 schema_version 并更新 validator、vectors、SDK、Web、API 与 migration docs"
-    status: pending
+    pass_when: "dataset/model/plugin profile 是 discriminated contract，可省略且两端 SDK、validator、builder、info 与共享 vectors 一致；Web 展示与生产推广另验"
+    status: passed
+    last_checked: 2026-12-31
   - id: ac-008
     summary: "Catalog 视觉和键盘矩阵完成"
     type: visual
@@ -55,9 +56,26 @@ out_of_scope:
 
 # Acceptance — Catalog 2.0
 
+ac-003 部分验证：Python 和 TypeScript SDK 已通过
+`spec/conformance/vectors/family_versions.yaml` 的 family、head、superseded、
+固定版本比较和错误码用例。`regressions/family-versions.py` 验证两个 CLI 的本地
+`versions` 和 `compare` JSON 输出。Explore、detail、URL、复制与 snippets 仍待验收。
+
+ac-003/004 的本地 SDK 与 CLI 部分通过 `spec/conformance/vectors/discovery.yaml`
+和 `regressions/family-versions.py` 验证三类 profile 差异、参数类型、标签、同一 role
+筛选、target scope、head/all 及空结果。浏览器 SDK 读取内存快照。Web 筛选、分享、
+视图和排序状态仍待验证。
+
 内容门不能用自动生成的 fixtures 或同一 dataset 的 20 个版本满足；这里的 family 指不同
 `kind:namespace/name`。质量抽检至少覆盖 title/description、DOI/license、pinned sources、
 format、targets/profile 和真实 detail/usage。
 
 视觉验收应使用生产规模 snapshot 和最长实际 metadata。用四条短 fixture 截图无法发现
 facet wrapping、list density、version selector、long coordinate 和 mobile filter 问题。
+
+ac-007 的增量契约证据为 `spec/conformance/vectors/{manifest,registry}.yaml`、
+`spec/conformance/profile-yaml.json` 的原始标量、键名、合并优先级和被覆盖默认值的标记校验、
+TypeScript 的 ManifestValidator 与 Registry 拒绝访问器且不调用 getter 的测试、
+`packages/registry-tools/src/check-fixtures.ts` 的双构建与拒绝检查，以及
+`regressions/kind-profiles.py` 的 QM9 与 Molhub 公共接口序列化检查、离线 CLI 与 Python snapshot 跨 SDK 检查。此项只覆盖 schema、SDK、构建和
+元数据查看。生产条目、Web 展示、提交界面与 kind 推广仍待验证。

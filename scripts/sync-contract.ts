@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
@@ -39,7 +40,11 @@ const typescriptRegistryValidatorPath = path.join(
 const check = process.argv.includes("--check");
 
 const manifestSource = await readFile(manifestSourcePath, "utf8");
-const registrySource = await readFile(registrySourcePath, "utf8");
+const registryTemplate = await readFile(registrySourcePath, "utf8");
+const shared = /^  # BEGIN shared profiles$[\s\S]*?^  # END shared profiles$/m;
+const profiles = manifestSource.match(shared)?.[0];
+if (!profiles || !shared.test(registryTemplate)) throw new Error("Missing profile markers.");
+const registrySource = registryTemplate.replace(shared, () => profiles);
 
 function typescriptBundle(source: string, sourceName: string, exportName: string): string {
   const parsed = yaml.load(source);
@@ -81,8 +86,43 @@ function typescriptValidator(source: string, sourceName: string): string {
   ].join("\n");
 }
 
+const lockName = "project-lock.schema.yaml";
+const lockPath = path.join(root, "spec", lockName);
+const header = (await readFile(lockPath, "utf8")).split("$defs:")[0];
+const { $defs } = yaml.load(registrySource) as {
+  $defs: {
+    artifact: {
+      required: string[];
+      properties: { digest: { oneOf: { type: string }[]; description: string } };
+      anyOf: { properties?: { digest?: object }; required?: string[] }[];
+    };
+  };
+};
+const file = $defs.artifact;
+file.required = file.required.filter((field) => field !== "digest");
+// A missing digest cannot satisfy the aggregate's digest-or-size condition.
+file.anyOf = file.anyOf.map((rule) =>
+  rule.properties?.digest ? { required: ["digest"] } : rule,
+);
+const digest = file.properties.digest;
+digest.oneOf = digest.oneOf.filter((rule) => rule.type !== "null");
+digest.description = "Published digest, omitted when unavailable.";
+const lockSource = header + yaml.dump({ $defs }, { noRefs: true });
+const tsDir = path.dirname(typescriptRegistryPath);
 const outputs = [
+  { path: lockPath, contents: lockSource },
+  { path: path.join(path.dirname(pythonPath), lockName), contents: lockSource },
+  {
+    path: path.join(tsDir, "generated-project-lock-schema.ts"),
+    contents: typescriptBundle(lockSource, lockName, "PROJECT_LOCK_SCHEMA"),
+  },
+  {
+    path: path.join(tsDir, "generated-project-lock-validator.ts"),
+    contents: typescriptValidator(lockSource, lockName),
+  },
+  { path: registrySourcePath, contents: registrySource },
   { path: pythonPath, contents: manifestSource },
+  { path: path.join(path.dirname(pythonPath), "registry.schema.yaml"), contents: registrySource },
   {
     path: typescriptManifestPath,
     contents: typescriptBundle(manifestSource, "manifest.schema.yaml", "MANIFEST_SCHEMA"),
@@ -122,3 +162,10 @@ if (check) {
   for (const output of outputs) await writeFile(output.path, output.contents, "utf8");
   process.stdout.write("Updated Python and TypeScript contract bundles.\n");
 }
+
+// Keep all artifact metadata in the Node fallback synchronized with Python.
+execFileSync(
+  "uv",
+  ["run", "--no-sync", "python", "scripts/sync-bundled-registry.py", ...(check ? ["--check"] : [])],
+  { cwd: root, stdio: "inherit" },
+);

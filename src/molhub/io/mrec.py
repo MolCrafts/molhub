@@ -223,6 +223,7 @@ class MrecWriter:
             "first_frame": np.asarray(self._first, dtype=np.uint64).reshape(n),
             "n_frames": np.asarray(self._frames, dtype=np.uint64).reshape(n),
             "n_atoms": np.asarray(self._atoms, dtype=np.uint64).reshape(n),
+            "has_trajectory": np.asarray(self._frames, dtype=np.uint64).reshape(n) > 0,
         }
         for name, values in self._index.items():
             columns[name] = np.asarray(values).reshape(n)

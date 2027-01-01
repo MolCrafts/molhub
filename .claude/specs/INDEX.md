@@ -23,10 +23,10 @@
 | 04 | [Web Catalog 与视觉语言](molhub-product-04-web-catalog-design.md) | implemented | TanStack Start + Rsbuild + Rstest、tokens、catalog/detail/submit |
 | 05 | [MolHub Inspector](molhub-product-05-inspector.md) | in-progress | MolVis + MolPlot vertical slice；MolRec/Zarr 与 atom/environment 仍待数据面 |
 | 06 | [文档、发布与 Registry 运营](molhub-product-06-docs-operations.md) | in-progress | Docs/release/health 已实现；正式 Web/API 部署仍待生产凭据 |
-| 07 | [Live Registry 分发](molhub-product-07-live-registry-distribution.md) | proposed | 官方静态 snapshot、显式更新、离线 cache/bundled fallback、跨 SDK revision |
+| 07 | [Live Registry 分发](molhub-product-07-live-registry-distribution.md) | in-progress | 官方静态 snapshot、显式更新、离线 cache/bundled fallback、跨 SDK revision |
 | 08 | [Catalog 2.0](molhub-product-08-catalog-v2.md) | proposed | 20+ curated families、版本比较、科学 facets、kind profiles 与 UI 信息架构 |
 | 09 | [Assisted Onboarding](molhub-product-09-assisted-onboarding.md) | proposed | DOI/source URL import、证据化预填、向导式 manifest 与安全 metadata API |
-| 10 | [Reproducible Projects](molhub-product-10-reproducible-projects.md) | proposed | molhub.toml/lock、多 artifact sync、drift、citation 与跨 SDK parity |
+| 10 | [Reproducible Projects](molhub-product-10-reproducible-projects.md) | in-progress | molhub.toml/lock、多 artifact sync、drift、citation 与跨 SDK parity |
 
 每份 spec 都有同名 `.acceptance.md`。Acceptance status 比 spec 顶层状态更细；不得为了
 让整份 spec 看起来完成而把 production、visual 或 cross-repo criteria 提前标绿。
@@ -99,7 +99,7 @@ run-specific configuration.
 
 1. 完成 03/06 尚未通过的 production gates：正式 D1/API/Web、真实 submission→PR→merge
    smoke、registry dispatch/revision；
-2. 评审并实现 07，让 registry 数据更新与 SDK 发版解耦，同时保留默认 offline resolve；
+2. 完成 07，让 registry 数据更新与 SDK 发版解耦，同时保留默认 offline resolve；
 3. 实现 08 Phase 1–3：诚实的 kind UI、production-sized curated catalog、scientific facets、
    artifact family/version comparison 和视觉矩阵；
 4. 继续 05（它是 Inspector 2.0 的唯一真相源）：在 MolVis/MolRec 边界补 remote primitives、
@@ -108,8 +108,8 @@ run-specific configuration.
 6. 实现 10 的 Python deterministic lock/sync，再做 Node parity 与 citation；
 7. 只有 kind profile schema 和真实内容都准备好后，执行 08 Phase 4 并在首页推广 model/plugin。
 
-07–10 当前为 `proposed`。进入实现前逐份确认产品选择，尤其是 07 的“显式更新而非默认联网”、
-08 的 20-family launch gate、09 的 allowlisted importer boundary，以及 10 的 pinned-only intent。
+08–09 当前为 `proposed`。进入实现前逐份确认产品选择，尤其是 07 的“显式更新而非默认联网”、
+08 的 20-family launch gate、09 的 allowlisted importer boundary。10 已确认 pinned-only intent。
 
 ## Superseded specs
 

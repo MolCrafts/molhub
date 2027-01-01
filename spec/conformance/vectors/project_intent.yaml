@@ -1,0 +1,190 @@
+description: Pinned project edits and canonical UTF-8 TOML
+roles:
+  dataset:molcrafts/qm9@v2: [main, exclude]
+  dataset:molcrafts/qm9@v1: [main]
+  model:example/mace@1.0: [weights]
+  plugin:lab/view@xray-1: ["😀", "\uE000", 'a"b']
+cases:
+  - name: product example
+    input: |
+      schema_version = 1
+
+      [[artifacts]]
+      coordinate = "dataset:molcrafts/qm9@v2"
+      roles = ["main", "exclude"]
+
+      [[artifacts]]
+      coordinate = "model:example/mace@1.0"
+      roles = ["weights"]
+    expect: &example
+      entries:
+        - {coordinate: dataset:molcrafts/qm9@v2, roles: [exclude, main]}
+        - {coordinate: model:example/mace@1.0, roles: [weights]}
+      toml: |
+        schema_version = 1
+
+        [[artifacts]]
+        coordinate = "dataset:molcrafts/qm9@v2"
+        roles = ["exclude", "main"]
+
+        [[artifacts]]
+        coordinate = "model:example/mace@1.0"
+        roles = ["weights"]
+  - name: shuffled omitted and union
+    input: |
+      schema_version=1 # edit
+      [[ artifacts ]]
+      coordinate='model:example/mace@1.0'
+      [[artifacts]]
+      roles = [ # keep
+        'main',
+      ]
+      coordinate="dataset:molcrafts/qm9@v2"
+    add: qm9@v2
+    roles: [exclude]
+    expect: *example
+  - name: scalar order and opaque label
+    input: &empty "schema_version = 1\n"
+    add: plugin:lab/view@xray-1
+    expect:
+      entries:
+        - {coordinate: plugin:lab/view@xray-1, roles: ['a"b', "", "😀"]}
+      toml: |
+        schema_version = 1
+
+        [[artifacts]]
+        coordinate = "plugin:lab/view@xray-1"
+        roles = ["a\"b", "", "😀"]
+  - name: distinct versions
+    input: &qm9 |
+      schema_version = 1
+      [[artifacts]]
+      coordinate = "dataset:molcrafts/qm9@v2"
+    add: qm9@v1
+    expect:
+      entries:
+        - {coordinate: dataset:molcrafts/qm9@v1, roles: [main]}
+        - {coordinate: dataset:molcrafts/qm9@v2, roles: [exclude, main]}
+      toml: |
+        schema_version = 1
+
+        [[artifacts]]
+        coordinate = "dataset:molcrafts/qm9@v1"
+        roles = ["main"]
+
+        [[artifacts]]
+        coordinate = "dataset:molcrafts/qm9@v2"
+        roles = ["exclude", "main"]
+  - name: stale removal
+    input: |
+      schema_version=1
+      [[artifacts]]
+      coordinate='dataset:molcrafts/qm9@v0'
+    remove: qm9@v0
+    expect: {entries: [], toml: *empty}
+  - name: missing entry
+    input: *qm9
+    remove: qm9@v1
+    expect: {error: entry_missing}
+  - name: missing artifact
+    input: *empty
+    add: qm9@v0
+    expect: {error: unknown_artifact}
+  - name: missing role even when expanding
+    input: *qm9
+    add: qm9@v2
+    roles: [nope]
+    expect: {error: unknown_role}
+  - name: repeated add role
+    input: *empty
+    add: qm9@v2
+    roles: [main, main]
+    expect: {error: duplicate_role}
+  - name: repeated role
+    input: |
+      schema_version=1
+      [[artifacts]]
+      coordinate='dataset:molcrafts/qm9@v2'
+      roles=['main', "ma\u0069n"]
+    expect: {error: duplicate_role}
+  - name: repeated table
+    input: |
+      schema_version=1
+      [[artifacts]]
+      coordinate='dataset:molcrafts/qm9@v2'
+      [[artifacts]]
+      coordinate='dataset:molcrafts/qm9@v2'
+    expect: {error: duplicate_coordinate}
+  - name: shorthand in file
+    input: "schema_version=1\n[[artifacts]]\ncoordinate='qm9@v2'"
+    expect: &badpin {error: invalid_coordinate}
+  - {name: missing version, input: *empty, add: qm9, expect: *badpin}
+  - {name: latest, input: *empty, add: qm9@LaTeSt, expect: *badpin}
+  - {name: wildcard, input: *empty, add: qm9@*, expect: *badpin}
+  - {name: dotted wildcard, input: *empty, add: qm9@1.X.2, expect: *badpin}
+  - {name: standalone wildcard, input: *empty, add: qm9@x, expect: *badpin}
+  - {name: range, input: *empty, add: qm9@1..2, expect: *badpin}
+  - {name: comparator, input: *empty, add: qm9@>=1, expect: *badpin}
+  - name: structure before pin
+    input: "schema_version=1\n[[artifacts]]\ncoordinate='wrong'\nroles=[]"
+    expect: &bad {error: invalid_project}
+  - name: locator
+    input: "schema_version=1\n[[artifacts]]\ncoordinate='dataset:molcrafts/qm9@v2'\nlocator='bad'"
+    expect: *bad
+  - {name: unknown root key, input: "schema_version=1\nurl='bad'", expect: *bad}
+  - {name: duplicate key, input: "schema_version=1\nschema_version=1", expect: *bad}
+  - {name: wrong type, input: "schema_version=true", expect: *bad}
+  - {name: malformed, input: "schema_version=1\n[[artifacts]", expect: *bad}
+  - {name: incomplete, input: "schema_version=1\n[[artifacts]]", expect: *bad}
+  - {name: no version field, input: "", expect: *bad}
+  - {name: unsupported table, input: "schema_version=1\n[artifacts]", expect: *bad}
+  - {name: empty role list, input: *qm9, add: qm9@v2, roles: [], expect: *bad}
+  - name: retained role invalid
+    input: |
+      schema_version=1
+      [[artifacts]]
+      coordinate='dataset:molcrafts/qm9@v2'
+      roles=['gone']
+    add: qm9@v2
+    expect: {error: unknown_role}
+  - name: role array must contain strings
+    input: "schema_version=1\n[[artifacts]]\ncoordinate='dataset:lab/a@v1'\nroles=[1]"
+    expect: *bad
+  - name: duplicate roles key
+    input: "schema_version=1\n[[artifacts]]\ncoordinate='dataset:lab/a@v1'\nroles=['x']\nroles=['y']"
+    expect: *bad
+  - name: unknown fields precede registry validation
+    input: "schema_version=1\n[[artifacts]]\ncoordinate='dataset:lab/a@v1'\nextra='x'"
+    expect: *bad
+  - name: unsupported multiline string
+    input: |
+      schema_version=1
+      [[artifacts]]
+      coordinate="""dataset:lab/a@1"""
+    expect: *bad
+  - name: stored selector rejected before registry lookup
+    input: "schema_version=1\n[[artifacts]]\ncoordinate='dataset:lab/a@1.x'"
+    expect: *badpin
+  - name: unsupported schema value
+    input: "schema_version=2"
+    expect: *bad
+  - name: unsupported quoted key
+    input: '"schema_version" = 1'
+    expect: *bad
+  - name: invalid UTF-8 BOM prefix
+    input: "\uFEFFschema_version=1"
+    expect: *bad
+  - name: doubled carriage return in comment
+    input: "schema_version=1 # test\r\r\n"
+    expect: *bad
+schema_cases:
+  - {valid: true, document: {schema_version: 1}}
+  - {valid: true, document: {schema_version: 1, artifacts: [{coordinate: dataset:lab/item@v1}]}}
+  - {valid: false, document: {schema_version: 1, extra: 1}}
+  - {valid: false, document: {schema_version: 1, artifacts: [{coordinate: qm9@v2}]}}
+  - {valid: false, document: {schema_version: 1, artifacts: [{coordinate: model:lab/m@LATEST}]}}
+  - {valid: false, document: {schema_version: 1, artifacts: [{coordinate: plugin:lab/p@v1.x}]}}
+  - {valid: false, document: {schema_version: 1, artifacts: [{coordinate: model:lab/m@1..2}]}}
+  - {valid: false, document: {schema_version: 1, artifacts: [{coordinate: dataset:lab/item@v1, roles: []}]}}
+  - {valid: false, document: {schema_version: 1, artifacts: [{coordinate: dataset:lab/item@v1, roles: [main, main]}]}}
+  - {valid: false, document: {schema_version: 1, artifacts: [{coordinate: dataset:lab/item@v1, digest: bad}]}}

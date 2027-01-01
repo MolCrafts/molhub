@@ -14,7 +14,15 @@ export const MANIFEST_SCHEMA = {
     "title",
     "artifacts"
   ],
+  "allOf": [
+    {
+      "$ref": "#/$defs/profileOwner"
+    }
+  ],
   "properties": {
+    "profile": {
+      "type": "object"
+    },
     "kind": {
       "enum": [
         "dataset",
@@ -142,7 +150,8 @@ export const MANIFEST_SCHEMA = {
         "size": {
           "description": "Byte count, from what the platform reports or from a HEAD request's content-length. Must be at least 1: zero is not a smaller artifact, it is the shape of a failed transfer. This project's own history has a 0-byte response cached as a valid exclusion list, and since `size` may be the only cross-check an artifact carries, `size: 0` would make that exact failure verify as correct.",
           "type": "integer",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
         },
         "locators": {
           "description": "Ordered candidate sources; earlier entries are preferred. Each must pin a version upstream understands -- a Figshare article id alone follows whatever becomes current, so use ``figshare://<id>/v<n>``.",
@@ -152,6 +161,288 @@ export const MANIFEST_SCHEMA = {
             "type": "string",
             "pattern": "^[a-z][a-z0-9+.-]*://.+$"
           }
+        }
+      }
+    },
+    "profileOwner": {
+      "type": "object",
+      "oneOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "dataset"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "profile": {
+                "$ref": "#/$defs/datasetProfile"
+              }
+            }
+          },
+          "else": false
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "model"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "profile": {
+                "$ref": "#/$defs/modelProfile"
+              }
+            }
+          },
+          "else": false
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "plugin"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "profile": {
+                "$ref": "#/$defs/pluginProfile"
+              }
+            }
+          },
+          "else": false
+        }
+      ]
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "vocabulary": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "datasetPin": {
+      "type": "string",
+      "pattern": "^dataset:[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*@[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "datasetProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "domains",
+        "tasks",
+        "splits",
+        "roles",
+        "authors"
+      ],
+      "properties": {
+        "kind": {
+          "const": "dataset"
+        },
+        "domains": {
+          "$ref": "#/$defs/vocabulary"
+        },
+        "tasks": {
+          "$ref": "#/$defs/vocabulary"
+        },
+        "sample_count": {
+          "$ref": "#/$defs/count"
+        },
+        "structure_count": {
+          "$ref": "#/$defs/count"
+        },
+        "elements": {
+          "$ref": "#/$defs/vocabulary"
+        },
+        "splits": {
+          "$ref": "#/$defs/vocabulary"
+        },
+        "roles": {
+          "$ref": "#/$defs/vocabulary"
+        },
+        "authors": {
+          "$ref": "#/$defs/vocabulary"
+        }
+      }
+    },
+    "declarations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/text"
+          },
+          "type": {
+            "$ref": "#/$defs/text"
+          },
+          "units": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    },
+    "modelProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "framework",
+        "format",
+        "task",
+        "elements",
+        "inputs",
+        "outputs",
+        "hyperparameters",
+        "training_datasets",
+        "checkpoint_roles",
+        "evaluations"
+      ],
+      "properties": {
+        "kind": {
+          "const": "model"
+        },
+        "framework": {
+          "$ref": "#/$defs/text"
+        },
+        "format": {
+          "$ref": "#/$defs/text"
+        },
+        "task": {
+          "$ref": "#/$defs/text"
+        },
+        "elements": {
+          "$ref": "#/$defs/vocabulary"
+        },
+        "inputs": {
+          "$ref": "#/$defs/declarations"
+        },
+        "outputs": {
+          "$ref": "#/$defs/declarations"
+        },
+        "hyperparameters": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/text"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "boolean",
+              "number"
+            ],
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "training_datasets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/datasetPin"
+          }
+        },
+        "checkpoint_roles": {
+          "description": "Every role must exist in this entry's artifacts.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "evaluations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "metric",
+              "value",
+              "reference"
+            ],
+            "properties": {
+              "metric": {
+                "$ref": "#/$defs/text"
+              },
+              "value": {
+                "type": "number"
+              },
+              "reference": {
+                "$ref": "#/$defs/text"
+              },
+              "unit": {
+                "$ref": "#/$defs/text"
+              },
+              "split": {
+                "$ref": "#/$defs/text"
+              },
+              "dataset": {
+                "$ref": "#/$defs/datasetPin"
+              }
+            }
+          }
+        }
+      }
+    },
+    "pluginProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "host",
+        "host_version",
+        "entry_points",
+        "capabilities",
+        "package",
+        "permissions"
+      ],
+      "properties": {
+        "kind": {
+          "const": "plugin"
+        },
+        "host": {
+          "$ref": "#/$defs/text"
+        },
+        "host_version": {
+          "$ref": "#/$defs/text"
+        },
+        "entry_points": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "capabilities": {
+          "$ref": "#/$defs/vocabulary"
+        },
+        "package": {
+          "$ref": "#/$defs/text"
+        },
+        "permissions": {
+          "$ref": "#/$defs/vocabulary"
         }
       }
     }

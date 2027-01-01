@@ -15,6 +15,15 @@ KEY = "dataset:molcrafts/qm9@v2/main"
 
 
 class TestBlobStoreRoot:
+    def test_root_normalizes_dot_segments_without_following_links(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "cache").symlink_to(tmp_path / "outside")
+        store = BlobStore("new/../cache")
+        assert store.root == tmp_path / "cache"
+        assert store.temp_path("role").parent == tmp_path / "cache/tmp"
+        assert store.path_for("role") == tmp_path / "cache/files/role"
+        assert not (tmp_path / "new").exists()
+
     def test_explicit_root_wins_over_config_home(self, tmp_path):
         from molhub.config import config
 

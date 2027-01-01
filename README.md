@@ -12,8 +12,8 @@ researchers can use in scripts, notebooks and run records.
 ## Example
 
 An artifact is addressed by its coordinate. Resolution reads the registry and
-uses no network; fetching downloads each file once and returns the cached
-path afterwards; loading returns records made of molpy frames:
+uses no network by default. Fetching downloads each file once and returns the cached
+path afterwards. Loading returns records made of molpy frames:
 
 ```python
 import molhub as mh
@@ -35,6 +35,8 @@ The command line has the same verbs:
 
 ```bash
 molhub search polymer
+molhub versions dataset:molcrafts/polymer-tg
+molhub compare polymer-tg@v1 polymer-tg@v7 --json
 molhub info polymer-tg@v1 --files
 molhub fetch polymer-tg@v1 --into ./data
 molhub cache verify
@@ -52,6 +54,15 @@ the polymer data above and for a local dataset.
 
 molhub is under active development and has no tagged release. Public
 interfaces may change between minor versions.
+
+## Pin project files
+
+In a new directory, run `molhub init` and `molhub add qm9@v2 --role main`
+to record the selection in `molhub.toml`. The [project guide](docs/guides/finding-and-fetching.md#project-intent)
+covers Python and Node. Editing intent does not download artifacts or change a lockfile.
+Run `molhub lock` to record the evidence in `molhub.lock` and `molhub status` to inspect
+local differences offline. Use [sync and verify](docs/guides/finding-and-fetching.md#reproduce-selected-files-offline) to reproduce selected files. Node offers the same commands under `molhub-js`.
+Use `molhub cite --format bibtex` to [cite the locked artifacts offline](docs/guides/finding-and-fetching.md#cite-locked-artifacts-offline).
 
 ## Building molhub
 
@@ -188,7 +199,8 @@ molhub is distributed under the [BSD 3-Clause License](LICENSE).
 - Transport
   - Source schemes: `https`, `zenodo`, `figshare`, `hf`, `molhub`
   - Third-party drivers through the `molhub.sources` entry-point group
-  - Fetch contract: status check, stream to a temporary file, atomic rename
+  - Fetch contract: status check, stream to a temporary file, check for a
+    nonempty body and exact published sizes, then rename atomically
   - Digest cross-check when the manifest records one: MD5, SHA-1, SHA-256,
     SHA-512
   - Cache keyed by coordinate and role under `$MOLHUB_HOME`, shared by the
@@ -206,12 +218,13 @@ molhub is distributed under the [BSD 3-Clause License](LICENSE).
   - `load` by name, map-style or streaming under a disk budget
   - `prepare`: sealed blocks through a caller-supplied writer
 - Command line
-  - `molhub`: `search`, `info`, `fetch`, `cache verify`, `cache status`,
+  - `molhub`: `search`, `versions`, `compare`, `info`, `fetch`, `cache verify`, `cache status`,
     `cache coverage`
-  - `molhub-js`, from the TypeScript SDK: `search`, `info`, `fetch`
+  - `molhub-js`, from the TypeScript SDK: `search`, `versions`, `compare`, `info`, `fetch`
+  - Both CLIs support [registry status, update, rollback and offline use](docs/guides/finding-and-fetching.md#registry-snapshots)
 - TypeScript SDK (`@molcrafts/molhub`)
-  - Browser entry point: resolve and search
-  - Node.js entry point: resolve, search and fetch
+  - Browser entry point: resolve, search, browse families and compare pins
+  - Node.js entry point: browser operations and fetch
   - Core entry point: coordinates, manifests, registry types and the manifest
     validator
 - Web application

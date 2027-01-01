@@ -15,7 +15,7 @@
 
 import { type Dirent, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import yaml from "js-yaml";
+import { ManifestValidator } from "@molcrafts/molhub/core";
 import { byCodePoint } from "./order.js";
 
 /** A manifest file that parsed as YAML. `data` still has to face the schema. */
@@ -81,7 +81,7 @@ export class RegistrySource {
   private read(relativePath: string): LoadedManifest {
     try {
       const text = readFileSync(join(this.rootDir, relativePath), "utf8");
-      return { relativePath, data: yaml.load(text), error: null };
+      return { relativePath, data: ManifestValidator.parseYaml(text), error: null };
     } catch (cause) {
       const detail = cause instanceof Error ? cause.message : String(cause);
       return { relativePath, data: null, error: detail };
