@@ -205,13 +205,27 @@ HTTP 路径和查询按 UTF-8 编码，保留已有转义和
 
 ## Citation and provenance export
 
-`cite` 基于 lockfile 输出：
+Python 和 Node 用 `ProjectCitation` 接收 `ProjectLocker.read()` 的结果。
+`cite [--format plain|bibtex|csl-json]` 默认 plain。只读当前目录的 molhub.lock，
+无须 intent、registry 或文件缓存。缺失报 missing_lock，保留 invalid_lock、
+unsafe_lock、project_io_error，未知格式报 invalid_format。
 
-- plain text / BibTeX / CSL-JSON；
-- artifact title、version、DOI、coordinate；
-- registry source revision；
-- 去重同 DOI，但保留多个 coordinate/version 的解释；
-- DOI 缺失时使用 manifest 的 upstream link + access statement，不发明 DOI。
+按 coordinate 的 Unicode 码点升序遍历。非空 DOI 只折叠 ASCII 大写字母分组，
+保留第一次的拼写。每个 null DOI 单独成组，URL 取码点序首个 selected role
+的首个声明 locator，原样保留。组按首次出现编号 molhub1、molhub2…。
+首项决定 title、version、类型（dataset 或 model/plugin 对应的 software）。
+标题中的 CRLF 或单个换行符（包括 VT、FF、NEL、LS、PS）替换为一个空格。
+note 以 ` | ` 连接每项的 `title (coordinate, version version值)` 和
+`Source revision: 值`（null 写 unavailable），无 DOI 时再接
+`Access via declared upstream locator`。不推测作者、日期或标识符。
+
+UTF-8 输出以一个 LF 结束。plain 每行一个标签 Title、Version、DOI 或 URL、
+Note，冒号加空格。BibTeX 用 @misc，同序小写字段，花括号包值，
+`#$%&_` 加反斜线，左右花括号写成 `\textbraceleft{}`、`\textbraceright{}`，反斜线、波浪号、脱字符分别写成
+`\textbackslash{}`、`\textasciitilde{}`、`\textasciicircum{}`。
+两者组间空一行，空项目仅 LF。CSL-JSON 是按键码点排序的紧凑数组，
+字段 id、type、title、version、note 和 DOI 或 URL，空项目为 `[]` 加 LF。
+精确字节见 `spec/conformance/vectors/project-cite.yaml`。
 
 未来 Inspector 可以导出一个带当前 coordinate/role/frame 的 project entry，但 frame/plot
 selection 仍是 Inspector state，不进入 artifact lock identity。

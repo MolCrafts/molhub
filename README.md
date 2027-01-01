@@ -62,6 +62,7 @@ to record the selection in `molhub.toml`. The [project guide](docs/guides/findin
 covers Python and Node. Editing intent does not download artifacts or change a lockfile.
 Run `molhub lock` to record the evidence in `molhub.lock` and `molhub status` to inspect
 local differences offline. Use [sync and verify](docs/guides/finding-and-fetching.md#reproduce-selected-files-offline) to reproduce selected files. Node offers the same commands under `molhub-js`.
+Use `molhub cite --format bibtex` to [cite the locked artifacts offline](docs/guides/finding-and-fetching.md#cite-locked-artifacts-offline).
 
 ## Building molhub
 

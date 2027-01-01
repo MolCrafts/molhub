@@ -416,6 +416,16 @@ Both reject decoded traversal, signed URLs and local query values such as
 Unicode whitespace, Chinese quotation
 marks and fullwidth commas can separate a credential option from its value.
 Tokenizer options such as `--mask-token「demo」` remain valid.
+Sentence punctuation is preserved too, as in `CCSD(T)/CBS.`. A path such as
+`/home/alice/train.xyz` elsewhere in the same title still fails admission.
+Credential checks treat Unicode whitespace,
+including next line (U+0085), as a separator. The lock preserves benign
+line breaks and citations display each break as a space. Bold labels such as
+`Training **file:** train.xyz` are allowed. Closing quotation marks and
+fullwidth colons cannot hide credential arguments or assignments.
+
+Lock admission also rejects cache paths that collide after Unicode NFC
+normalization and case conversion, even for unselected roles.
 
 A descriptive label such as `Training file: train.xyz` or
 `Training file: https://example.org/config.json` is preserved. A `file:`
@@ -491,3 +501,27 @@ before processing give an error object on stderr. These include `lock_missing`,
 an output root inside cache files or staging. Use directories you control
 and keep their structure stable during sync. Lock admission also checks
 paths and credentials inside emphasis, parentheses and non-English punctuation.
+
+## Cite locked artifacts offline
+
+In a directory with `molhub.lock`, run either CLI. The lock alone is enough.
+Neither CLI reads intent, looks up a registry or opens artifact files.
+
+```sh
+molhub cite
+molhub cite --format bibtex > references.bib
+molhub-js cite --format csl-json > references.json
+```
+
+Both commands accept `plain` (default), `bibtex` and `csl-json`. Pins appear
+in coordinate order. A shared DOI gets one record using the first title,
+version and DOI spelling. Matching ignores ASCII case. The note lists every
+pin and the registry revision (`unavailable` if unknown). Each pin without
+a DOI gets its own record with the first declared locator of the first
+selected role in Unicode order. This may be a source URI such as
+`zenodo://…`. No access date or author is inferred. Local keys such as
+`molhub1` can change when pins change. An empty lock yields a blank line or
+an empty JSON array.
+
+A missing lock reports `missing_lock`. Other failures include `invalid_lock`,
+`unsafe_lock`, `project_io_error` and `invalid_format`.

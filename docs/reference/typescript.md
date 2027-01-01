@@ -145,7 +145,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProjectLock } from "@molcrafts/molhub";
-import { FileStore, Molhub, ProjectLocker, ProjectManifest, SyncPlan } from "@molcrafts/molhub/node";
+import {
+  FileStore, Molhub, ProjectCitation, ProjectLocker, ProjectManifest, SyncPlan,
+} from "@molcrafts/molhub/node";
 
 const dir = await mkdtemp(join(tmpdir(), "molhub-"));
 try {
@@ -159,6 +161,7 @@ try {
   await locker.intent.write(intent, await locker.intent.read());
   const lock = await locker.lock(hub.snapshots);
   console.log(ProjectLock.parse(lock.toJson()).document);
+  process.stdout.write(new ProjectCitation(await locker.read()).render("bibtex"));
   console.log(await locker.status(hub.snapshots, store));
   const plan = new SyncPlan(lock, new FileStore(dir));
   console.log(plan.plan(), await plan.verify());
@@ -206,3 +209,7 @@ lock bytes and modification time.
 Node exposes `SyncPlan`. Use `await plan.sync()` to fill the cache online.
 Supply a `fetcher` using the same store for custom sources.
 See [results and limits](../guides/finding-and-fetching.md#reproduce-selected-files-offline).
+
+`new ProjectCitation(await locker.read())` snapshots the admitted lock alone. Call
+`.render()` for plain text or pass `"plain"`, `"bibtex"` or `"csl-json"`.
+The returned string includes a final LF. See [offline citation rules and errors](../guides/finding-and-fetching.md#cite-locked-artifacts-offline).

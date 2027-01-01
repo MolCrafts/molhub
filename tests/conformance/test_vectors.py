@@ -16,6 +16,7 @@ from molhub.comparison import FamilyMismatch
 from molhub.coordinate import Coordinate, InvalidCoordinate
 from molhub.manifest import InvalidManifest, Manifest
 from molhub.project import ProjectError, ProjectLock, ProjectManifest
+from molhub.project.citation import ProjectCitation
 from molhub.project.file import AtomicFile
 from molhub.project.status import ProjectStatus
 from molhub.project.sync import SyncPlan
@@ -253,6 +254,7 @@ PINNED_COUNTS = {
     "manifest.yaml": 49,
     "registry.yaml": 10,
     "project_intent.yaml": 39,
+    "project-cite.yaml": 12,
     "project-lock.yaml": 232,
     "project-sync.yaml": 5,
     "registry-snapshots.yaml": 25,
@@ -528,3 +530,18 @@ def test_project_sync(case, tmp_path):
             assert copy.read_text() == body
         else:
             assert not copy.exists()
+
+
+@pytest.mark.parametrize("case", _cases("project-cite.yaml"))
+def test_project_cite_vectors(case):
+    expected = case["expect"]
+    if "error" in expected:
+        with pytest.raises(ProjectError) as raised:
+            lock = ProjectLock.parse(case["input"]) if case["input"] is not None else None
+            ProjectCitation(lock).render(case.get("format", "plain"))
+        assert raised.value.code == expected["error"]
+    else:
+        citation = ProjectCitation(ProjectLock.parse(case["input"]))
+        assert citation.render() == expected["plain"]
+        for fmt in ("plain", "bibtex", "csl-json"):
+            assert citation.render(fmt).encode() == expected[fmt].encode()

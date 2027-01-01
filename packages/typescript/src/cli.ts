@@ -10,6 +10,7 @@ import {
   InvalidCoordinate,
   InvalidManifest,
   Molhub,
+  ProjectCitation,
   ProjectError,
   ProjectFile,
   ProjectLocker,
@@ -33,6 +34,7 @@ type Arguments = (
         | "fetch"
         | "versions"
         | "registry"
+        | "cite"
         | "sync"
         | "verify"
         | "lock"
@@ -61,6 +63,7 @@ const USAGE = [
   "Usage (all commands accept --offline and --home path):",
   "  molhub-js sync [--offline] [--into directory] [--json]  (fetch or copy verified locked roles)",
   "  molhub-js verify [--json]  (check locked files offline)",
+  "  molhub-js cite [--format plain|bibtex|csl-json]  (offline from molhub.lock, default plain)",
   "  molhub-js lock [--refresh] [--registry source] [--json]  (record immutable evidence)",
   "  molhub-js status [--registry source] [--json]  (offline project and cache differences)",
   "  molhub-js registry status [--check]",
@@ -86,7 +89,32 @@ if (process.argv.slice(2).includes("--help")) {
 }
 
 try {
-  const args = parseArguments(process.argv.slice(2));
+  await execute(parseArguments(process.argv.slice(2)));
+} catch (error) {
+  if (
+    process.argv.includes("--json") &&
+    (error instanceof ProjectError ||
+      error instanceof SnapshotError ||
+      error instanceof InvalidManifest ||
+      error instanceof InvalidCoordinate ||
+      error instanceof UnknownArtifact ||
+      error instanceof FamilyMismatch)
+  ) {
+    console.error(JSON.stringify({ error: error.code }));
+  } else {
+    if (error instanceof AllLocatorsFailed) process.stderr.write("all_locators_failed: ");
+    if (error instanceof InvalidCoordinate) process.stderr.write("invalid_coordinate: ");
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n\n${USAGE}\n`);
+  }
+  process.exitCode = 1;
+}
+
+async function execute(args: Arguments) {
+  if (args.command === "cite") {
+    const citation = new ProjectCitation(await new ProjectLocker().read());
+    process.stdout.write(citation.render(args.value));
+    return;
+  }
   const store = new FileStore(args.home);
   const hub = new Molhub({
     store,
@@ -250,23 +278,6 @@ try {
       process.stdout.write(`${role}\t${destination}\n`);
     }
   }
-} catch (error) {
-  if (
-    process.argv.includes("--json") &&
-    (error instanceof ProjectError ||
-      error instanceof SnapshotError ||
-      error instanceof InvalidManifest ||
-      error instanceof InvalidCoordinate ||
-      error instanceof UnknownArtifact ||
-      error instanceof FamilyMismatch)
-  ) {
-    console.error(JSON.stringify({ error: error.code }));
-  } else {
-    if (error instanceof AllLocatorsFailed) process.stderr.write("all_locators_failed: ");
-    if (error instanceof InvalidCoordinate) process.stderr.write("invalid_coordinate: ");
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n\n${USAGE}\n`);
-  }
-  process.exitCode = 1;
 }
 
 function field(label: string, value: string | null): void {
@@ -295,6 +306,7 @@ function parseArguments(argv: readonly string[]): Arguments {
     command !== "search" &&
     command !== "info" &&
     command !== "fetch" &&
+    command !== "cite" &&
     command !== "sync" &&
     command !== "verify" &&
     command !== "lock" &&
@@ -346,8 +358,7 @@ function parseArguments(argv: readonly string[]): Arguments {
       continue;
     }
     if (!token.startsWith("--")) {
-      if (command === "sync" || command === "verify" || command === "lock" || command === "status")
-        throw new Error(USAGE);
+      if (["cite", "sync", "verify", "lock", "status"].includes(command)) throw new Error(USAGE);
       if (command === "compare" && value !== undefined && right === undefined) {
         right = token;
         continue;
@@ -367,6 +378,10 @@ function parseArguments(argv: readonly string[]): Arguments {
     const next = argv[index + 1];
     if (next === undefined || next.startsWith("--")) throw new Error(`${token} requires a value.`);
     index += 1;
+    if (command === "cite" && token === "--format") {
+      value = next;
+      continue;
+    }
     const key = token.slice(2);
     if (
       command === "search" &&
@@ -384,7 +399,7 @@ function parseArguments(argv: readonly string[]): Arguments {
     if (next === "" && token !== "--role") throw new Error(`${token} requires a value.`);
     if (token === "--revision" && action === "update") revision = next;
     else if (token === "--home") home = next;
-    else if (token === "--registry" && command !== "sync" && command !== "verify") registry = next;
+    else if (token === "--registry" && !["cite", "sync", "verify"].includes(command)) registry = next;
     else if (token === "--role" && command === "add") roles.push(next);
     else if (command === "search") {
       if (key === "kind") {

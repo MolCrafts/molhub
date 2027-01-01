@@ -36,7 +36,7 @@ criteria:
     summary: "Citation 离线且可追溯"
     type: runtime
     pass_when: "从 lockfile 离线生成 plain/BibTeX/CSL，包含 coordinate/version/DOI/source revision；无 DOI 时不伪造"
-    status: pending
+    status: passed
   - id: ac-008
     summary: "不受信任 lockfile 不能逃逸或执行代码"
     type: security
@@ -70,6 +70,16 @@ ac-002、ac-003、ac-006 与 ac-009 的 lock 部分由
 `regressions/pin-project-lock.py` 和双 CLI 用例 `regressions/project-lock.py` 验证。
 两端 conformance 在替换前后注入故障，临时文件写入失败见
 `tests/test_project/test_locker.py` 和 `packages/typescript/test/project/locker.test.ts`。
+ac-007 由 `spec/conformance/vectors/project-cite.yaml` 和 `regressions/project-cite.py`
+验证。两端 SDK 和 CLI 与独立 golden 逐字节一致，空项目、同 DOI 多版本、缺失 DOI
+或 revision、Unicode 和转义均覆盖。双 CLI 在没有 intent、registry 和缓存且禁网时
+验证默认及三种指定格式、错误码和零请求。
+ac-007 的科学标题用例覆盖 `CCSD(T)/CBS benchmark`、`XYZ (Å)/kcal`
+和 U+0085 换行。两端 lock 解析与生成保留安全标题，拒绝跨行凭据和夹带路径。
+两条 CLI 对跨行 token 在所有格式下均须报 unsafe_lock，标准输出为空，错误消息不含凭据值。
+ac-007 的三种格式逐字节验证 `CCSD(T)/6-31G(d) benchmark`、
+`CCSD(T)/aug-cc-pV(T+d)Z benchmark` 和 `CCSD(T)/CBS.`。lock 证据同时覆盖
+紧邻基组的绝对路径和目录穿越、跨行中文引号凭据、全角赋值、加粗文件标签和角色大小写冲突。
 ac-008 已覆盖 lock 解析与发布前检查，包括带前缀的凭据、明文赋值与训练脚本。
 配置文本内的路径、local:///、脚本路径字段、凭据参数和 shell 默认值均有独立拒绝用例。
 紧凑和带空格的参数列表、含或不含冒号的 shell 默认值均须拒绝凭据。

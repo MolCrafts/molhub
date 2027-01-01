@@ -3,7 +3,7 @@ import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ProjectLock as BrowserLock } from "../src/browser.js";
-import { ProjectLock, SyncPlan } from "../src/node.js";
+import { ProjectCitation, ProjectLock, SyncPlan } from "../src/node.js";
 import { AtomicFile } from "../src/project/file.js";
 import { ProjectStatus } from "../src/project/status.js";
 
@@ -83,6 +83,7 @@ const pinnedCounts: Record<string, number> = {
   "registry-snapshots.yaml": 25,
   "http-locators.yaml": 32,
   "project_intent.yaml": 39,
+  "project-cite.yaml": 12,
   "project-lock.yaml": 232,
   "project-sync.yaml": 5,
 };
@@ -648,6 +649,26 @@ describe("selected project roles", () => {
         if (row.state === "verified") expect(await copy).toBe(example.bodies[i]);
         else await expect(copy).rejects.toMatchObject({ code: "ENOENT" });
       }
+    });
+  }
+});
+
+describe("offline citations", () => {
+  const file = "project-cite.yaml";
+  for (const row of cases(file)) {
+    register(file, row.name, () => {
+      if (row.expect.error) {
+        expect(() =>
+          new ProjectCitation(row.input === null ? null : ProjectLock.parse(row.input)).render(
+            row.format,
+          ),
+        ).toThrow(expect.objectContaining({ code: row.expect.error }));
+        return;
+      }
+      const citation = new ProjectCitation(ProjectLock.parse(row.input));
+      expect(citation.render()).toBe(row.expect.plain);
+      for (const format of ["plain", "bibtex", "csl-json"])
+        expect(Buffer.from(citation.render(format))).toEqual(Buffer.from(row.expect[format]));
     });
   }
 });

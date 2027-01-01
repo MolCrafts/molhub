@@ -87,3 +87,8 @@ An optional `blocked_parent` identifies a regular file obstructing a cache
 directory. Only the affected roles report `project_io_error`.
 Both SDKs return planned or completed rows in lock order. Offline errors are
 per role. `regressions/project-sync.py` checks both CLI directions and atomic repair.
+
+`project-cite.yaml` pins complete lock inputs and hand-written UTF-8 outputs
+including the last LF, or one exact error code. Both SDK runners compare all
+three formats and the default. Run `python regressions/project-cite.py` with
+the Node SDK built to check both CLIs with socket access disabled.
