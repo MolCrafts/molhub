@@ -85,6 +85,7 @@ class TestMrecWriter:
             units={"length": "angstrom", "energy": "kcal/mol", "force": "kcal/mol/angstrom"},
         ) as out:
             out.write_record(frames, system=system)
+            out.write_record([], system=system)
         collection = molrec_lmdb.LmdbCollectionCodec().read(molrec_lmdb.LmdbCollectionStorage(path))
         trajectory = collection.records[0].trajectory
         units = collection.meta.units
@@ -95,6 +96,7 @@ class TestMrecWriter:
         assert trajectory.step == [0, 1, 2]
         assert [f.meta["pe"] for f in trajectory.frames] == [-1.0, -2.0, -3.0]
         assert collection.records[0].system.blocks["bonds"].count == 2
+        assert collection.records[1].trajectory is None
 
 
 class TestMrecRecords:
